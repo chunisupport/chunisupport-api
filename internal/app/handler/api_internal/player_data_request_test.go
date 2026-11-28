@@ -40,7 +40,7 @@ func TestUnknownPlayerDataFields(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// When
-			result, err := unknownPlayerDataFields(tt.body)
+			_, result, err := decodePlayerDataRequest(tt.body)
 
 			// Then
 			require.NoError(t, err)
@@ -51,7 +51,7 @@ func TestUnknownPlayerDataFields(t *testing.T) {
 
 func TestUnknownPlayerDataFields_JSONオブジェクトでなければエラー(t *testing.T) {
 	// When
-	_, err := unknownPlayerDataFields([]byte(`[1,2,3]`))
+	_, _, err := decodePlayerDataRequest([]byte(`[1,2,3]`))
 
 	// Then
 	assert.Error(t, err)
@@ -69,4 +69,14 @@ func TestPlayerDataRequest_ToUsecase_チーム情報をチームコードとと�
 	assert.Equal(t, "チーム名", payload.Team.Name)
 	assert.Equal(t, "green", payload.Team.Color)
 	assert.Equal(t, "AB12CD", payload.Team.Code)
+}
+
+func TestDecodePlayerDataRequest_重複キーと大文字小文字の互換性を保つ(t *testing.T) {
+	request, unknown, err := decodePlayerDataRequest([]byte(`{"team":{"name":"Name"},"TEAM":{"code":"CODE"},"future":1,"future":2}`))
+	require.NoError(t, err)
+	assert.Equal(t, playerDataTeamRequest{Name: "Name", Code: "CODE"}, request.Team)
+	assert.Equal(t, []string{"TEAM", "future"}, unknown)
+
+	_, _, err = decodePlayerDataRequest([]byte(`{} {}`))
+	assert.Error(t, err)
 }

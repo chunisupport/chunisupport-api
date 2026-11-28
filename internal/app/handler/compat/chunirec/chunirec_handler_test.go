@@ -11,6 +11,8 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/chartconstant"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/username/usernametest"
+	"github.com/chunisupport/chunisupport-api/internal/infra/masterdata"
+	"github.com/chunisupport/chunisupport-api/internal/testutil"
 	"github.com/chunisupport/chunisupport-api/internal/usecase"
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
@@ -150,6 +152,27 @@ func TestChunirecHandler_公開ユーザーのみのトークンでは閲覧者�
 			assert.Nil(t, query.requester)
 		})
 	}
+}
+
+func TestChunirecHandler_GetMusicShow_公開APIでは削除曲権限を渡さない(t *testing.T) {
+	// Given
+	const id = "0123456789abcdef"
+	var actualRequester *int
+	h := NewChunirecHandler(&testutil.MockSongUsecase{
+		GetSongByDisplayIDFunc: func(_ context.Context, displayID string, requester *int) (*entity.Song, error) {
+			actualRequester = requester
+			return &entity.Song{DisplayID: displayID}, nil
+		},
+	}, nil, &masterdata.Cache{}, time.UTC)
+	c := echo.New().NewContext(httptest.NewRequest(http.MethodGet, "/music/show?id="+id, nil), httptest.NewRecorder())
+	c.Set("userEntity", &entity.User{AccountTypeID: 2})
+
+	// When
+	err := h.GetMusicShow(c)
+
+	// Then
+	require.NoError(t, err)
+	assert.Nil(t, actualRequester)
 }
 
 func TestChunirecHandler_GetRecordsShowAll_未連携では空配列を返す(t *testing.T) {

@@ -1,7 +1,6 @@
 package reiwa
 
 import (
-	"log/slog"
 	"net/http"
 
 	"github.com/chunisupport/chunisupport-api/internal/app/apierror"
@@ -35,8 +34,7 @@ func (h *ReiwaHandler) GetChunithmRecordOriginal(c *echo.Context) error {
 
 	songs, err := h.songUsecase.GetAllSongsExcludingWorldsend(ctx, false, nil)
 	if err != nil {
-		slog.ErrorContext(ctx, "failed to get songs for reiwa compat", "error", err)
-		return apierror.ErrInternalError.WithInternal(err)
+		return apierror.FromUsecaseError(err)
 	}
 
 	response := ToChunithmRecordOriginalResponse(songs, h.masterCache)

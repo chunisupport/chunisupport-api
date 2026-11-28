@@ -79,12 +79,12 @@ const (
 
 // difficultyPathToName はパスパラメータから内部難易度名へのマッピングです。
 var difficultyPathToName = map[string]string{
-	string(DifficultyPathBasic):     "BASIC",
-	string(DifficultyPathAdvanced):  "ADVANCED",
-	string(DifficultyPathExpert):    "EXPERT",
-	string(DifficultyPathMaster):    "MASTER",
-	string(DifficultyPathUltima):    DifficultyNameUltima,
-	string(DifficultyPathWorldsend): StatsDifficultyWorldsend,
+	"BASIC":     "BASIC",
+	"ADVANCED":  "ADVANCED",
+	"EXPERT":    "EXPERT",
+	"MASTER":    "MASTER",
+	"ULTIMA":    DifficultyNameUltima,
+	"WORLDSEND": StatsDifficultyWorldsend,
 }
 
 // ValidDifficultyPaths は有効な難易度パスパラメータのリストです。
@@ -101,6 +101,6 @@ var ValidDifficultyPaths = []string{
 // ParseDifficultyPath は大文字小文字を区別せず、パスパラメータを内部難易度名に変換します。
 // 無効なパラメータの場合は空文字とfalseを返します。
 func ParseDifficultyPath(path string) (difficultyName string, ok bool) {
-	name, ok := difficultyPathToName[strings.ToLower(path)]
+	name, ok := difficultyPathToName[strings.ToUpper(path)]
 	return name, ok
 }

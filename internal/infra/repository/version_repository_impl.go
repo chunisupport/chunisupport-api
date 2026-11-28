@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
@@ -40,8 +39,13 @@ func (r *versionRepository) FindByIDForUpdate(ctx context.Context, exec domainre
 	return r.findOne(ctx, exec, `SELECT id, name, short_name, released_at FROM versions WHERE id = ? FOR UPDATE`, id)
 }
 
-func (r *versionRepository) FindByName(ctx context.Context, exec domainrepo.Executor, name string) (*entity.Version, error) {
-	return r.findOne(ctx, exec, `SELECT id, name, short_name, released_at FROM versions WHERE name = ?`, strings.TrimSpace(name))
+func (r *versionRepository) LockSongCatalog(ctx context.Context, exec domainrepo.Executor) error {
+	// 楽曲変更のコミットを直列化し、最初の一貫性読み取りより前に直近の変更を確定させます。
+	var revision uint64
+	if err := exec.GetContext(ctx, &revision, `SELECT revision FROM song_catalog_revision WHERE id = 1 FOR SHARE`); err != nil {
+		return fmt.Errorf("%w: lock song catalog revision: %w", domainrepo.ErrRepositoryOperationFailed, err)
+	}
+	return nil
 }
 
 func (r *versionRepository) FindLatest(ctx context.Context, exec domainrepo.Executor) (*entity.Version, error) {

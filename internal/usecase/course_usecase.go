@@ -61,9 +61,14 @@ type CourseUsecase interface {
 	GetUserRecord(ctx context.Context, username string, requester *entity.User, displayID string) (*CourseRecordOutput, error)
 }
 
+type courseTransactionManager interface {
+	TransactionManager
+	ReadOnly(ctx context.Context, f func(tx repository.Executor) error) error
+}
+
 type courseUsecase struct {
 	db               repository.Executor
-	tm               TransactionManager
+	tm               courseTransactionManager
 	repo             repository.CourseRepository
 	userRepo         repository.UserRepository
 	friendshipRepo   repository.FriendshipRepository
@@ -71,13 +76,13 @@ type courseUsecase struct {
 }
 
 // NewCourseUsecase は CourseUsecase を生成します。scorePercentiles が nil のときはコース記録に上位%を付けません。
-func NewCourseUsecase(db repository.Executor, tm TransactionManager, repo repository.CourseRepository, userRepo repository.UserRepository, friendshipRepo repository.FriendshipRepository, scorePercentiles repository.ScorePercentileProvider) CourseUsecase {
+func NewCourseUsecase(db repository.Executor, tm courseTransactionManager, repo repository.CourseRepository, userRepo repository.UserRepository, friendshipRepo repository.FriendshipRepository, scorePercentiles repository.ScorePercentileProvider) CourseUsecase {
 	return &courseUsecase{db: db, tm: tm, repo: repo, userRepo: userRepo, friendshipRepo: friendshipRepo, scorePercentiles: scorePercentiles}
 }
 
 func (u *courseUsecase) List(ctx context.Context, includeDeleted bool) ([]*CourseOutput, error) {
 	var result []*CourseOutput
-	err := u.tm.Transactional(ctx, func(tx repository.Executor) error {
+	err := u.tm.ReadOnly(ctx, func(tx repository.Executor) error {
 		courses, err := u.repo.FindAll(ctx, tx, includeDeleted)
 		if err != nil {
 			return err
@@ -86,17 +91,14 @@ func (u *courseUsecase) List(ctx context.Context, includeDeleted bool) ([]*Cours
 		for _, course := range courses {
 			ids = append(ids, course.ID)
 		}
-		tracks, err := u.repo.FindTracks(ctx, tx, ids)
+		tracks, err := u.repo.FindTracks(ctx, tx, ids, includeDeleted)
 		if err != nil {
 			return err
 		}
 		result = make([]*CourseOutput, 0, len(courses))
 		for _, course := range courses {
-			if err := course.ReplaceTracks(tracks[course.ID]); err != nil {
-				return err
-			}
 			output := toCourseOutput(course, includeDeleted)
-			output.Tracks = toCourseTrackOutputs(course.Tracks, nil, false)
+			output.Tracks = toCourseTrackOutputs(tracks[course.ID], nil, false)
 			result = append(result, output)
 		}
 		return nil
@@ -114,7 +116,7 @@ func (u *courseUsecase) GetCoursesUpdatedAt(ctx context.Context) (*time.Time, er
 
 func (u *courseUsecase) Get(ctx context.Context, displayID string, includeDeleted bool) (*CourseOutput, error) {
 	var output *CourseOutput
-	err := u.tm.Transactional(ctx, func(tx repository.Executor) error {
+	err := u.tm.ReadOnly(ctx, func(tx repository.Executor) error {
 		course, err := u.repo.FindByDisplayID(ctx, tx, displayID, includeDeleted)
 		if errors.Is(err, repository.ErrCourseNotFound) {
 			return ErrCourseNotFound
@@ -122,22 +124,21 @@ func (u *courseUsecase) Get(ctx context.Context, displayID string, includeDelete
 		if err != nil {
 			return err
 		}
-		tracks, err := u.repo.FindTracks(ctx, tx, []int{course.ID})
+		tracks, err := u.repo.FindTracks(ctx, tx, []int{course.ID}, includeDeleted)
 		if err != nil {
 			return err
 		}
-		if err := course.ReplaceTracks(tracks[course.ID]); err != nil {
-			return err
-		}
+		// 公開用に削除曲を除外すると空の固定トラックが残り得るため、保存用の検証を通さず表示します。
+		courseTracks := tracks[course.ID]
 		var candidates map[int][]entity.CourseChartCandidate
-		if len(course.Tracks) > 0 {
-			candidates, err = u.repo.FindTrackCandidates(ctx, tx, course.ID, course.Tracks)
+		if len(courseTracks) > 0 {
+			candidates, err = u.repo.FindTrackCandidates(ctx, tx, course.ID, courseTracks)
 			if err != nil {
 				return err
 			}
 		}
 		output = toCourseOutput(course, includeDeleted)
-		output.Tracks = toCourseTrackOutputs(course.Tracks, candidates, true)
+		output.Tracks = toCourseTrackOutputs(courseTracks, candidates, true)
 		return nil
 	})
 	if err != nil {
@@ -151,6 +152,7 @@ func (u *courseUsecase) Create(ctx context.Context, input CreateCourseInput) (*C
 	if idx == "" || name == "" {
 		return nil, ErrInvalidCourseInput
 	}
+	// 重複が分かっているコースでは AUTO_INCREMENT を消費しないよう先に確認します。
 	if _, err := u.repo.FindByOfficialIdx(ctx, u.db, idx, true); err == nil {
 		return nil, repository.ErrDuplicateOfficialIdx
 	} else if !errors.Is(err, repository.ErrCourseNotFound) {

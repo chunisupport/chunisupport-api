@@ -472,6 +472,7 @@ func TestFromUsecaseError_エラーコードとステータスの対応(t *testi
 		{name: "操作失敗はoperation_failedの400", err: usecase.ErrOperationFailed, wantStatus: 400, wantCode: "operation_failed"},
 		{name: "内部エラーはinternal_errorの500", err: usecase.ErrInternalError, wantStatus: 500, wantCode: "internal_error"},
 		// 楽曲・譜面系
+		{name: "楽曲入力不正はvalidation_failedの422", err: usecase.ErrInvalidSongInput, wantStatus: 422, wantCode: "validation_failed"},
 		{name: "難易度不正はinvalid_difficultyの400", err: usecase.ErrInvalidDifficulty, wantStatus: 400, wantCode: "invalid_difficulty"},
 		{name: "譜面未検出はchart_not_foundの404", err: usecase.ErrChartNotFound, wantStatus: 404, wantCode: "chart_not_found"},
 		{name: "スコア履歴なしはscore_history_not_foundの404", err: usecase.ErrScoreHistoryNotFound, wantStatus: 404, wantCode: "score_history_not_found"},

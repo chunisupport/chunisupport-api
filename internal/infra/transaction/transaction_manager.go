@@ -2,6 +2,7 @@ package transaction
 
 import (
 	"context"
+	"database/sql"
 	"fmt"
 	"log/slog"
 
@@ -27,9 +28,18 @@ func NewTransactionManager(db *sqlx.DB) *transactionManager {
 
 // Transactional は、渡された関数をトランザクション内で実行します。
 // 関数内でエラーが発生した場合はトランザクションをロールバックし、そうでなければコミットします。
-func (tm *transactionManager) Transactional(ctx context.Context, f func(tx repository.Executor) error) (err error) {
+func (tm *transactionManager) Transactional(ctx context.Context, f func(tx repository.Executor) error) error {
+	return tm.run(ctx, nil, f)
+}
+
+// ReadOnly はテーブルをまたぐ読み取りを同じスナップショットで実行します。
+func (tm *transactionManager) ReadOnly(ctx context.Context, f func(tx repository.Executor) error) error {
+	return tm.run(ctx, &sql.TxOptions{Isolation: sql.LevelRepeatableRead, ReadOnly: true}, f)
+}
+
+func (tm *transactionManager) run(ctx context.Context, opts *sql.TxOptions, f func(tx repository.Executor) error) (err error) {
 	slog.DebugContext(ctx, "Beginning transaction")
-	tx, err := tm.db.BeginTxx(ctx, nil)
+	tx, err := tm.db.BeginTxx(ctx, opts)
 	if err != nil {
 		return fmt.Errorf("failed to begin transaction: %w", err)
 	}

@@ -284,3 +284,30 @@ func TestSongBatchJobUsecase_キャッシュ反映後にジョブの完了を記
 		})
 	}
 }
+
+func TestPublicSongLists_公開中の同じカタログ世代を返す(t *testing.T) {
+	ctx := context.Background()
+	updatedAt := time.Date(2026, time.November, 13, 1, 2, 3, 0, time.UTC)
+	active := &entity.Song{ID: 1, DisplayID: "public"}
+	deleted := &entity.Song{ID: 2, DisplayID: "deleted", IsDeleted: true}
+	worldsend := &entity.WorldsendSongWithChart{Song: &entity.Song{ID: 3, DisplayID: "worldsend"}}
+	worldsendDeleted := &entity.WorldsendSongWithChart{Song: &entity.Song{ID: 4, DisplayID: "worldsend-deleted", IsDeleted: true}}
+	catalog := &stubSongCatalogProvider{catalog: songcatalog.New(3, []*entity.Song{deleted, active}, []*entity.WorldsendSongWithChart{worldsendDeleted, worldsend}, &updatedAt)}
+	songs := &songUsecaseImpl{songCatalog: catalog}
+	worldsendSongs := NewWorldsendUsecase(nil, nil, nil, catalog)
+
+	standard, err := songs.GetAllSongsExcludingWorldsend(ctx, true, nil)
+	require.NoError(t, err)
+	require.Len(t, standard, 1)
+	assert.Equal(t, active.DisplayID, standard[0].DisplayID)
+
+	worldsendList, err := worldsendSongs.GetAllWorldsendSongs(ctx, false, nil)
+	require.NoError(t, err)
+	require.Len(t, worldsendList, 1)
+	assert.Equal(t, worldsend.Song.DisplayID, worldsendList[0].Song.DisplayID)
+
+	meta, err := songs.GetSongsUpdatedAt(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, uint64(3), meta.Revision)
+	assert.Equal(t, &updatedAt, meta.UpdatedAt)
+}

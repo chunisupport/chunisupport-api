@@ -43,9 +43,10 @@ func (s *versionRepositoryStub) FindByIDForUpdate(_ context.Context, _ repositor
 	}
 	return nil, repository.ErrVersionNotFound
 }
-func (s *versionRepositoryStub) FindByName(context.Context, repository.Executor, string) (*entity.Version, error) {
-	return nil, repository.ErrVersionNotFound
+func (s *versionRepositoryStub) LockSongCatalog(context.Context, repository.Executor) error {
+	return nil
 }
+
 func (s *versionRepositoryStub) FindLatest(context.Context, repository.Executor) (*entity.Version, error) {
 	return s.versions[len(s.versions)-1], nil
 }

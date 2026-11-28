@@ -187,16 +187,6 @@ func handleRoot(c *echo.Context) error {
 	})
 }
 
-// handleAdminBuildInfo は管理者画面向けにAPIのビルド情報を返します。
-func handleAdminBuildInfo(c *echo.Context) error {
-	return c.JSON(http.StatusOK, map[string]string{
-		"app_name":    info.Name,
-		"build_date":  info.BuildDate,
-		"commit_hash": info.Revision,
-		"go_version":  runtime.Version(),
-	})
-}
-
 // handleVersion はADMIN向けにAPIのバージョン識別子を返します。
 func handleVersion(c *echo.Context) error {
 	return c.JSON(http.StatusOK, map[string]string{

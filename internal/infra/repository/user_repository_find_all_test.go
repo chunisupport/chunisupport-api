@@ -16,31 +16,16 @@ func TestUserRepository_FindAllWithPlayer_公開範囲(t *testing.T) {
 	tests := []struct {
 		name string
 		// Given
-		find       func(repo *userRepository, db *sqlx.DB) ([]entity.UserWithPlayer, error)
-		searchName string
+		find func(repo *userRepository, db *sqlx.DB) ([]entity.UserWithPlayer, error)
 		// Then
 		expectedUsernames []string
 	}{
-		{
-			name: "通常版は非公開ユーザーとプレイヤー未連携ユーザーを除外する",
-			find: func(repo *userRepository, db *sqlx.DB) ([]entity.UserWithPlayer, error) {
-				return repo.FindAllWithPlayer(context.Background(), db, 10, 0, "")
-			},
-			expectedUsernames: []string{"publicuser", "publicuser2"},
-		},
 		{
 			name: "管理者版は非公開ユーザーとプレイヤー未連携ユーザーを含む",
 			find: func(repo *userRepository, db *sqlx.DB) ([]entity.UserWithPlayer, error) {
 				return repo.FindAllWithPlayerForAdmin(context.Background(), db, 10, 0, "")
 			},
 			expectedUsernames: []string{"publicuser", "privateuser", "unlinked", "publicuser2"},
-		},
-		{
-			name: "通常版はユーザー名とプレイヤー名を前方一致で検索する",
-			find: func(repo *userRepository, db *sqlx.DB) ([]entity.UserWithPlayer, error) {
-				return repo.FindAllWithPlayer(context.Background(), db, 10, 0, "こう")
-			},
-			expectedUsernames: []string{"publicuser"},
 		},
 		{
 			name: "管理者版はユーザー名とプレイヤー名を前方一致で検索する",

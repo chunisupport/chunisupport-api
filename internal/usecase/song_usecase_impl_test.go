@@ -632,3 +632,14 @@ func TestRestoreSong_SavesRestoredState(t *testing.T) {
 	assert.False(t, song.IsDeleted)
 	mockRepo.AssertExpectations(t)
 }
+
+func TestCreateSong_数値として扱えない公式IDは登録しない(t *testing.T) {
+	uc := NewSongUsecase(nil, nil, nil, nil)
+	for _, officialIdx := range []string{"", "OFF-1", "01234567890"} {
+		t.Run(officialIdx, func(t *testing.T) {
+			song, err := uc.CreateSong(context.Background(), &CreateSongInput{OfficialIdx: officialIdx})
+			assert.ErrorIs(t, err, ErrInvalidSongInput)
+			assert.Nil(t, song)
+		})
+	}
+}

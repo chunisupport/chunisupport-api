@@ -9,6 +9,7 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	vo "github.com/chunisupport/chunisupport-api/internal/domain/songbatch/valueobject"
 	"github.com/chunisupport/chunisupport-api/internal/infra/songbatch/importer"
 	"github.com/chunisupport/chunisupport-api/internal/infra/songbatch/songchart"
 )
@@ -78,7 +79,11 @@ func (c *OtogeDbConsolidator) Consolidate(ctx context.Context) error {
 			continue
 		}
 
-		releaseDate := fmt.Sprintf("%s-%s-%s", dateAdded[0:4], dateAdded[4:6], dateAdded[6:8])
+		releaseDate, err := vo.ParseReleaseDate(dateAdded[:4] + "-" + dateAdded[4:6] + "-" + dateAdded[6:])
+		if err != nil {
+			slog.WarnContext(ctx, "Invalid otoge-db release date", "official_idx", id, "error", err)
+			continue
+		}
 
 		songID, exists := idxMap[id]
 		if !exists {
@@ -90,7 +95,7 @@ func (c *OtogeDbConsolidator) Consolidate(ctx context.Context) error {
 UPDATE songs
 SET released_at = ?
 WHERE id = ? AND released_at IS NULL
-`, releaseDate, songID)
+`, releaseDate.String(), songID)
 		if err != nil {
 			return fmt.Errorf("failed to update otoge-db song id=%d: %w", songID, err)
 		}
@@ -299,8 +304,8 @@ func hasWorldsEndMetadata(song importer.OtogeDbSong) bool {
 
 func (c *OtogeDbConsolidator) buildIdxMap(ctx context.Context) (map[int]int, error) {
 	var rows []struct {
-		ID          int `db:"id"`
-		OfficialIdx int `db:"official_idx"`
+		ID          int    `db:"id"`
+		OfficialIdx string `db:"official_idx"`
 	}
 	if err := c.workspace.DB().SelectContext(ctx, &rows, `SELECT id, official_idx FROM songs WHERE is_deleted = 0 AND official_idx IS NOT NULL`); err != nil {
 		return nil, fmt.Errorf("failed to build workspace idx map: %w", err)
@@ -308,7 +313,12 @@ func (c *OtogeDbConsolidator) buildIdxMap(ctx context.Context) (map[int]int, err
 
 	result := make(map[int]int, len(rows))
 	for _, row := range rows {
-		result[row.OfficialIdx] = row.ID
+		officialIdx, err := strconv.Atoi(row.OfficialIdx)
+		if err != nil {
+			slog.WarnContext(ctx, "Skipping invalid workspace official_idx for otoge-db match", "song_id", row.ID)
+			continue
+		}
+		result[officialIdx] = row.ID
 	}
 	return result, nil
 }

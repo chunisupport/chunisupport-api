@@ -12,6 +12,7 @@ import (
 	"time"
 	"uuid"
 
+	"github.com/chunisupport/chunisupport-api/internal/domain/constants"
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	domainrepo "github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/chunisupport/chunisupport-api/internal/domain/service"
@@ -182,10 +183,14 @@ func (r *userDataTransferRepository) importSnapshot(ctx context.Context, exec do
 	if err != nil {
 		return 0, fmt.Errorf("failed to load transfer master data: %w", err)
 	}
+	if err := loadTransferHonorMasterData(ctx, exec, masters, snapshot.Honors); err != nil {
+		return 0, fmt.Errorf("failed to load transfer honor master data: %w", err)
+	}
 	if unresolved := findTransferUnresolvedReferences(snapshot, masters); len(unresolved) > 0 {
 		return 0, usecase.ErrDataTransferUnresolvedReference
 	}
-	calculatedRating, bestAverage, newAverage, overpowerValue := calculateTransferDerivedMetrics(snapshot, masters)
+	ratingSlots := buildTransferRatingSlots(snapshot, masters)
+	calculatedRating, bestAverage, newAverage, overpowerValue := calculateTransferDerivedMetricsWithSlots(snapshot, masters, ratingSlots)
 	classEmblemID, err := optionalTransferMasterID(snapshot.Player.ClassEmblemName, masters.classEmblemIDs)
 	if err != nil {
 		return 0, err
@@ -212,7 +217,7 @@ func (r *userDataTransferRepository) importSnapshot(ctx context.Context, exec do
 		return 0, fmt.Errorf("failed to get transfer player ID: %w", err)
 	}
 	playerID := int(playerID64)
-	if err := saveTransferRecords(ctx, exec, playerID, snapshot, masters); err != nil {
+	if err := saveTransferRecords(ctx, exec, playerID, snapshot, masters, ratingSlots); err != nil {
 		return 0, err
 	}
 	if err := saveTransferAuxiliaryData(ctx, exec, playerID, snapshot, masters, &honorRepository{db: r.db}); err != nil {
@@ -238,29 +243,112 @@ func (r *userDataTransferRepository) importSnapshot(ctx context.Context, exec do
 	return playerID, nil
 }
 
+type transferSlotAssignment struct {
+	Name  string
+	Order int
+}
+
+type transferRatingSlots struct {
+	best            []service.RatingSlotRecord
+	newest          []service.RatingSlotRecord
+	rebuildChartIDs map[int]struct{}
+	assignments     map[int]transferSlotAssignment
+}
+
+func buildTransferRatingSlots(snapshot *entity.UserDataTransferSnapshot, masters *transferMasterData) transferRatingSlots {
+	result := transferRatingSlots{}
+	var rebuildBest, rebuildNew bool
+	for _, record := range snapshot.Records {
+		chart := masters.charts[transferChartKey(record.SongOfficialIdx, record.Difficulty)]
+		if !chart.IsDeleted {
+			continue
+		}
+		switch record.SlotName {
+		case "best":
+			rebuildBest = true
+		case "new":
+			rebuildNew = true
+		}
+	}
+	if rebuildBest || rebuildNew {
+		result.rebuildChartIDs = make(map[int]struct{})
+	}
+	bestPool := make([]service.RatingSlotRecord, 0, constants.BestSlotMaxCount+constants.CandidateSlotMaxCount)
+	newPool := make([]service.RatingSlotRecord, 0, constants.NewSlotMaxCount+constants.CandidateSlotMaxCount)
+	for _, record := range snapshot.Records {
+		chart := masters.charts[transferChartKey(record.SongOfficialIdx, record.Difficulty)]
+		if rebuildBest && (record.SlotName == "best" || record.SlotName == "best_candidate") {
+			result.rebuildChartIDs[chart.ID] = struct{}{}
+		}
+		if rebuildNew && (record.SlotName == "new" || record.SlotName == "new_candidate") {
+			result.rebuildChartIDs[chart.ID] = struct{}{}
+		}
+		if chart.IsDeleted {
+			continue
+		}
+		rating := service.RatingSlotRecord{ChartID: chart.ID, Score: uint32(record.Score), ChartConst: chart.ChartConst, OfficialIndex: parseTransferOfficialIndex(record.SongOfficialIdx)}
+		switch record.SlotName {
+		case "best":
+			bestPool = append(bestPool, rating)
+		case "best_candidate":
+			if rebuildBest {
+				bestPool = append(bestPool, rating)
+			}
+		case "new":
+			newPool = append(newPool, rating)
+		case "new_candidate":
+			if rebuildNew {
+				newPool = append(newPool, rating)
+			}
+		}
+	}
+	if rebuildBest {
+		slots := service.BuildRatingSlots(bestPool, constants.BestSlotMaxCount, constants.CandidateSlotMaxCount)
+		result.best = slots.Main
+		result.assignments = make(map[int]transferSlotAssignment, len(slots.Main)+len(slots.Candidates))
+		for index, record := range slots.Main {
+			result.assignments[record.ChartID] = transferSlotAssignment{Name: "best", Order: index + 1}
+		}
+		for index, record := range slots.Candidates {
+			result.assignments[record.ChartID] = transferSlotAssignment{Name: "best_candidate", Order: index + 1}
+		}
+	} else {
+		result.best = bestPool
+	}
+	if rebuildNew {
+		slots := service.BuildRatingSlots(newPool, constants.NewSlotMaxCount, constants.CandidateSlotMaxCount)
+		if result.assignments == nil {
+			result.assignments = make(map[int]transferSlotAssignment, len(slots.Main)+len(slots.Candidates))
+		}
+		result.newest = slots.Main
+		for index, record := range slots.Main {
+			result.assignments[record.ChartID] = transferSlotAssignment{Name: "new", Order: index + 1}
+		}
+		for index, record := range slots.Candidates {
+			result.assignments[record.ChartID] = transferSlotAssignment{Name: "new_candidate", Order: index + 1}
+		}
+	} else {
+		result.newest = newPool
+	}
+	return result
+}
+
 func calculateTransferDerivedMetrics(snapshot *entity.UserDataTransferSnapshot, masters *transferMasterData) (float64, float64, float64, float64) {
-	best := make([]service.RatingSlotRecord, 0, 30)
-	newest := make([]service.RatingSlotRecord, 0, 20)
+	return calculateTransferDerivedMetricsWithSlots(snapshot, masters, buildTransferRatingSlots(snapshot, masters))
+}
+
+func calculateTransferDerivedMetricsWithSlots(snapshot *entity.UserDataTransferSnapshot, masters *transferMasterData, slots transferRatingSlots) (float64, float64, float64, float64) {
 	overpower := make([]service.OverpowerRecord, 0, len(snapshot.Records))
 	// 未解禁設定は記録と違って譜面を持たないため、official_idx と難易度の全譜面から楽曲IDを解決する。
 	lockedSet := service.NewPlayerLockedSongSet(transferLockedSongs(snapshot.LockedSongs, masters))
 	for _, record := range snapshot.Records {
 		chart := masters.charts[transferChartKey(record.SongOfficialIdx, record.Difficulty)]
-		rating := service.RatingSlotRecord{ChartID: chart.ID, Score: uint32(record.Score), ChartConst: chart.ChartConst, OfficialIndex: parseTransferOfficialIndex(record.SongOfficialIdx)}
-		if !chart.IsDeleted {
-			switch record.SlotName {
-			case "best":
-				best = append(best, rating)
-			case "new":
-				newest = append(newest, rating)
-			}
-		}
 		isUltima := record.Difficulty == info.DifficultyNameUltima
 		if !chart.IsDeleted && !lockedSet.IsLocked(chart.SongID, isUltima) {
 			overpower = append(overpower, service.OverpowerRecord{SongID: chart.SongID, Score: uint32(record.Score), ChartConst: chart.ChartConst, ComboLampID: masters.comboLampIDs[record.ComboLampName]})
 		}
 	}
-	stats := service.AggregateOfficialRating(best, newest)
+	stats := service.AggregateOfficialRating(slots.best, slots.newest)
 	op, _ := service.CalcOverpowerSummary(overpower, 0)
 	return stats.PlayerRating, stats.BestAverage, stats.NewAverage, op
 }
@@ -281,7 +369,7 @@ func transferLockedSongs(lockedSongs []entity.UserDataTransferLockedSong, master
 	return lockedEntities
 }
 
-func saveTransferRecords(ctx context.Context, exec domainrepo.Executor, playerID int, snapshot *entity.UserDataTransferSnapshot, masters *transferMasterData) error {
+func saveTransferRecords(ctx context.Context, exec domainrepo.Executor, playerID int, snapshot *entity.UserDataTransferSnapshot, masters *transferMasterData, slots transferRatingSlots) error {
 	type recordRow struct {
 		PlayerID    int       `db:"player_id"`
 		ChartID     int       `db:"chart_id"`
@@ -295,7 +383,20 @@ func saveTransferRecords(ctx context.Context, exec domainrepo.Executor, playerID
 	}
 	records := make([]recordRow, 0, len(snapshot.Records))
 	for _, item := range snapshot.Records {
-		records = append(records, recordRow{playerID, masters.charts[transferChartKey(item.SongOfficialIdx, item.Difficulty)].ID, uint32(item.Score), masters.clearLampIDs[item.ClearLampName], masters.comboLampIDs[item.ComboLampName], masters.fullChainIDs[item.FullChainName], masters.slotIDs[item.SlotName], item.SlotOrder, item.UpdatedAt})
+		chartID := masters.charts[transferChartKey(item.SongOfficialIdx, item.Difficulty)].ID
+		slotID := masters.slotIDs[item.SlotName]
+		slotOrder := item.SlotOrder
+		if _, rebuild := slots.rebuildChartIDs[chartID]; rebuild {
+			assignment, assigned := slots.assignments[chartID]
+			slotID = masters.slotIDs["none"]
+			slotOrder = nil
+			if assigned {
+				slotID = masters.slotIDs[assignment.Name]
+				order := assignment.Order
+				slotOrder = &order
+			}
+		}
+		records = append(records, recordRow{playerID, chartID, uint32(item.Score), masters.clearLampIDs[item.ClearLampName], masters.comboLampIDs[item.ComboLampName], masters.fullChainIDs[item.FullChainName], slotID, slotOrder, item.UpdatedAt})
 	}
 	if err := bulkTransferNamedExec(ctx, exec, `INSERT INTO player_records (player_id, chart_id, score, clear_lamp_id, combo_lamp_id, full_chain_id, slot_id, slot_order, updated_at) VALUES (:player_id,:chart_id,:score,:clear_lamp_id,:combo_lamp_id,:full_chain_id,:slot_id,:slot_order,:updated_at)`, records); err != nil {
 		return err

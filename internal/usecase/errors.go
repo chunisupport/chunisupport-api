@@ -7,6 +7,7 @@ var (
 	ErrInvalidRatingBand            = errors.New("invalid rating band")
 	ErrInvalidBestSlotRankingCursor = errors.New("invalid best-slot ranking cursor")
 	ErrChartNotFound                = errors.New("chart not found")
+	ErrInvalidSongInput             = errors.New("invalid song input")
 	ErrInvalidWorldsendInput        = errors.New("invalid worldsend input")
 	ErrInvalidHonorInput            = errors.New("invalid honor input")
 	ErrInvalidVersionInput          = errors.New("invalid version input")
