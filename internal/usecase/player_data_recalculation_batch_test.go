@@ -813,4 +813,8 @@ func TestPrepareBatchSnapshot_非数値の公式IDがあっても再計算を継
 	assert.Equal(t, uint64(9_999_999_999), prepared.officialIndex[1])
 	assert.Greater(t, prepared.officialIndex[2], prepared.officialIndex[1])
 	assert.Greater(t, prepared.officialIndex[3], prepared.officialIndex[2])
+
+	snapshot.Songs[1].ID = -1
+	_, err = prepareBatchSnapshot(snapshot, time.Date(2026, 7, 6, 0, 0, 0, 0, jst), jst)
+	assert.ErrorContains(t, err, "楽曲IDが負数")
 }

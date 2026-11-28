@@ -182,8 +182,12 @@ func prepareBatchSnapshot(snapshot repository.PlayerDataMasterSnapshot, operatio
 		}
 		index, err := strconv.ParseUint(song.OfficialIndex, 10, 64)
 		if err != nil {
+			songID := song.ID
+			if songID < 0 {
+				return preparedBatchSnapshot{}, fmt.Errorf("楽曲IDが負数です: %d", songID)
+			}
 			slog.Warn("数値化できない公式IDをレーティング枠の同順位判定では末尾として扱います", "song_id", song.ID)
-			prepared.officialIndex[song.ID] = fallbackOfficialIndexBase + uint64(song.ID)
+			prepared.officialIndex[songID] = fallbackOfficialIndexBase + uint64(songID)
 			continue
 		}
 		if duplicateSongID, exists := usedIndexes[index]; exists {
