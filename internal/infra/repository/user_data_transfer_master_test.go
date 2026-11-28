@@ -136,6 +136,34 @@ func TestCalculateTransferDerivedMetricsExcludesLockedAndDeletedSongsFromOverpow
 	assert.Equal(t, want, got)
 }
 
+func TestBuildTransferRatingSlots_RebuildsBestWhenDeletedRecordExists(t *testing.T) {
+	// Given: best枠の削除済み譜面と、候補枠の有効な譜面
+	name, err := playername.NewPlayerName("テスト")
+	require.NoError(t, err)
+	parsedScore, err := score.NewScore(1_000_000)
+	require.NoError(t, err)
+	snapshot := &entity.UserDataTransferSnapshot{
+		Player: entity.UserDataTransferPlayer{Name: name},
+		Records: []entity.UserDataTransferRecord{
+			{SongOfficialIdx: "1", Difficulty: "MASTER", Score: parsedScore, SlotName: "best", SlotOrder: new(1)},
+			{SongOfficialIdx: "2", Difficulty: "MASTER", Score: parsedScore, SlotName: "best_candidate", SlotOrder: new(1)},
+		},
+	}
+	masters := &transferMasterData{charts: map[string]transferChartMaster{
+		transferChartKey("1", "MASTER"): {ID: 1, SongID: 1, OfficialIdx: "1", Difficulty: "MASTER", ChartConst: 14, IsDeleted: true},
+		transferChartKey("2", "MASTER"): {ID: 2, SongID: 2, OfficialIdx: "2", Difficulty: "MASTER", ChartConst: 14},
+	}}
+
+	// When: インポート時の枠を再構築する
+	slots := buildTransferRatingSlots(snapshot, masters)
+
+	// Then: 候補譜面が本枠へ繰り上がり、削除済み譜面は再配置対象になる
+	assert.Len(t, slots.best, 1)
+	assert.Equal(t, 2, slots.best[0].ChartID)
+	assert.Contains(t, slots.rebuildChartIDs, 1)
+	assert.Equal(t, transferSlotAssignment{Name: "best", Order: 1}, slots.assignments[2])
+}
+
 func TestCalculateTransferDerivedMetrics_通常譜面未解禁の楽曲はULTIMA記録も除外する(t *testing.T) {
 	name, err := playername.NewPlayerName("テスト")
 	require.NoError(t, err)

@@ -29,55 +29,21 @@ type rateLimitEntry struct {
 
 // FixedWindowStore はFixed Window方式のレートリミットストアです
 type FixedWindowStore struct {
-	mu      sync.RWMutex
-	entries map[string]*rateLimitEntry
-	window  time.Duration
+	mu          sync.RWMutex
+	entries     map[string]*rateLimitEntry
+	window      time.Duration
+	maxKeys     int
+	nextCleanup time.Time
 }
-
-var (
-	fixedWindowStoreCleanupHook   = func(func()) {}
-	fixedWindowStoreCleanupHookMu sync.RWMutex
-)
 
 // NewFixedWindowStore は新しいFixedWindowStoreを作成します
 func NewFixedWindowStore(window time.Duration) *FixedWindowStore {
 	return &FixedWindowStore{
-		entries: make(map[string]*rateLimitEntry),
-		window:  window,
+		entries:     make(map[string]*rateLimitEntry),
+		window:      window,
+		maxKeys:     info.RateLimitStoreMaxKeys,
+		nextCleanup: time.Now().Add(window),
 	}
-}
-
-// newFixedWindowStoreWithCleanup はストア作成とクリーンアップgoroutineの起動をまとめます
-func newFixedWindowStoreWithCleanup(window time.Duration) *FixedWindowStore {
-	store := NewFixedWindowStore(window)
-	ticker := time.NewTicker(window)
-	done := make(chan struct{})
-	var once sync.Once
-
-	stop := func() {
-		once.Do(func() {
-			close(done)
-			ticker.Stop()
-		})
-	}
-
-	go func() {
-		for {
-			select {
-			case <-ticker.C:
-				store.Cleanup()
-			case <-done:
-				return
-			}
-		}
-	}()
-
-	fixedWindowStoreCleanupHookMu.RLock()
-	hook := fixedWindowStoreCleanupHook
-	fixedWindowStoreCleanupHookMu.RUnlock()
-	hook(stop)
-
-	return store
 }
 
 // Allow はリクエストを許可するか判定し、残り回数とリセット時刻を返します
@@ -86,8 +52,15 @@ func (s *FixedWindowStore) Allow(identifier string, limit int) (allowed bool, re
 	defer s.mu.Unlock()
 
 	now := time.Now()
+	if !now.Before(s.nextCleanup) {
+		s.cleanupExpired(now)
+		s.nextCleanup = now.Add(s.window)
+	}
 	entry, exists := s.entries[identifier]
 
+	if !exists && len(s.entries) >= s.maxKeys {
+		return false, 0, s.nextCleanup
+	}
 	if !exists || now.Sub(entry.WindowStart) >= s.window {
 		entry = &rateLimitEntry{
 			Count:       0,
@@ -113,14 +86,9 @@ func (s *FixedWindowStore) Allow(identifier string, limit int) (allowed bool, re
 	return true, remaining, resetTime
 }
 
-// Cleanup は期限切れのエントリを削除します（メモリリーク防止）
-func (s *FixedWindowStore) Cleanup() {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-
-	now := time.Now()
+func (s *FixedWindowStore) cleanupExpired(now time.Time) {
 	for key, entry := range s.entries {
-		if now.Sub(entry.WindowStart) >= s.window*2 {
+		if now.Sub(entry.WindowStart) >= s.window {
 			delete(s.entries, key)
 		}
 	}
@@ -131,7 +99,7 @@ func (s *FixedWindowStore) Cleanup() {
 // レスポンスにX-RateLimit-*ヘッダーを追加します。
 // このミドルウェアはAPITokenMiddlewareの後に使用することを想定しています。
 func APIRateLimitMiddleware(normalLimit, editorLimit, adminLimit int, window time.Duration) echo.MiddlewareFunc {
-	store := newFixedWindowStoreWithCleanup(window)
+	store := NewFixedWindowStore(window)
 
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
@@ -173,7 +141,7 @@ func APIRateLimitMiddleware(normalLimit, editorLimit, adminLimit int, window tim
 // 未認証ユーザーのエンドポイント保護などに使用します。
 // このミドルウェアはヘッダーを追加しません（外部APIのみヘッダー追加）。
 func IPRateLimitMiddleware(config RateLimitConfig) echo.MiddlewareFunc {
-	store := newFixedWindowStoreWithCleanup(config.Window)
+	store := NewFixedWindowStore(config.Window)
 
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
@@ -193,7 +161,7 @@ func IPRateLimitMiddleware(config RateLimitConfig) echo.MiddlewareFunc {
 // UserRateLimitMiddleware はユーザーIDベースのレートリミットミドルウェアを提供します。
 // 認証済みユーザー向けエンドポイントの保護に使用します。
 func UserRateLimitMiddleware(config RateLimitConfig) echo.MiddlewareFunc {
-	store := newFixedWindowStoreWithCleanup(config.Window)
+	store := NewFixedWindowStore(config.Window)
 
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
@@ -216,7 +184,7 @@ func UserRateLimitMiddleware(config RateLimitConfig) echo.MiddlewareFunc {
 
 // AnonymousIPRateLimitMiddleware は未認証ユーザーにのみIPベースのレートリミットを適用します。
 func AnonymousIPRateLimitMiddleware(config RateLimitConfig) echo.MiddlewareFunc {
-	store := newFixedWindowStoreWithCleanup(config.Window)
+	store := NewFixedWindowStore(config.Window)
 
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
@@ -244,7 +212,7 @@ func AnonymousIPRateLimitMiddleware(config RateLimitConfig) echo.MiddlewareFunc 
 // Bearer任意の公開GETでは未認証時の制限をAnonymousIPRateLimitMiddlewareが担うため、未認証リクエストは数えません。
 // 内部APIの参照系で1つのインスタンスを共有し、エンドポイントをまたいだユーザー単位の上限とします。
 func AuthenticatedUserRateLimitMiddleware(config RateLimitConfig) echo.MiddlewareFunc {
-	store := newFixedWindowStoreWithCleanup(config.Window)
+	store := NewFixedWindowStore(config.Window)
 
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {

@@ -3,10 +3,13 @@ package consolidation
 import (
 	"context"
 	"fmt"
+	"log/slog"
+	"slices"
+	"strings"
+
 	apirepo "github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/chunisupport/chunisupport-api/internal/domain/songbatch"
-	"log/slog"
-	"strings"
+	"github.com/chunisupport/chunisupport-api/internal/info"
 
 	vo "github.com/chunisupport/chunisupport-api/internal/domain/songbatch/valueobject"
 	"github.com/chunisupport/chunisupport-api/internal/infra/songbatch/importer"
@@ -309,9 +312,10 @@ ON CONFLICT(official_idx) DO UPDATE SET
 	jacket = COALESCE(excluded.jacket, songs.jacket),
 	is_worldsend = excluded.is_worldsend
 `
-	_, err := sqlx.NamedExecContext(ctx, c.workspace.DB(), query, songs)
-	if err != nil {
-		return fmt.Errorf("failed to bulk upsert additional songs: %w", err)
+	for chunk := range slices.Chunk(songs, info.SongBatchBulkInsertChunkSize) {
+		if _, err := sqlx.NamedExecContext(ctx, c.workspace.DB(), query, chunk); err != nil {
+			return fmt.Errorf("failed to bulk upsert additional songs: %w", err)
+		}
 	}
 	return nil
 }
@@ -451,9 +455,10 @@ ON CONFLICT(song_id, difficulty_id) DO UPDATE SET
 	is_const_unknown = excluded.is_const_unknown,
 	notes = COALESCE(excluded.notes, charts.notes)
 `
-	_, err := sqlx.NamedExecContext(ctx, c.workspace.DB(), query, charts)
-	if err != nil {
-		return fmt.Errorf("failed to bulk upsert additional charts: %w", err)
+	for chunk := range slices.Chunk(charts, info.SongBatchBulkInsertChunkSize) {
+		if _, err := sqlx.NamedExecContext(ctx, c.workspace.DB(), query, chunk); err != nil {
+			return fmt.Errorf("failed to bulk upsert additional charts: %w", err)
+		}
 	}
 	return nil
 }
@@ -591,9 +596,10 @@ ON CONFLICT(song_id) DO UPDATE SET
 	attribute = COALESCE(excluded.attribute, worldsend_charts.attribute),
 	notes = COALESCE(excluded.notes, worldsend_charts.notes)
 `
-	_, err := sqlx.NamedExecContext(ctx, c.workspace.DB(), query, charts)
-	if err != nil {
-		return fmt.Errorf("failed to bulk upsert WORLD'S END charts: %w", err)
+	for chunk := range slices.Chunk(charts, info.SongBatchBulkInsertChunkSize) {
+		if _, err := sqlx.NamedExecContext(ctx, c.workspace.DB(), query, chunk); err != nil {
+			return fmt.Errorf("failed to bulk upsert WORLD'S END charts: %w", err)
+		}
 	}
 	return nil
 }

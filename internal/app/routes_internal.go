@@ -22,6 +22,7 @@ type internalRouteMiddlewares struct {
 	authenticatedReadRateLimit        echo.MiddlewareFunc
 	heavyReadConcurrencyLimit         echo.MiddlewareFunc
 	dataTransferRateLimit             echo.MiddlewareFunc
+	dataTransferConcurrencyLimit      echo.MiddlewareFunc
 	requireEditor                     echo.MiddlewareFunc
 	requireAdmin                      echo.MiddlewareFunc
 }
@@ -36,9 +37,9 @@ func registerInternalRoutes(
 	cfg config.Config,
 ) {
 	internal := e.Group("/internal")
-	internal.Use(rejectUnmatchedRoute)
 	// 一時保存APIの拡張CORSは、メンテナンス503にも適用できるようゲートより先に評価します。
 	internal.Use(echoMiddleware.CORSWithConfig(newTemporaryPlayerDataCORSConfig(cfg)))
+	internal.Use(rejectUnmatchedRoute)
 	internal.Use(middleware.FirebaseMaintenanceMiddleware(maintenanceStateProvider, firebaseAuthenticatorStrict))
 
 	mw := internalRouteMiddlewares{
@@ -60,11 +61,15 @@ func registerInternalRoutes(
 			Requests: info.DataTransferRateLimitRequests,
 			Window:   info.DataTransferRateLimitWindow,
 		}),
-		requireEditor: middleware.RequireRole(info.AccountTypeEditor),
-		requireAdmin:  middleware.RequireRole(info.AccountTypeAdmin),
+		dataTransferConcurrencyLimit: middleware.ConcurrencyLimitMiddleware(info.DataTransferConcurrencyPerClient, info.DataTransferConcurrencyGlobal),
+		requireEditor:                middleware.RequireRole(info.AccountTypeEditor),
+		requireAdmin:                 middleware.RequireRole(info.AccountTypeAdmin),
 	}
 
-	internal.GET("/system/status", handlers.SystemMaintenance.Status, echoMiddleware.CORSWithConfig(newExternalCORSConfig(cfg)))
+	internal.OPTIONS("/system/status", func(c *echo.Context) error {
+		return c.NoContent(http.StatusNoContent)
+	})
+	internal.GET("/system/status", handlers.SystemMaintenance.Status)
 	// 表示はフロントでログイン時に限るため、認証済み参照系として共有の制限枠を適用します。
 	internal.GET("/app-announcements", handlers.AppAnnouncement.List, mw.firebaseAuthReadOptimized, mw.authenticatedReadRateLimit)
 
@@ -112,8 +117,8 @@ func registerInternalMeRoutes(internal *echo.Group, handlers *Handlers, mw inter
 	meGroup := internal.Group("/me")
 	meGroup.Use(mw.firebaseAuthStrict)
 	meGroup.POST("/data-transfer/export", handlers.DataTransfer.Export, mw.dataTransferRateLimit)
-	meGroup.POST("/data-transfer/validate", handlers.DataTransfer.Validate, mw.dataTransferRateLimit)
-	meGroup.POST("/data-transfer/import", handlers.DataTransfer.Import, mw.dataTransferRateLimit)
+	meGroup.POST("/data-transfer/validate", handlers.DataTransfer.Validate, mw.dataTransferRateLimit, mw.dataTransferConcurrencyLimit)
+	meGroup.POST("/data-transfer/import", handlers.DataTransfer.Import, mw.dataTransferRateLimit, mw.dataTransferConcurrencyLimit)
 	meGroup.PUT("/privacy", handlers.Profile.UpdatePrivacy)
 	meGroup.PUT("/username", handlers.Profile.UpdateUsername)
 	// 無効時は未登録パスと同じ404にするため、ルート自体を登録しません。
@@ -230,7 +235,7 @@ func registerInternalUserRoutes(internal *echo.Group, handlers *Handlers, mw int
 func registerInternalAdminRoutes(internal *echo.Group, handlers *Handlers, mw internalRouteMiddlewares) {
 	adminGroup := internal.Group("/admin")
 	adminGroup.Use(mw.firebaseAuthStrict, mw.requireAdmin)
-	adminGroup.GET("/build-info", handleAdminBuildInfo)
+	adminGroup.GET("/build-info", handleVersion)
 	adminGroup.GET("/user-stats", handlers.AdminUserStatistics.Get)
 	adminGroup.GET("/chart-rankings/songs/:id/charts/:difficulty", handlers.AdminChartRanking.GetStandard)
 	adminGroup.GET("/chart-rankings/worldsend-songs/:id", handlers.AdminChartRanking.GetWorldsend)

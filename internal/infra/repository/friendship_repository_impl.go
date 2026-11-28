@@ -54,12 +54,6 @@ func (r *FriendshipRepository) Save(ctx context.Context, exec domainrepo.Executo
 	return wrapFriendshipRepositoryError("save", err)
 }
 
-func (r *FriendshipRepository) Delete(ctx context.Context, exec domainrepo.Executor, userID int, friendUserID int) error {
-	const q = `DELETE FROM friendships WHERE user_id = ? AND friend_user_id = ?`
-	_, err := exec.ExecContext(ctx, q, userID, friendUserID)
-	return wrapFriendshipRepositoryError("delete", err)
-}
-
 func (r *FriendshipRepository) DeletePending(ctx context.Context, exec domainrepo.Executor, userID int, friendUserID int) error {
 	const q = `
 		DELETE FROM friendships
@@ -106,6 +100,10 @@ func (r *FriendshipRepository) ListFriends(ctx context.Context, exec domainrepo.
 			p.overpower_value AS summary_overpower_value,
 			ps.name AS summary_possession
 		FROM friendships f
+		INNER JOIN friendships rf
+			ON rf.user_id = f.friend_user_id
+			AND rf.friend_user_id = f.user_id
+			AND rf.status_id = ?
 		INNER JOIN users u ON u.id = f.friend_user_id
 		LEFT JOIN players p ON p.id = u.player_id
 		LEFT JOIN possessions ps ON ps.id = p.possession_id
@@ -113,7 +111,7 @@ func (r *FriendshipRepository) ListFriends(ctx context.Context, exec domainrepo.
 		  AND f.status_id = ?
 		ORDER BY f.accepted_at DESC, f.friend_user_id ASC
 	`
-	return selectFriendshipSummaries(ctx, exec, q, userID, entity.FriendshipStatusAccepted)
+	return selectFriendshipSummaries(ctx, exec, q, entity.FriendshipStatusAccepted, userID, entity.FriendshipStatusAccepted)
 }
 
 func (r *FriendshipRepository) ListReceivedRequests(ctx context.Context, exec domainrepo.Executor, userID int) ([]*domainrepo.FriendshipWithUserSummary, error) {

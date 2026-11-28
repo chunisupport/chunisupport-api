@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"runtime/debug"
 	"sync"
 	"time"
 	"uuid"
@@ -199,11 +200,22 @@ func (l *batchJobLifecycle[J, R]) interruptOrphanedJobs(ctx context.Context) err
 
 // run はバッチを実行して結果を記録し、ロックを解放します。
 func (l *batchJobLifecycle[J, R]) run(ctx context.Context, lock repository.BatchLock, job J) error {
+	// 実行中にpanicしてもロックを残さず、管理画面起動のpanicでAPI全体を落とさない。
+	defer l.releaseLock(ctx, lock)
 	logger := slog.With(l.spec.logAttrs(job)...)
 
-	result, execErr := l.spec.execute(ctx, job, logger)
-	// 実行や記録に時間がかかっても解放できるよう、解放専用の期限を使う
-	defer l.releaseLock(ctx, lock)
+	var result R
+	var execErr error
+	func() {
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				// panic値には外部データが含まれうるため、履歴へ保存せず固定文言だけ返します。
+				execErr = errors.New("バッチ処理中にpanicが発生しました")
+				logger.Error(l.spec.label+"の本処理でpanicが発生しました", "stack", string(debug.Stack()))
+			}
+		}()
+		result, execErr = l.spec.execute(ctx, job, logger)
+	}()
 
 	// 停止シグナルでキャンセルされた後も結果を記録できるよう、実行とは独立した期限を使う
 	finalizeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), l.spec.finalizeTimeout)

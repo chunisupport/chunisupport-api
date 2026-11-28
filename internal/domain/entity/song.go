@@ -2,6 +2,8 @@ package entity
 
 import (
 	"errors"
+	"fmt"
+	"strconv"
 	"time"
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/chartconstant"
@@ -41,6 +43,18 @@ func NewSong() *Song {
 	return &Song{
 		Charts: []*Chart{},
 	}
+}
+
+// SetOfficialIdx は後続のバッチで十進数として扱える公式IDだけを設定します。
+func (s *Song) SetOfficialIdx(officialIdx string) error {
+	if len(officialIdx) > 10 {
+		return fmt.Errorf("official_idx exceeds 10 digits")
+	}
+	if _, err := strconv.ParseUint(officialIdx, 10, 64); err != nil {
+		return fmt.Errorf("official_idx must be a decimal string: %w", err)
+	}
+	s.OfficialIdx = officialIdx
+	return nil
 }
 
 // IsActive は楽曲が有効（削除されていない）かを判定します。

@@ -32,10 +32,6 @@ type SongRepository interface {
 	// 各楽曲には関連する譜面情報が含まれます。
 	FindByDisplayID(ctx context.Context, exec Executor, displayID string) (*entity.Song, error)
 
-	// FindByOfficialIdx は指定された公式IDの通常楽曲を譜面情報付きで取得します。
-	// 削除済み楽曲も取得します。
-	FindByOfficialIdx(ctx context.Context, exec Executor, officialIdx string) (*entity.Song, error)
-
 	// FindByOfficialIdxForChange は指定された公式IDの通常楽曲を変更用に排他的に取得します。
 	// 論理削除済みの楽曲も含め、関連する譜面とともに取得します。
 	FindByOfficialIdxForChange(ctx context.Context, exec Executor, officialIdx string) (*entity.Song, error)

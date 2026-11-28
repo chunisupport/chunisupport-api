@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/chunisupport/chunisupport-api/internal/info"
 )
 
 // AdditionalSongsDownloader はGoogleスプレッドシートから追加楽曲データをダウンロードします
@@ -166,8 +168,12 @@ func (d *AdditionalSongsDownloader) batchGetSheetData(ctx context.Context, sheet
 		return nil, httpStatusError{status: resp.StatusCode}
 	}
 
+	data, err := readLimitedResponseBody(resp.Body, info.SongBatchDatasourceResponseMaxBytes)
+	if err != nil {
+		return nil, err
+	}
 	var batchResp batchGetResponse
-	if err := json.NewDecoder(resp.Body).Decode(&batchResp); err != nil {
+	if err := json.Unmarshal(data, &batchResp); err != nil {
 		return nil, fmt.Errorf("failed to decode response: %w", err)
 	}
 

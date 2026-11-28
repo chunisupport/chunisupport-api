@@ -15,28 +15,9 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// setupFixedWindowStoreCleanup はFixedWindowStoreのクリーンアップgoroutineを停止できるようにします
-func setupFixedWindowStoreCleanup(t *testing.T) {
-	t.Helper()
-
-	fixedWindowStoreCleanupHookMu.Lock()
-	previousHook := fixedWindowStoreCleanupHook
-	fixedWindowStoreCleanupHook = func(stop func()) {
-		t.Cleanup(stop)
-	}
-	fixedWindowStoreCleanupHookMu.Unlock()
-
-	t.Cleanup(func() {
-		fixedWindowStoreCleanupHookMu.Lock()
-		fixedWindowStoreCleanupHook = previousHook
-		fixedWindowStoreCleanupHookMu.Unlock()
-	})
-}
-
 // setupEchoWithErrorHandler はテスト用にエラーハンドラーを設定したEchoインスタンスを作成します
 func setupEchoWithErrorHandler(t *testing.T) *echo.Echo {
 	t.Helper()
-	setupFixedWindowStoreCleanup(t)
 
 	e := echo.New()
 	e.HTTPErrorHandler = func(c *echo.Context, err error) {
@@ -636,6 +617,23 @@ func TestFixedWindowStore_Allow_同一時間枠で上限が変わってもカウ
 	assert.True(t, allowed)
 	assert.Equal(t, 1, remaining)
 	assert.Equal(t, resetTime, promotedReset)
+}
+
+func TestFixedWindowStore_Allow_キー数上限を超えても辞書が増え続けない(t *testing.T) {
+	// Given: 2キーまで保持するストア
+	store := NewFixedWindowStore(time.Minute)
+	store.maxKeys = 2
+
+	// When: 3つの送信元からアクセスする
+	store.Allow("first", 10)
+	store.Allow("second", 10)
+	allowed, _, _ := store.Allow("third", 10)
+
+	// Then: 既存キーを退避せず、新規キーだけを拒否して上限内に収める
+	assert.False(t, allowed)
+	assert.Len(t, store.entries, 2)
+	_, _, _ = store.Allow("first", 10)
+	assert.Len(t, store.entries, 2)
 }
 
 func TestAPIRateLimitMiddleware_権限変更後は同一時間枠の現在の上限を適用する(t *testing.T) {

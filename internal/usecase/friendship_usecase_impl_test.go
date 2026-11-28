@@ -91,12 +91,6 @@ func (s *stubFriendshipRepo) Save(ctx context.Context, exec repository.Executor,
 	return nil
 }
 
-func (s *stubFriendshipRepo) Delete(ctx context.Context, exec repository.Executor, userID int, friendUserID int) error {
-	delete(s.relations, [2]int{userID, friendUserID})
-	s.deleted = append(s.deleted, [2]int{userID, friendUserID})
-	return nil
-}
-
 func (s *stubFriendshipRepo) DeletePending(ctx context.Context, exec repository.Executor, userID int, friendUserID int) error {
 	key := [2]int{userID, friendUserID}
 	if s.relations[key] != nil && s.relations[key].StatusID == entity.FriendshipStatusPending {
@@ -447,9 +441,11 @@ func TestFriendshipUsecase_Remove_DeletesPair(t *testing.T) {
 	require.NoError(t, err)
 	repo.relations[[2]int{1, 2}] = forward
 	repo.relations[[2]int{2, 1}] = backward
+	userRepo := &stubUserRepoForFriendship{target: testUser(t, 2, "frienduser")}
 	u := &friendshipUsecase{
 		db:             &MockExecutor{},
-		userRepo:       &stubUserRepoForFriendship{target: testUser(t, 2, "frienduser")},
+		tm:             &spyTransactionManager{executor: &MockExecutor{}},
+		userRepo:       userRepo,
 		friendshipRepo: repo,
 	}
 
@@ -463,6 +459,7 @@ func TestFriendshipUsecase_Remove_DeletesPair(t *testing.T) {
 	assert.Nil(t, repo.relations[[2]int{2, 1}])
 	assert.Contains(t, repo.deleted, [2]int{1, 2})
 	assert.Contains(t, repo.deleted, [2]int{2, 1})
+	assert.Equal(t, []int{1, 2}, userRepo.lockIDs)
 }
 
 func TestFriendshipUsecase_ListFriends(t *testing.T) {

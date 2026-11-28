@@ -1,6 +1,8 @@
 package masterdata
 
 import (
+	"encoding/json"
+	"fmt"
 	"time"
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
@@ -126,6 +128,65 @@ type GoalMasters struct {
 	NameFoldersByCode      map[string]NameFolder
 	ClearLampNamesByID     map[int]string
 	ComboLampNamesByID     map[int]string
+}
+
+// TransformGoalAttributes は目標属性に含まれるマスター名と内部IDを相互変換します。
+// 移行ファイルとDB保存値で同じ変換規則を使うため、変換方向に応じたマップだけを受け取ります。
+func TransformGoalAttributes(raw json.RawMessage, namesToIDs map[string]map[string]int, idsToNames map[string]map[int]string, toExternal bool) (json.RawMessage, error) {
+	var attrs map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &attrs); err != nil {
+		return nil, err
+	}
+	for _, key := range []string{"diff", "genre", "ver"} {
+		value, ok := attrs[key]
+		if !ok {
+			continue
+		}
+		var decoded any
+		if err := json.Unmarshal(value, &decoded); err != nil {
+			return nil, err
+		}
+		items := []any{decoded}
+		isArray := false
+		if array, ok := decoded.([]any); ok {
+			items = array
+			isArray = true
+		}
+		converted := make([]any, 0, len(items))
+		for _, item := range items {
+			if toExternal {
+				number, ok := item.(float64)
+				if !ok || number != float64(int(number)) {
+					return nil, fmt.Errorf("goal attribute %s contains a non-integer ID", key)
+				}
+				name, ok := idsToNames[key][int(number)]
+				if !ok {
+					return nil, fmt.Errorf("goal attribute %s contains an unknown ID", key)
+				}
+				converted = append(converted, name)
+				continue
+			}
+			name, ok := item.(string)
+			if !ok {
+				return nil, fmt.Errorf("goal attribute %s must contain master names: expected string", key)
+			}
+			id, ok := namesToIDs[key][name]
+			if !ok {
+				return nil, fmt.Errorf("goal attribute %s contains an unknown master name", key)
+			}
+			converted = append(converted, id)
+		}
+		var normalized any = converted
+		if !isArray && len(converted) == 1 {
+			normalized = converted[0]
+		}
+		encoded, err := json.Marshal(normalized)
+		if err != nil {
+			return nil, err
+		}
+		attrs[key] = encoded
+	}
+	return json.Marshal(attrs)
 }
 
 // MasterDataMasters はマスタデータAPIで必要になるマスタ集合です。

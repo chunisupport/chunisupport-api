@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/chunisupport/chunisupport-api/internal/app/apierror"
+	"github.com/chunisupport/chunisupport-api/internal/app/handler/compat"
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/username/usernametest"
 	"github.com/chunisupport/chunisupport-api/internal/info"
@@ -41,7 +42,7 @@ func TestReiwaErrorHandlerMiddleware_メンテナンス中も互換503形式を�
 	assert.Equal(t, "60", rec.Header().Get(echo.HeaderRetryAfter))
 	assert.Equal(t, "no-store", rec.Header().Get(echo.HeaderCacheControl))
 
-	var response ReiwaErrorResponse
+	var response compat.ErrorResponse
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &response))
 	assert.Equal(t, http.StatusServiceUnavailable, response.Error.Code)
 	assert.Equal(t, "service unavailable.", response.Error.Message)
@@ -66,7 +67,7 @@ func TestLogReiwaError_メンテナンス応答はアプリケーションエラ
 	c := e.NewContext(req, rec)
 
 	// When
-	logReiwaError(http.StatusServiceUnavailable, apierror.ErrMaintenanceMode, c)
+	require.NoError(t, ReiwaErrorHandlerMiddleware()(func(*echo.Context) error { return apierror.ErrMaintenanceMode })(c))
 
 	// Then
 	assert.Empty(t, output.String())
@@ -87,7 +88,7 @@ func TestLogReiwaError_認証済みユーザーの識別子をログへ出す(t 
 	c.Set("userEntity", &entity.User{ID: 42, Username: usernametest.New(t, "testuser"), PlayerID: new(7)})
 
 	// When
-	logReiwaError(http.StatusInternalServerError, errors.New("boom"), c)
+	require.NoError(t, ReiwaErrorHandlerMiddleware()(func(*echo.Context) error { return errors.New("boom") })(c))
 
 	// Then
 	assert.Contains(t, output.String(), "level=ERROR")
@@ -172,7 +173,7 @@ func TestReiwaErrorHandlerMiddleware_Echoのエラーはステータスを維持
 			require.NoError(t, err)
 			assert.Equal(t, tt.expectedStatus, rec.Code)
 
-			var response ReiwaErrorResponse
+			var response compat.ErrorResponse
 			require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &response))
 			assert.Equal(t, tt.expectedStatus, response.Error.Code)
 			assert.Equal(t, tt.expectedMessage, response.Error.Message)

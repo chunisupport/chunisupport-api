@@ -143,19 +143,6 @@ func (d *Downloader) downloadDatasource(ctx context.Context, ds Datasource) erro
 		return err
 	}
 
-	if ds.Type == "fix_songs_charts" {
-		var apiResponse struct {
-			Success bool `json:"success"`
-		}
-		if err := json.Unmarshal(data, &apiResponse); err != nil {
-			return fmt.Errorf("failed to parse fix_songs_charts response: %w", err)
-		}
-		if !apiResponse.Success {
-			slog.Warn("fix_songs_charts API returned error, skipping file save", "type", ds.Type)
-			return fmt.Errorf("fix_songs_charts API returned success=false")
-		}
-	}
-
 	originalSize := len(data)
 	var minified bytes.Buffer
 	if err := json.Compact(&minified, data); err != nil {

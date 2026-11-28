@@ -239,3 +239,26 @@ func TestExtractWikiPageTitle(t *testing.T) {
 		})
 	}
 }
+
+func TestOtogeDbConsolidate_不正な日付を除外して残りの楽曲を補完する(t *testing.T) {
+	ctx := context.Background()
+	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{})
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, ws.Close()) })
+	_, err = ws.DB().ExecContext(ctx, `
+		INSERT INTO songs (id, display_id, title, artist, genre_id, official_idx, is_worldsend, is_deleted)
+		VALUES (1, 'song-1', 'First', 'Artist', 4, '100', FALSE, FALSE),
+		       (2, 'song-2', 'Second', 'Artist', 4, '200', FALSE, FALSE)
+	`)
+	require.NoError(t, err)
+	data := importer.OtogeDbData{
+		{ID: "100", DateAdded: "20250230"},
+		{ID: "200", DateAdded: "20240229"},
+	}
+
+	require.NoError(t, NewOtogeDbConsolidator(ws, &data, "").Consolidate(ctx))
+
+	var dates []sql.NullString
+	require.NoError(t, ws.DB().SelectContext(ctx, &dates, `SELECT released_at FROM songs ORDER BY id`))
+	assert.Equal(t, []sql.NullString{{}, {String: "2024-02-29", Valid: true}}, dates)
+}

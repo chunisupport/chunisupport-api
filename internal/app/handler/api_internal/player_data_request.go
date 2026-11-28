@@ -1,7 +1,11 @@
 package api_internal
 
 import (
+	"bytes"
 	"encoding/json"
+	"errors"
+	"io"
+	"maps"
 	"reflect"
 	"slices"
 	"strings"
@@ -110,43 +114,75 @@ func (r playerDataScoreEntryRequest) toUsecase() usecase.PlayerDataScoreEntry {
 	return usecase.PlayerDataScoreEntry{Diff: r.Diff, Idx: r.Idx, Score: r.Score, ClearLamp: r.ClearLamp, ComboLv: r.ComboLv, FullChain: r.FullChain, Slot: r.Slot, Order: r.Order}
 }
 
-// playerDataRequestFields は playerDataRequest のトップレベルのJSONフィールド名です。
-// 入力型のJSONタグから導出し、フィールド追加時に未知フィールド判定との二重管理を不要にします。
-var playerDataRequestFields = jsonFieldNames(reflect.TypeFor[playerDataRequest]())
+var playerDataRequestFields = func() map[string]int {
+	typeInfo := reflect.TypeFor[playerDataRequest]()
+	fields := make(map[string]int, typeInfo.NumField())
+	for i := range typeInfo.NumField() {
+		fields[typeInfo.Field(i).Tag.Get("json")] = i
+	}
+	return fields
+}()
 
-// jsonFieldNames は構造体型のJSONフィールド名の集合を返します。
-// 埋め込み構造体のフィールド昇格は扱わないため、埋め込みを持たない入力型にだけ使います。
-func jsonFieldNames(t reflect.Type) map[string]struct{} {
-	names := make(map[string]struct{}, t.NumField())
-	for field := range t.Fields() {
-		if !field.IsExported() {
-			continue
-		}
-		name, _, _ := strings.Cut(field.Tag.Get("json"), ",")
-		if name == "-" {
-			continue
-		}
-		if name == "" {
-			name = field.Name
-		}
-		names[name] = struct{}{}
+var playerDataRequestFoldedFields = func() map[string]int {
+	fields := make(map[string]int, len(playerDataRequestFields))
+	for key, index := range playerDataRequestFields {
+		fields[strings.ToUpper(key)] = index
 	}
-	return names
-}
+	return fields
+}()
 
-// unknownPlayerDataFields はプレイヤーデータJSONのトップレベルにある未知フィールド名を名前順で返します。
-// 公式エクスポートJSONの前方互換性を保つため、未知フィールドは登録を拒否せず警告ログの対象にします。
-func unknownPlayerDataFields(data []byte) ([]string, error) {
-	var raw map[string]json.RawMessage
-	if err := json.Unmarshal(data, &raw); err != nil {
-		return nil, err
+func decodePlayerDataRequest(data []byte) (playerDataRequest, []string, error) {
+	var request playerDataRequest
+	fields := reflect.ValueOf(&request).Elem()
+	decoder := json.NewDecoder(bytes.NewReader(data))
+	token, err := decoder.Token()
+	if err != nil {
+		return request, nil, err
 	}
-	var unknown []string
-	for key := range raw {
-		if _, ok := playerDataRequestFields[key]; !ok {
-			unknown = append(unknown, key)
+
+	var unknown map[string]struct{}
+	switch token {
+	case json.Delim('{'):
+		for decoder.More() {
+			keyToken, err := decoder.Token()
+			if err != nil {
+				return request, nil, err
+			}
+			key := keyToken.(string)
+			index, known := playerDataRequestFields[key]
+			if !known {
+				if unknown == nil {
+					unknown = make(map[string]struct{})
+				}
+				unknown[key] = struct{}{}
+				// 従来のJSONデコードと同じく、キーの大文字小文字が違っても値は受け入れます。
+				index, known = playerDataRequestFoldedFields[strings.ToUpper(key)]
+			}
+			var raw json.RawMessage
+			var destination any = &raw
+			if known {
+				destination = fields.Field(index).Addr().Interface()
+			}
+			if err := decoder.Decode(destination); err != nil {
+				return request, nil, err
+			}
 		}
+		if _, err := decoder.Token(); err != nil {
+			return request, nil, err
+		}
+	case nil:
+		// JSONのnullは従来どおり空のリクエストとして扱います。
+	default:
+		return request, nil, errors.New("expected an object for player data")
 	}
-	slices.Sort(unknown)
-	return unknown, nil
+	if _, err := decoder.Token(); !errors.Is(err, io.EOF) {
+		if err == nil {
+			err = errors.New("unexpected data after player data")
+		}
+		return request, nil, err
+	}
+	if len(unknown) == 0 {
+		return request, nil, nil
+	}
+	return request, slices.Sorted(maps.Keys(unknown)), nil
 }

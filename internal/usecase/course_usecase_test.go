@@ -15,14 +15,15 @@ import (
 )
 
 type courseRepositoryStub struct {
-	created           *entity.Course
-	displayIDCourse   *entity.Course
-	searchedDisplayID string
-	saved             *entity.Course
-	records           []*entity.PlayerCourseRecord
-	latestUpdatedAt   *time.Time
-	listRecordCalls   int
-	recordPlayerID    int
+	created                  *entity.Course
+	displayIDCourse          *entity.Course
+	searchedDisplayID        string
+	saved                    *entity.Course
+	records                  []*entity.PlayerCourseRecord
+	latestUpdatedAt          *time.Time
+	listRecordCalls          int
+	recordPlayerID           int
+	findTracksIncludeDeleted []bool
 }
 
 func (s *courseRepositoryStub) FindAll(context.Context, repository.Executor, bool) ([]*entity.Course, error) {
@@ -78,7 +79,8 @@ func (s *courseRepositoryStub) FindRecordByPlayerIDAndDisplayID(_ context.Contex
 	return nil, repository.ErrCourseNotFound
 }
 
-func (s *courseRepositoryStub) FindTracks(context.Context, repository.Executor, []int) (map[int][]entity.CourseTrack, error) {
+func (s *courseRepositoryStub) FindTracks(_ context.Context, _ repository.Executor, _ []int, includeDeleted bool) (map[int][]entity.CourseTrack, error) {
+	s.findTracksIncludeDeleted = append(s.findTracksIncludeDeleted, includeDeleted)
 	return nil, nil
 }
 
@@ -100,9 +102,6 @@ func (s *courseUserRepositoryStub) FindByIDForUpdate(context.Context, repository
 }
 func (s *courseUserRepositoryStub) FindByUsername(context.Context, repository.Executor, string) (*entity.User, error) {
 	return s.user, nil
-}
-func (s *courseUserRepositoryStub) FindAllWithPlayer(context.Context, repository.Executor, int, int, string) ([]entity.UserWithPlayer, error) {
-	return nil, nil
 }
 func (s *courseUserRepositoryStub) FindAllWithPlayerForAdmin(context.Context, repository.Executor, int, int, string) ([]entity.UserWithPlayer, error) {
 	return nil, nil
@@ -152,6 +151,7 @@ func TestCourseUsecase_Get_DisplayIDで検索する(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, displayID.String(), repo.searchedDisplayID)
 	assert.Equal(t, displayID.String(), output.DisplayID)
+	assert.Equal(t, []bool{false}, repo.findTracksIncludeDeleted)
 }
 
 func TestCourseUsecase_Update_DisplayIDで検索して保存する(t *testing.T) {
@@ -411,4 +411,8 @@ func TestCourseUsecase_GetCoursesUpdatedAt_コースが無い場合はnil(t *tes
 	// Then
 	require.NoError(t, err)
 	assert.Nil(t, result)
+}
+
+func (m *passthroughTransactionManager) ReadOnly(ctx context.Context, f func(repository.Executor) error) error {
+	return m.Transactional(ctx, f)
 }

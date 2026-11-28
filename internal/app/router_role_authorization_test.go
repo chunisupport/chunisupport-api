@@ -33,6 +33,7 @@ func routeRolePolicies() map[string]string {
 		"GET /badges/users/:username/overpower":                              "",
 		"GET /badges/users/:username/overpower-percent":                      "",
 		"GET /internal/system/status":                                        "",
+		"OPTIONS /internal/system/status":                                    "",
 		"GET /internal/app-announcements":                                    "",
 		"POST /internal/auth/login":                                          "",
 		"POST /internal/auth/signup":                                         "",

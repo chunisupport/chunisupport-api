@@ -124,6 +124,14 @@ func (s *worldsendUsecase) GetAllWorldsendSongs(ctx context.Context, includeDele
 		}
 	}
 
+	if !includeDeleted && s.songCatalog != nil {
+		catalog, err := s.songCatalog.Snapshot(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return catalog.WorldsendSongs(false), nil
+	}
+
 	songsWithCharts, err := s.worldsendChartRepo.FindAll(ctx, s.defaultExecutor, includeDeleted)
 	if err != nil {
 		if !errors.Is(err, context.Canceled) {
@@ -210,9 +218,6 @@ func (s *worldsendUsecase) UpdateWorldsendSongs(ctx context.Context, requests []
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrInvalidWorldsendInput, err)
 	}
-
-	versionRangeMutationMu.Lock()
-	defer versionRangeMutationMu.Unlock()
 
 	if err := s.tm.Transactional(ctx, func(tx repository.Executor) error {
 		return s.worldsendChartRepo.UpdateSongs(ctx, tx, updates)
@@ -356,8 +361,10 @@ func (s *worldsendUsecase) CreateWorldsendSong(ctx context.Context, input *Creat
 	}
 
 	song := entity.NewSong()
+	if err := song.SetOfficialIdx(input.OfficialIdx); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrInvalidSongInput, err)
+	}
 	song.DisplayID = displayID
-	song.OfficialIdx = input.OfficialIdx
 	song.Title = input.Title
 	song.WikiPageTitle = input.WikiPageTitle
 	song.Reading = input.Reading
@@ -397,9 +404,6 @@ func (s *worldsendUsecase) CreateWorldsendSong(ctx context.Context, input *Creat
 			NotesDesigner: input.Chart.NotesDesigner,
 		}
 	}
-
-	versionRangeMutationMu.Lock()
-	defer versionRangeMutationMu.Unlock()
 
 	var created *entity.WorldsendSongWithChart
 	if err := s.tm.Transactional(ctx, func(tx repository.Executor) error {

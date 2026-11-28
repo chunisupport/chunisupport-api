@@ -17,7 +17,6 @@ type UserRepository interface {
 	FindByUsername(ctx context.Context, exec Executor, username string) (*entity.User, error)
 	// FindAllWithPlayer はユーザー一覧をプレイヤー情報付きで取得します。
 	// 通常のユーザー一覧取得用で、プライベート・削除済み・プレイヤー未紐付けアカウントを除外します。
-	FindAllWithPlayer(ctx context.Context, exec Executor, limit int, offset int, searchName string) ([]entity.UserWithPlayer, error)
 	// FindAllWithPlayerForAdmin はADMIN用にすべてのユーザー一覧をプレイヤー情報付きで取得します。
 	// プライベート・削除済み・プレイヤー未紐付けアカウントを含みます。
 	FindAllWithPlayerForAdmin(ctx context.Context, exec Executor, limit int, offset int, searchName string) ([]entity.UserWithPlayer, error)

@@ -76,10 +76,15 @@ func TestCourseTracksMySQL_同名のWorldsend譜面を別々に保存する(t *t
 	require.NoError(t, err)
 	detail, err = uc.Get(ctx, courseID, false)
 	require.NoError(t, err)
-	assert.Equal(t, variants[:1], detail.Tracks[0].Charts)
+	assert.Empty(t, detail.Tracks[0].Charts)
 	assert.Empty(t, detail.Tracks[0].Candidates)
-	assert.ElementsMatch(t, pool, detail.Tracks[1].Charts)
+	assert.ElementsMatch(t, append([]entity.CourseChartRef{ordinary}, variants[1:]...), detail.Tracks[1].Charts)
 	assert.Len(t, detail.Tracks[1].Candidates, len(pool)-1)
+
+	editorDetail, err := uc.Get(ctx, courseID, true)
+	require.NoError(t, err)
+	assert.Equal(t, variants[:1], editorDetail.Tracks[0].Charts)
+	assert.ElementsMatch(t, pool, editorDetail.Tracks[1].Charts)
 	// 削除済みのWORLD'S END譜面は、登録済みのコースには再保存できるが、別のコースへは登録できない。
 	const otherCourseID = "aaaabbbbcccc0000"
 	_, err = db.ExecContext(ctx, "INSERT INTO courses (display_id, official_idx, name, course_class_id) VALUES (?, '200', '別コース', 1)", otherCourseID)
