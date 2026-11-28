@@ -34,10 +34,6 @@ func (s *stubUserRepoForFav) FindByIDForUpdate(ctx context.Context, exec reposit
 	return s.user, s.err
 }
 
-func (s *stubUserRepoForFav) FindAllWithPlayer(ctx context.Context, exec repository.Executor, limit int, offset int, searchName string) ([]entity.UserWithPlayer, error) {
-	return nil, errors.New("not implemented")
-}
-
 func (s *stubUserRepoForFav) FindAllWithPlayerForAdmin(ctx context.Context, exec repository.Executor, limit int, offset int, searchName string) ([]entity.UserWithPlayer, error) {
 	return nil, errors.New("not implemented")
 }

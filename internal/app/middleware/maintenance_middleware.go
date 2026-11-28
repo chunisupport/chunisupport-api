@@ -44,7 +44,7 @@ func FirebaseMaintenanceMiddleware(
 
 			user, err := authenticator.Authenticate(c.Request().Context(), idToken)
 			if err != nil {
-				if !errors.Is(err, usecase.ErrInvalidIDToken) {
+				if !errors.Is(err, usecase.ErrInvalidIDToken) && !errors.Is(err, context.Canceled) {
 					slog.ErrorContext(c.Request().Context(), "Maintenance Firebase authentication failed", "error", err)
 				}
 				return maintenanceModeError(c)
@@ -89,7 +89,7 @@ func APITokenMaintenanceMiddleware(
 
 			user, token, err := validator.Validate(c.Request().Context(), rawToken)
 			if err != nil {
-				if !errors.Is(err, usecase.ErrInvalidAPIToken) {
+				if !errors.Is(err, usecase.ErrInvalidAPIToken) && !errors.Is(err, context.Canceled) {
 					slog.ErrorContext(c.Request().Context(), "Maintenance API token authentication failed", "error", err)
 				}
 				return maintenanceModeError(c)

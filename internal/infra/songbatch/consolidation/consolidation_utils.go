@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 	"text/template"
 
@@ -345,17 +346,25 @@ func BulkUpdateChartNotesDesignerInBatches(ctx context.Context, db sqlx.ExtConte
 }
 
 func ExecuteBulkUpdateSongBPMs(ctx context.Context, db sqlx.ExtContext, records []SongBPMRecord) (int64, error) {
-	var buf bytes.Buffer
-	if err := bulkUpdateSongBPMsTpl.Execute(&buf, records); err != nil {
-		return 0, fmt.Errorf("failed to execute bulk update song bpms template: %w", err)
+	var totalAffected int64
+	for chunk := range slices.Chunk(records, info.SongBatchBulkInsertChunkSize) {
+		var buf bytes.Buffer
+		if err := bulkUpdateSongBPMsTpl.Execute(&buf, chunk); err != nil {
+			return totalAffected, fmt.Errorf("failed to execute bulk update song bpms template: %w", err)
+		}
+
+		result, err := db.ExecContext(ctx, buf.String())
+		if err != nil {
+			return totalAffected, fmt.Errorf("failed to execute bulk update song bpms: %w", err)
+		}
+		affected, err := result.RowsAffected()
+		if err != nil {
+			return totalAffected, fmt.Errorf("failed to count updated song bpms: %w", err)
+		}
+		totalAffected += affected
 	}
 
-	result, err := db.ExecContext(ctx, buf.String())
-	if err != nil {
-		return 0, fmt.Errorf("failed to execute bulk update song bpms: %w", err)
-	}
-
-	return result.RowsAffected()
+	return totalAffected, nil
 }
 
 // ExecuteBulkUpdateWorldsendChartNotes は worldsend_charts テーブルの notes を1バッチ分まとめて更新します。

@@ -156,6 +156,8 @@ func FromUsecaseError(err error) *APIError {
 		return ErrConflict.WithInternal(err)
 	case errors.Is(err, repository.ErrPlayerMetricHistoryTimestampConflict):
 		return ErrConflict.WithInternal(err)
+	case errors.Is(err, usecase.ErrInvalidSongInput):
+		return ErrValidationFailed.WithInternal(err)
 	case errors.Is(err, usecase.ErrInvalidDifficulty):
 		return ErrInvalidDifficulty.WithInternal(err)
 	case errors.Is(err, usecase.ErrInvalidRatingBand):

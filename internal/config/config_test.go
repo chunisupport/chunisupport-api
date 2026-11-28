@@ -54,6 +54,35 @@ func TestNormalizeAndValidateClientIPConfig(t *testing.T) {
 	}
 }
 
+func TestNormalizeAndValidateCORSConfig(t *testing.T) {
+	tests := []struct {
+		name             string
+		allowOrigins     []string
+		allowCredentials bool
+		wantErr          bool
+	}{
+		{name: "完全一致オリジンは有効", allowOrigins: []string{"https://chunisupport.example.com"}},
+		{name: "ホストのワイルドカードは有効", allowOrigins: []string{"https://*.pages.dev"}, allowCredentials: true},
+		{name: "ワイルドカードのみは認証情報付きで拒否", allowOrigins: []string{"https://*"}, allowCredentials: true, wantErr: true},
+		{name: "複数ワイルドカードだけのホストも拒否", allowOrigins: []string{"https://**", "https://*.*"}, allowCredentials: true, wantErr: true},
+		{name: "全許可は認証情報付きで拒否", allowOrigins: []string{"*"}, allowCredentials: true, wantErr: true},
+		{name: "クエリ記号を含むパターンは拒否", allowOrigins: []string{"https://pr-?.example.com"}, wantErr: true},
+		{name: "パス付きオリジンは拒否", allowOrigins: []string{"https://example.com/path"}, wantErr: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			cors := CORS{AllowOrigins: tt.allowOrigins, AllowCredentials: tt.allowCredentials}
+			err := normalizeAndValidateCORSConfig(&cors)
+			if tt.wantErr {
+				assert.Error(t, err)
+				return
+			}
+			assert.NoError(t, err)
+		})
+	}
+}
+
 func TestNormalizeAndValidateTimezone(t *testing.T) {
 	tests := []struct {
 		name       string

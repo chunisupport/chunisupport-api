@@ -130,13 +130,13 @@ func TestCalculateTransferDerivedMetricsExcludesLockedAndDeletedSongsFromOverpow
 		comboLampIDs: map[string]int{"ALL JUSTICE": 3},
 	}
 
-	_, _, _, got := calculateTransferDerivedMetrics(snapshot, masters)
+	got := calculateTransferOverpower(snapshot, masters)
 	want := service.CalcSingleOverpower(1010000, 15, 3)
 
 	assert.Equal(t, want, got)
 }
 
-func TestCalculateTransferDerivedMetrics_通常譜面未解禁の楽曲はULTIMA記録も除外する(t *testing.T) {
+func TestCalculateTransferOverpower_通常譜面未解禁の楽曲はULTIMA記録も除外する(t *testing.T) {
 	name, err := playername.NewPlayerName("テスト")
 	require.NoError(t, err)
 	parsedScore, err := score.NewScore(1010000)
@@ -161,7 +161,7 @@ func TestCalculateTransferDerivedMetrics_通常譜面未解禁の楽曲はULTIMA
 		comboLampIDs: map[string]int{"ALL JUSTICE": 3},
 	}
 
-	_, _, _, got := calculateTransferDerivedMetrics(snapshot, masters)
+	got := calculateTransferOverpower(snapshot, masters)
 	want := service.CalcSingleOverpower(1010000, 15, 3)
 
 	assert.Equal(t, want, got)

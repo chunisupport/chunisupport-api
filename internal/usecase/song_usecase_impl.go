@@ -93,6 +93,14 @@ func (s *songUsecaseImpl) GetAllSongsExcludingWorldsend(ctx context.Context, inc
 		}
 	}
 
+	if !includeDeleted && s.songCatalog != nil {
+		catalog, err := s.songCatalog.Snapshot(ctx)
+		if err != nil {
+			return nil, err
+		}
+		return catalog.Songs(false), nil
+	}
+
 	return s.songRepo.FindAllExcludingWorldsend(ctx, s.defaultExecutor, includeDeleted)
 }
 
@@ -194,9 +202,6 @@ func (s *songUsecaseImpl) UpdateSongs(ctx context.Context, requests []*UpdateSon
 	if err != nil {
 		return fmt.Errorf("failed to convert requests to entities: %w", err)
 	}
-
-	versionRangeMutationMu.Lock()
-	defer versionRangeMutationMu.Unlock()
 
 	if err := s.tm.Transactional(ctx, func(tx repository.Executor) error {
 		return s.songRepo.UpdateSongs(ctx, tx, updates)
@@ -362,6 +367,11 @@ func (s *songUsecaseImpl) CreateSong(ctx context.Context, input *CreateSongInput
 		return nil, fmt.Errorf("%w: input is nil", ErrInvalidDifficulty)
 	}
 
+	song := entity.NewSong()
+	if err := song.SetOfficialIdx(input.OfficialIdx); err != nil {
+		return nil, fmt.Errorf("%w: %w", ErrInvalidSongInput, err)
+	}
+
 	masters := s.masterCache.SongMasters()
 	if masters == nil {
 		return nil, fmt.Errorf("master cache is not initialized")
@@ -417,9 +427,7 @@ func (s *songUsecaseImpl) CreateSong(ctx context.Context, input *CreateSongInput
 		return nil, err
 	}
 
-	song := entity.NewSong()
 	song.DisplayID = displayID
-	song.OfficialIdx = input.OfficialIdx
 	song.Title = input.Title
 	song.WikiPageTitle = input.WikiPageTitle
 	song.Reading = input.Reading
@@ -431,9 +439,6 @@ func (s *songUsecaseImpl) CreateSong(ctx context.Context, input *CreateSongInput
 	song.IsNew = input.IsNew
 	song.UnlockRequired = input.UnlockRequired
 	song.Charts = charts
-
-	versionRangeMutationMu.Lock()
-	defer versionRangeMutationMu.Unlock()
 
 	var created *entity.Song
 	if err := s.tm.Transactional(ctx, func(tx repository.Executor) error {

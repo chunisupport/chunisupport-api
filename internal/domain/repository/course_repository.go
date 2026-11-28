@@ -35,7 +35,7 @@ type CourseRepository interface {
 	FindLatestUpdatedAt(ctx context.Context, exec Executor) (*time.Time, error)
 	Create(ctx context.Context, exec Executor, course *entity.Course) error
 	Save(ctx context.Context, exec Executor, course *entity.Course) error
-	FindTracks(ctx context.Context, exec Executor, courseIDs []int) (map[int][]entity.CourseTrack, error)
+	FindTracks(ctx context.Context, exec Executor, courseIDs []int, includeDeletedSongs bool) (map[int][]entity.CourseTrack, error)
 	FindTrackCandidates(ctx context.Context, exec Executor, courseID int, tracks []entity.CourseTrack) (map[int][]entity.CourseChartCandidate, error)
 	ReplaceTracks(ctx context.Context, exec Executor, course *entity.Course) error
 	FindRecordsByPlayerID(ctx context.Context, exec Executor, playerID int, includeDeleted bool) ([]*entity.PlayerCourseRecord, error)

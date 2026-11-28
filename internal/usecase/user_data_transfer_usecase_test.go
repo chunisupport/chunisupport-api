@@ -32,6 +32,7 @@ type transferRepositoryStub struct {
 	empty            bool
 	importedPlayerID int
 	importCalled     bool
+	importErr        error
 }
 
 func (s *transferRepositoryStub) ExportSnapshot(context.Context, int) (*entity.UserDataTransferSnapshot, error) {
@@ -45,7 +46,7 @@ func (s *transferRepositoryStub) IsDestinationEmpty(context.Context, int) (bool,
 }
 func (s *transferRepositoryStub) ImportSnapshot(context.Context, int, *entity.UserDataTransferSnapshot) (int, error) {
 	s.importCalled = true
-	return s.importedPlayerID, nil
+	return s.importedPlayerID, s.importErr
 }
 
 func TestUserDataTransferUsecaseValidateReturnsBlockersAndLimitsReferences(t *testing.T) {
@@ -138,9 +139,9 @@ func TestUserDataTransferUsecaseValidateReportsUnresolvedReferencesBeforeGoalVal
 	assert.False(t, validator.called)
 }
 
-func TestUserDataTransferUsecaseImportRejectsUnresolvedReferencesBeforeSaving(t *testing.T) {
+func TestUserDataTransferUsecaseImportPropagatesRepositoryUnresolvedReferences(t *testing.T) {
 	snapshot := validTransferSnapshot(t)
-	repo := &transferRepositoryStub{unresolved: []string{"song:999"}, empty: true}
+	repo := &transferRepositoryStub{empty: true, importErr: ErrDataTransferUnresolvedReference}
 	codec := &transferCodecStub{decoded: snapshot}
 	validator := &transferGoalValidatorStub{}
 	transfer := NewUserDataTransferUsecase(codec, repo, validator)
@@ -148,8 +149,8 @@ func TestUserDataTransferUsecaseImportRejectsUnresolvedReferencesBeforeSaving(t 
 	_, err := transfer.Import(context.Background(), 1, []byte("signed"))
 
 	assert.ErrorIs(t, err, ErrDataTransferUnresolvedReference)
-	assert.False(t, validator.called)
-	assert.False(t, repo.importCalled)
+	assert.True(t, validator.called)
+	assert.True(t, repo.importCalled)
 }
 
 // failingTransferGoalValidatorStub は指定したエラーを返す検証役のスタブです。
