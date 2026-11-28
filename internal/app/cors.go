@@ -32,7 +32,8 @@ func newExternalCORSConfig(cfg config.Config) echoMiddleware.CORSConfig {
 func newTemporaryPlayerDataCORSConfig(cfg config.Config) echoMiddleware.CORSConfig {
 	corsConfig := newExternalCORSConfig(cfg)
 	corsConfig.Skipper = func(c *echo.Context) bool {
-		return c.Request().URL.Path != "/internal/player-data/temp"
+		path := c.Request().URL.Path
+		return path != "/internal/player-data/temp" && path != "/internal/system/status"
 	}
 	return corsConfig
 }
@@ -81,7 +82,7 @@ func newCORSConfig(allowOrigins []string, cfg config.Config, skipper echoMiddlew
 // hasWildcardCORSOrigin は Echo v5 の AllowOrigins だけでは扱えないパターン指定があるかを判定します。
 func hasWildcardCORSOrigin(allowOrigins []string) bool {
 	return slices.ContainsFunc(allowOrigins, func(origin string) bool {
-		return origin != "*" && strings.ContainsAny(origin, "*?")
+		return strings.Contains(origin, "*")
 	})
 }
 
@@ -105,7 +106,14 @@ func newCORSAllowOriginFunc(allowOrigins []string, allowCredentials bool) func(c
 			continue
 		}
 
-		if strings.ContainsAny(allowedOrigin, "*?") {
+		if strings.Contains(allowedOrigin, "*") {
+			parsedOrigin, err := parseCORSOrigin(allowedOrigin)
+			if err != nil {
+				panic(fmt.Sprintf("invalid CORS allow origin pattern %q: %v", allowedOrigin, err))
+			}
+			if allowCredentials && isWildcardOnlyCORSHost(parsedOrigin.Hostname()) {
+				panic("wildcard-only host with AllowCredentials=true is insecure and not allowed")
+			}
 			patterns = append(patterns, originPattern{
 				matcher: mustCompileCORSOriginPattern(allowedOrigin),
 			})
@@ -139,7 +147,11 @@ func newCORSAllowOriginFunc(allowOrigins []string, allowCredentials bool) func(c
 	}
 }
 
-// mustCompileCORSOriginPattern は CORS オリジンの `*` と `?` を正規表現へ変換します。
+func isWildcardOnlyCORSHost(hostname string) bool {
+	return strings.Contains(hostname, "*") && strings.Trim(hostname, "*.") == ""
+}
+
+// mustCompileCORSOriginPattern は CORS オリジンの `*` を正規表現へ変換します。
 // 起動時設定の誤りはリクエスト時まで遅延させず、Echo の CORS 設定と同じく起動時に panic させます。
 func mustCompileCORSOriginPattern(pattern string) *regexp.Regexp {
 	if _, err := parseCORSOrigin(pattern); err != nil {
@@ -147,8 +159,7 @@ func mustCompileCORSOriginPattern(pattern string) *regexp.Regexp {
 	}
 
 	quotedPattern := regexp.QuoteMeta(pattern)
-	quotedPattern = strings.ReplaceAll(quotedPattern, `\*`, `.*`)
-	quotedPattern = strings.ReplaceAll(quotedPattern, `\?`, `.`)
+	quotedPattern = strings.ReplaceAll(quotedPattern, `\*`, `[^/:]*`)
 
 	matcher, err := regexp.Compile(`(?i)^` + quotedPattern + `$`)
 	if err != nil {
@@ -167,7 +178,7 @@ func parseCORSOrigin(origin string) (*url.URL, error) {
 	if parsedOrigin.Scheme == "" || parsedOrigin.Host == "" {
 		return nil, fmt.Errorf("scheme or host is missing")
 	}
-	if parsedOrigin.Path != "" || parsedOrigin.RawQuery != "" || parsedOrigin.Fragment != "" {
+	if parsedOrigin.Path != "" || parsedOrigin.RawQuery != "" || parsedOrigin.ForceQuery || parsedOrigin.Fragment != "" {
 		return nil, fmt.Errorf("path, query, and fragment are not allowed")
 	}
 

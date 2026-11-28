@@ -223,7 +223,12 @@ func (u *friendshipUsecase) Remove(ctx context.Context, userID int, friendUserna
 	if userID == friend.ID {
 		return ErrInvalidFriendRequest
 	}
-	return u.friendshipRepo.DeletePair(ctx, u.db, userID, friend.ID)
+	return u.tm.Transactional(ctx, func(tx repository.Executor) error {
+		if err := u.lockUsers(ctx, tx, userID, friend.ID); err != nil {
+			return err
+		}
+		return u.friendshipRepo.DeletePair(ctx, tx, userID, friend.ID)
+	})
 }
 
 // GetSlots はフレンド枠の上限と使用数を返します。

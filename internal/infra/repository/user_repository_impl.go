@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
@@ -96,25 +95,9 @@ func (r *userRepository) LinkFirebaseUID(ctx context.Context, exec repository.Ex
 	return r.validateSingleUserUpdate(ctx, exec, userID, result)
 }
 
-// userListPublicCondition は通常のユーザー一覧で公開するユーザーの条件です。
-// 非公開アカウントとプレイヤー未連携アカウントは一覧に含めません。
-const userListPublicCondition = "u.is_private = FALSE AND u.player_id IS NOT NULL"
-
-// FindAllWithPlayer はユーザー一覧をプレイヤー情報付きで取得します。
-// 通常のユーザー一覧取得用で、プライベート・プレイヤー未紐付けアカウントを除外します。
-func (r *userRepository) FindAllWithPlayer(ctx context.Context, exec repository.Executor, limit int, offset int, searchName string) ([]entity.UserWithPlayer, error) {
-	return r.findAllWithPlayer(ctx, exec, []string{userListPublicCondition}, limit, offset, searchName)
-}
-
 // FindAllWithPlayerForAdmin はADMIN用にすべてのユーザー一覧をプレイヤー情報付きで取得します。
 // プライベート・プレイヤー未紐付けアカウントを含みます。
 func (r *userRepository) FindAllWithPlayerForAdmin(ctx context.Context, exec repository.Executor, limit int, offset int, searchName string) ([]entity.UserWithPlayer, error) {
-	return r.findAllWithPlayer(ctx, exec, nil, limit, offset, searchName)
-}
-
-// findAllWithPlayer は公開範囲の条件だけを差し替えて、ユーザー一覧をプレイヤー情報付きで取得します。
-// searchName はユーザー名またはプレイヤー名の前方一致で検索します。
-func (r *userRepository) findAllWithPlayer(ctx context.Context, exec repository.Executor, conditions []string, limit int, offset int, searchName string) ([]entity.UserWithPlayer, error) {
 	query := `
 		SELECT
 			u.id AS user_id,
@@ -136,13 +119,10 @@ func (r *userRepository) findAllWithPlayer(ctx context.Context, exec repository.
 	args := []any{}
 
 	if searchName != "" {
-		conditions = append(conditions, "(u.username LIKE ? OR p.player_name LIKE ?)")
+		query += " WHERE (u.username LIKE ? OR p.player_name LIKE ?)"
 		// LIKE句の特殊文字（%, _, \）をエスケープしてSQLインジェクションを防ぐ
 		likePattern := utils.EscapeLike(searchName) + "%"
 		args = append(args, likePattern, likePattern)
-	}
-	if len(conditions) > 0 {
-		query += " WHERE " + strings.Join(conditions, " AND ")
 	}
 
 	query += " ORDER BY u.id ASC LIMIT ? OFFSET ?"

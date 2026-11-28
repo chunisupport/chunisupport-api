@@ -43,7 +43,7 @@ func CustomHTTPErrorHandler(c *echo.Context, err error) {
 			"path", c.Request().URL.Path,
 			"remote_addr", c.RealIP(),
 			"status", info.StatusClientClosedRequest,
-			"error", sanitizeLogValue(err.Error()),
+			"error", SanitizeLogValue(err.Error()),
 		)
 		if err := c.NoContent(info.StatusClientClosedRequest); err != nil {
 			slog.DebugContext(c.Request().Context(), "Failed to send client closed response", "error", err)
@@ -131,7 +131,7 @@ func logError(status int, code string, err error, c *echo.Context) {
 		return
 	}
 
-	errorMessage := sanitizeLogValue(err.Error())
+	errorMessage := SanitizeLogValue(err.Error())
 	logger := slog.With("method", c.Request().Method, "path", c.Request().URL.Path, "remote_addr", c.RealIP()).With(UserLogAttrs(c)...)
 	ctx := c.Request().Context()
 
@@ -155,7 +155,9 @@ func setMaintenanceResponseHeaders(c *echo.Context) {
 	c.Response().Header().Set(echo.HeaderCacheControl, "no-store")
 }
 
-func sanitizeLogValue(value string) string {
-	replacer := strings.NewReplacer("\n", " ", "\r", " ")
-	return replacer.Replace(value)
+var logValueReplacer = strings.NewReplacer("\n", " ", "\r", " ")
+
+// SanitizeLogValue はログ値が複数行に分かれないようにします。
+func SanitizeLogValue(value string) string {
+	return logValueReplacer.Replace(value)
 }

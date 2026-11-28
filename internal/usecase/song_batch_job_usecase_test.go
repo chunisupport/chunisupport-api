@@ -125,17 +125,21 @@ func (r *fakeSongBatchJobRepository) only(t *testing.T) entity.SongBatchJob {
 }
 
 type fakeSongBatchRunner struct {
-	started chan context.Context
-	proceed <-chan struct{}
-	result  SongBatchResult
-	err     error
-	cancel  context.CancelFunc
-	called  bool
-	request songbatch.RunRequest
+	started    chan context.Context
+	proceed    <-chan struct{}
+	result     SongBatchResult
+	err        error
+	panicValue any
+	cancel     context.CancelFunc
+	called     bool
+	request    songbatch.RunRequest
 }
 
 func (r *fakeSongBatchRunner) Execute(ctx context.Context, req songbatch.RunRequest) (SongBatchResult, error) {
 	r.called = true
+	if r.panicValue != nil {
+		panic(r.panicValue)
+	}
 	if r.started != nil {
 		r.started <- ctx
 		<-r.proceed
@@ -275,6 +279,25 @@ func TestSongBatchJobUsecase_RunFromCLI_ロックを取得できない場合は�
 	assert.NoError(t, err)
 	assert.False(t, runner.called)
 	assert.Empty(t, repo.jobs)
+}
+
+func TestSongBatchJobUsecase_RunFromCLI_本処理のpanicを失敗として記録してロックを解放する(t *testing.T) {
+	// Given
+	lockProvider := &fakeSongBatchLockProvider{acquired: true}
+	repo := newFakeSongBatchJobRepository()
+	runner := &fakeSongBatchRunner{panicValue: "unexpected source data"}
+	uc := newTestSongBatchJobUsecase(context.Background(), lockProvider, repo, runner, nil)
+
+	// When
+	acquired, err := uc.RunFromCLI(context.Background(), songbatch.NewRunRequest(false, false))
+
+	// Then
+	assert.True(t, acquired)
+	assert.Error(t, err)
+	assert.True(t, lockProvider.lock.released)
+	job := repo.only(t)
+	assert.Equal(t, entity.SongBatchJobStatusFailed, job.Status())
+	assert.Contains(t, job.ErrorMessage(), "panic")
 }
 
 func TestSongBatchJobUsecase_ロック取得後に取り残された実行中ジョブを中断扱いにする(t *testing.T) {

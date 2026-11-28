@@ -126,6 +126,7 @@ const (
 	APIRateLimitEditorRequests = 3000
 	APIRateLimitAdminRequests  = 150000
 	APIRateLimitWindow         = 15 * time.Minute
+	RateLimitStoreMaxKeys      = 10000
 
 	// レートリミット設定: 内部APIの認証済み参照系（ユーザーIDベース、エンドポイント共通）
 	// 未認証の60回/分より厳しくならず、1画面で複数APIを呼ぶSPAの通常操作では届かない値です。
@@ -206,6 +207,8 @@ const (
 	DataTransferPayloadMaxBytes           = 128 * 1024 * 1024
 	DataTransferRateLimitRequests         = 5
 	DataTransferRateLimitWindow           = time.Minute
+	DataTransferConcurrencyPerClient      = 2
+	DataTransferConcurrencyGlobal         = 2
 
 	// DataTransferCourseRecordHistoriesSchemaVersion は course_record_histories を持つ最初のスキーマバージョンです。
 	// これより古いファイルはコース履歴なしとして読み込みます。

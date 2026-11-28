@@ -177,6 +177,7 @@ func TestNewSongChartWorkspace(t *testing.T) {
 		t.Fatalf("failed to create workspace: %v", err)
 	}
 	defer ws.Close()
+	assert.Equal(t, 1, ws.DB().Stats().MaxOpenConnections)
 
 	// スキーマが正しく作成されていることを確認
 	var count int
@@ -216,6 +217,21 @@ func TestNewSongChartWorkspace(t *testing.T) {
 	if err != nil {
 		t.Fatalf("worldsend_charts table not created: %v", err)
 	}
+}
+
+func TestNewSongChartWorkspace_デフォルトDSNも接続数を1に制限する(t *testing.T) {
+	// Given
+	ctx := context.Background()
+
+	// When
+	ws, err := NewSongChartWorkspace(ctx, Config{})
+	require.NoError(t, err)
+	defer ws.Close()
+
+	// Then
+	assert.Equal(t, 1, ws.DB().Stats().MaxOpenConnections)
+	_, err = ws.DB().ExecContext(ctx, `INSERT INTO songs (display_id, title, artist, genre_id, official_idx) VALUES ('default', 'Title', 'Artist', 1, 'DEFAULT')`)
+	assert.NoError(t, err)
 }
 
 // TestLoadWorkspaceSongs はワークスペースからの楽曲読み込みを確認
@@ -536,6 +552,40 @@ func TestResolveChartUpdatePreservesComplementaryValuesWhileApplyingValidUpdate(
 	}
 }
 
+func TestBulkUpdateMySQLSongs_PreservesExistingReadingWhenSourceIsEmpty(t *testing.T) {
+	// Given
+	ctx := context.Background()
+	ws, err := NewSongChartWorkspace(ctx, Config{DSN: "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)"})
+	require.NoError(t, err)
+	defer ws.Close()
+	_, err = ws.DB().ExecContext(ctx, `
+		INSERT INTO songs (id, display_id, title, reading, artist, genre_id, official_idx, is_worldsend, is_deleted)
+		VALUES (1, 'disp-001', 'Song', '手動読み', 'Artist', 1, 'OFF001', 0, 0)
+	`)
+	require.NoError(t, err)
+
+	// When
+	err = bulkUpdateMySQLSongs(ctx, ws.DB(), []songUpdateRecord{{
+		ID: 1,
+		record: songInsertRecord{
+			DisplayID:   "disp-001",
+			Title:       "Song",
+			Reading:     sql.NullString{},
+			Artist:      "Artist",
+			GenreID:     sql.NullInt64{Int64: 1, Valid: true},
+			OfficialIdx: "OFF001",
+			IsWorldsend: 0,
+			IsNew:       0,
+		},
+	}}, 1)
+	require.NoError(t, err)
+
+	// Then
+	var reading sql.NullString
+	require.NoError(t, ws.DB().GetContext(ctx, &reading, `SELECT reading FROM songs WHERE id = 1`))
+	assert.Equal(t, sql.NullString{String: "手動読み", Valid: true}, reading)
+}
+
 // TestBuildBulkUpdateSongsSQL は生成 SQL の構造を確認します。
 func TestBuildBulkUpdateSongsSQL(t *testing.T) {
 	t.Parallel()
@@ -561,14 +611,14 @@ func TestBuildBulkUpdateSongsSQL(t *testing.T) {
 				t.Error("UPDATE songs が含まれていません")
 			}
 
-			for _, col := range []string{"display_id", "title", "wiki_page_title", "reading", "name_folder_id", "artist", "genre_id", "bpm", "released_at", "jacket", "is_worldsend", "is_new", "unlock_required"} {
+			for _, col := range []string{"display_id", "title", "wiki_page_title", "reading", "artist", "genre_id", "bpm", "released_at", "jacket", "is_worldsend", "is_new", "unlock_required"} {
 				if !strings.Contains(sql, col+" = CASE") {
 					t.Errorf("列 %s の CASE ブロックが含まれていません", col)
 				}
 			}
 
 			gotWhen := strings.Count(sql, "WHEN id = ?")
-			wantWhen := 13 * tt.wantWhenCount
+			wantWhen := 12 * tt.wantWhenCount
 			if gotWhen != wantWhen {
 				t.Errorf("WHEN 節の数: got %d, want %d", gotWhen, wantWhen)
 			}

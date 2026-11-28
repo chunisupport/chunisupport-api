@@ -7,7 +7,7 @@ import (
 
 // IPAndUsernameRateLimitMiddleware はShields.ioの共有送信元IPで別ユーザーのバッジが制限を奪い合わないようにします。
 func IPAndUsernameRateLimitMiddleware(config RateLimitConfig) echo.MiddlewareFunc {
-	store := newFixedWindowStoreWithCleanup(config.Window)
+	store := NewFixedWindowStore(config.Window)
 
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {

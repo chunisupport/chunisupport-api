@@ -160,9 +160,6 @@ func (s *tokenStubUserRepository) FindByIDForUpdate(ctx context.Context, exec re
 func (s *tokenStubUserRepository) FindByUsername(context.Context, repository.Executor, string) (*entity.User, error) {
 	return nil, errors.New("not implemented")
 }
-func (s *tokenStubUserRepository) FindAllWithPlayer(context.Context, repository.Executor, int, int, string) ([]entity.UserWithPlayer, error) {
-	return nil, errors.New("not implemented")
-}
 func (s *tokenStubUserRepository) FindAllWithPlayerForAdmin(context.Context, repository.Executor, int, int, string) ([]entity.UserWithPlayer, error) {
 	return nil, errors.New("not implemented")
 }

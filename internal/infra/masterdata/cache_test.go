@@ -312,13 +312,6 @@ func TestPreload_ExcludesFutureVersions(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, cache)
 
-	_, pastOK := cache.Versions["PAST_VER"]
-	assert.True(t, pastOK, "過去版は Versions に含まれるべき")
-	_, todayOK := cache.Versions["TODAY_VER"]
-	assert.True(t, todayOK, "当日版は Versions に含まれるべき")
-	_, futureOK := cache.Versions["FUTURE_VER"]
-	assert.False(t, futureOK, "未リリース版は Versions に含まれるべき")
-
 	_, pastByIDOK := cache.VersionsByID[1]
 	assert.True(t, pastByIDOK, "過去版は VersionsByID に含まれるべき")
 	_, todayByIDOK := cache.VersionsByID[2]
@@ -426,7 +419,6 @@ func TestCache_PublicVersionsByID_stale再読込失敗時は旧値を保持し�
 		now:             func() time.Time { return fixedNow },
 		allVersions:     map[string]Version{oldVersion.Name: oldVersion},
 		allVersionsByID: map[int]Version{int(oldVersion.ID): oldVersion},
-		Versions:        map[string]Version{oldVersion.Name: oldVersion},
 		VersionsByID:    map[int]Version{int(oldVersion.ID): oldVersion},
 	}
 	got := cache.PublicVersionsByID()

@@ -10,9 +10,7 @@ import (
 
 // StaticCache は統計用マスタから起動時にプリロードされる値のセットです。
 type StaticCache struct {
-	RatingBands        []*ratingband.RatingBand
-	RatingBandsByID    map[int]*ratingband.RatingBand
-	RatingBandsByLabel map[string]*ratingband.RatingBand
+	RatingBands []*ratingband.RatingBand
 }
 
 // PreloadStatic はMySQLから統計用マスタを読み込み、キャッシュを構築します。
@@ -22,17 +20,8 @@ func PreloadStatic(ctx context.Context, db *sqlx.DB) (*StaticCache, error) {
 		return nil, fmt.Errorf("failed to preload rating_bands: %w", err)
 	}
 
-	ratingBandsByID := make(map[int]*ratingband.RatingBand, len(ratingBands))
-	ratingBandsByLabel := make(map[string]*ratingband.RatingBand, len(ratingBands))
-	for _, band := range ratingBands {
-		ratingBandsByID[band.ID] = band
-		ratingBandsByLabel[band.Label] = band
-	}
-
 	return &StaticCache{
-		RatingBands:        ratingBands,
-		RatingBandsByID:    ratingBandsByID,
-		RatingBandsByLabel: ratingBandsByLabel,
+		RatingBands: ratingBands,
 	}, nil
 }
 
@@ -95,22 +84,4 @@ func (c *StaticCache) RatingBandsSnapshot() []*ratingband.RatingBand {
 	}
 
 	return res
-}
-
-// GetRatingBandByID はIDからRatingBandを取得します。
-// 見つからない場合はnilを返します。
-func (c *StaticCache) GetRatingBandByID(id int) *ratingband.RatingBand {
-	if c == nil {
-		return nil
-	}
-	return c.RatingBandsByID[id]
-}
-
-// GetRatingBandByLabel はラベルからRatingBandを取得します。
-// 見つからない場合はnilを返します。
-func (c *StaticCache) GetRatingBandByLabel(label string) *ratingband.RatingBand {
-	if c == nil {
-		return nil
-	}
-	return c.RatingBandsByLabel[label]
 }

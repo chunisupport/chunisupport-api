@@ -130,6 +130,9 @@ func TestTemporaryPlayerDataCORS_内部グループでも対象パスだけ追�
 	internal.OPTIONS("/player-data/temp", func(c *echo.Context) error {
 		return c.NoContent(http.StatusNoContent)
 	})
+	internal.OPTIONS("/system/status", func(c *echo.Context) error {
+		return c.NoContent(http.StatusNoContent)
+	})
 	internal.OPTIONS("/me", func(c *echo.Context) error {
 		return c.NoContent(http.StatusNoContent)
 	})
@@ -142,6 +145,11 @@ func TestTemporaryPlayerDataCORS_内部グループでも対象パスだけ追�
 		{
 			name:      "一時保存APIは追加オリジンを許可する",
 			path:      "/internal/player-data/temp",
+			wantAllow: info.ExternalCORSAllowOrigin,
+		},
+		{
+			name:      "システム状態のプリフライトも追加オリジンを許可する",
+			path:      "/internal/system/status",
 			wantAllow: info.ExternalCORSAllowOrigin,
 		},
 		{
@@ -205,6 +213,10 @@ func TestCORSAllowOrigins_ワイルドカード入りオリジンを許可する
 			name:   "別ドメインは許可しない",
 			origin: "https://feature-branch.example.pages.dev",
 		},
+		{
+			name:   "ホスト以外をワイルドカードで許可しない",
+			origin: "https://feature-branch.chunisupport.pages.dev/path",
+		},
 	}
 
 	for _, tt := range tests {
@@ -228,6 +240,21 @@ func TestCORSAllowOrigins_ワイルドカード入りオリジンを許可する
 				return
 			}
 			assert.Equal(t, "true", rec.Header().Get(echo.HeaderAccessControlAllowCredentials))
+		})
+	}
+}
+
+func TestCORSAllowOrigins_認証情報付きのワイルドカード専用ホストを拒否する(t *testing.T) {
+	for _, origin := range []string{"https://*", "https://**", "https://*.*"} {
+		t.Run(origin, func(t *testing.T) {
+			cfg := config.Config{CORS: config.CORS{
+				AllowOrigins:     []string{origin},
+				AllowCredentials: true,
+			}}
+
+			assert.Panics(t, func() {
+				newDefaultCORSConfig(cfg)
+			})
 		})
 	}
 }
@@ -389,7 +416,7 @@ func TestHandleAdminBuildInfo_APIコミットハッシュを返す(t *testing.T)
 	c := e.NewContext(req, rec)
 
 	// When
-	err := handleAdminBuildInfo(c)
+	err := handleVersion(c)
 
 	// Then
 	require.NoError(t, err)

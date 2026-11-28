@@ -69,6 +69,44 @@ func TestUserDataTransferRepository_移行先の非空条件を独立に拒否�
 	}
 }
 
+func TestUserDataTransferRepository_削除済み譜面を含む本枠は再構築した枠で保存する(t *testing.T) {
+	// Given: best枠に削除済み楽曲の譜面、候補枠に有効な譜面がある
+	db := newTransferRepositoryTestDB(t)
+	_, err := db.Exec(`INSERT INTO users (id, player_id) VALUES (1, NULL);
+		INSERT INTO songs (id, official_idx, is_deleted) VALUES (11, '100', 1), (12, '200', 0);
+		INSERT INTO difficulties (id, name, sort_order) VALUES (4, 'MASTER', 4);
+		INSERT INTO charts (id, song_id, difficulty_id, const) VALUES (101, 11, 4, 14.5), (102, 12, 4, 14.0);
+		INSERT INTO clear_lamp_types (id, name) VALUES (4, 'HARD');
+		INSERT INTO combo_lamp_types (id, name) VALUES (2, 'FULL COMBO');
+		INSERT INTO full_chain_types (id, name) VALUES (1, 'NONE');
+		INSERT INTO slots (id, name) VALUES (8, 'best'), (9, 'none'), (10, 'best_candidate');`)
+	require.NoError(t, err)
+	recordScore, err := score.NewScore(1_000_000)
+	require.NoError(t, err)
+	updatedAt := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
+	record := func(officialIdx, slot string, order int) entity.UserDataTransferRecord {
+		return entity.UserDataTransferRecord{SongOfficialIdx: officialIdx, Difficulty: "MASTER", Score: recordScore,
+			ClearLampName: "HARD", ComboLampName: "FULL COMBO", FullChainName: "NONE", SlotName: slot, SlotOrder: &order, UpdatedAt: updatedAt}
+	}
+	snapshot := emptyTransferRepositorySnapshot(t)
+	snapshot.Records = []entity.UserDataTransferRecord{record("100", "best", 1), record("200", "best_candidate", 1)}
+	require.NoError(t, snapshot.Validate())
+
+	// When
+	_, err = NewUserDataTransferRepository(db).ImportSnapshot(context.Background(), 1, snapshot)
+
+	// Then: 削除済み譜面は枠外になり、候補譜面がbest枠の1位へ繰り上がる
+	require.NoError(t, err)
+	type storedSlot struct {
+		ChartID   int  `db:"chart_id"`
+		SlotID    int  `db:"slot_id"`
+		SlotOrder *int `db:"slot_order"`
+	}
+	var stored []storedSlot
+	require.NoError(t, db.Select(&stored, `SELECT chart_id, slot_id, slot_order FROM player_records ORDER BY chart_id`))
+	assert.Equal(t, []storedSlot{{101, 9, nil}, {102, 8, new(1)}}, stored)
+}
+
 func TestUserDataTransferRepository_記録と履歴を内部IDへ解決して全件インポートする(t *testing.T) {
 	for _, count := range []int{3000, 3001} {
 		t.Run(fmt.Sprintf("履歴%d件", count), func(t *testing.T) {

@@ -178,14 +178,7 @@ func decodeBase64URL(value string) ([]byte, error) {
 	if value == "" || strings.ContainsAny(value, "=\r\n\t ") {
 		return nil, errors.New("non-canonical Base64URL")
 	}
-	decoded, err := base64.RawURLEncoding.Strict().DecodeString(value)
-	if err != nil {
-		return nil, err
-	}
-	if base64.RawURLEncoding.EncodeToString(decoded) != value {
-		return nil, errors.New("non-canonical Base64URL")
-	}
-	return decoded, nil
+	return base64.RawURLEncoding.Strict().DecodeString(value)
 }
 
 func decodeStrictJSON(data []byte, destination any) error {

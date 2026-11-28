@@ -3,6 +3,7 @@ package db
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"fmt"
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
@@ -45,13 +46,20 @@ type mysqlAdvisoryLock struct {
 }
 
 func (l *mysqlAdvisoryLock) Release(ctx context.Context) error {
-	defer l.conn.Close()
 	var released sql.NullInt64
 	if err := l.conn.GetContext(ctx, &released, `SELECT RELEASE_LOCK(?)`, l.name); err != nil {
+		l.discardConnection()
 		return err
 	}
 	if !released.Valid || released.Int64 != 1 {
+		l.discardConnection()
 		return fmt.Errorf("RELEASE_LOCK failed")
 	}
-	return nil
+	return l.conn.Close()
+}
+
+// discardConnection はロック状態を保持した接続をプールへ戻さないために物理破棄します。
+func (l *mysqlAdvisoryLock) discardConnection() {
+	_ = l.conn.Raw(func(any) error { return driver.ErrBadConn })
+	_ = l.conn.Close()
 }

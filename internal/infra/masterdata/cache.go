@@ -44,7 +44,6 @@ type Cache struct {
 	Genres               map[string]master.Genre
 	GenreNamesByID       map[int]string
 	AccountTypes         map[string]master.AccountType
-	Versions             map[string]Version
 	VersionsByID         map[int]Version
 	AchievementTypes     map[string]domainmasterdata.Item
 	AchievementTypesByID map[int]string
@@ -208,7 +207,7 @@ func Preload(ctx context.Context, db *sqlx.DB) (*Cache, error) {
 	for _, item := range allVersions {
 		allVersionsByID[int(item.ID)] = item
 	}
-	versions, versionsByID := filterReleasedVersions(allVersions, time.Now())
+	versionsByID := filterReleasedVersions(allVersions, time.Now())
 
 	achievementTypeRows, err := loadAchievementTypeRows(ctx, db)
 	if err != nil {
@@ -244,7 +243,6 @@ func Preload(ctx context.Context, db *sqlx.DB) (*Cache, error) {
 		Genres:               genres,
 		GenreNamesByID:       genreNamesByID,
 		AccountTypes:         accountTypes,
-		Versions:             versions,
 		VersionsByID:         versionsByID,
 		AchievementTypes:     achievementTypes,
 		AchievementTypesByID: achievementTypesByID,
@@ -271,11 +269,10 @@ func (c *Cache) ReloadVersions(ctx context.Context) error {
 	for _, item := range allVersions {
 		allVersionsByID[int(item.ID)] = item
 	}
-	versions, versionsByID := filterReleasedVersions(allVersions, c.currentTime())
+	versionsByID := filterReleasedVersions(allVersions, c.currentTime())
 	c.versionsMu.Lock()
 	c.allVersions = allVersions
 	c.allVersionsByID = allVersionsByID
-	c.Versions = versions
 	c.VersionsByID = versionsByID
 	c.versionsStale = false
 	c.versionsMu.Unlock()
@@ -310,7 +307,7 @@ func (c *Cache) PublicVersionsByID() map[int]Version {
 		return maps.Clone(c.VersionsByID)
 	}
 	now := c.currentTime()
-	_, versionsByID := filterReleasedVersions(allVersions, now)
+	versionsByID := filterReleasedVersions(allVersions, now)
 	return versionsByID
 }
 
@@ -335,17 +332,15 @@ func (c *Cache) currentTime() time.Time {
 
 // filterReleasedVersions は稼働日の日本時間7時以降のバージョンだけを残します。
 // 公開一覧と再計算バッチの現行バージョンがずれないよう、切り替わりは gamedate に任せます。
-func filterReleasedVersions(allVersions map[string]Version, now time.Time) (map[string]Version, map[int]Version) {
-	versions := make(map[string]Version, len(allVersions))
+func filterReleasedVersions(allVersions map[string]Version, now time.Time) map[int]Version {
 	versionsByID := make(map[int]Version, len(allVersions))
-	for name, item := range allVersions {
+	for _, item := range allVersions {
 		if !gamedate.IsReleased(item.ReleasedAt, now) {
 			continue
 		}
-		versions[name] = item
 		versionsByID[int(item.ID)] = item
 	}
-	return versions, versionsByID
+	return versionsByID
 }
 
 // loadNamedRows は name カラムをそのまま使うマスタに限定して使用します。

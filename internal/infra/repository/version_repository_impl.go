@@ -5,19 +5,19 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	domainrepo "github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/chunisupport/chunisupport-api/internal/infra/models"
+	"github.com/jmoiron/sqlx"
 )
 
-type versionRepository struct{}
+type versionRepository struct{ mysql bool }
 
 // NewVersionRepository はVersionRepositoryの実装を生成します。
-func NewVersionRepository() domainrepo.VersionRepository {
-	return &versionRepository{}
+func NewVersionRepository(db *sqlx.DB) domainrepo.VersionRepository {
+	return &versionRepository{mysql: db.DriverName() == "mysql"}
 }
 
 func (r *versionRepository) FindAll(ctx context.Context, exec domainrepo.Executor) ([]*entity.Version, error) {
@@ -40,10 +40,6 @@ func (r *versionRepository) FindByIDForUpdate(ctx context.Context, exec domainre
 	return r.findOne(ctx, exec, `SELECT id, name, short_name, released_at FROM versions WHERE id = ? FOR UPDATE`, id)
 }
 
-func (r *versionRepository) FindByName(ctx context.Context, exec domainrepo.Executor, name string) (*entity.Version, error) {
-	return r.findOne(ctx, exec, `SELECT id, name, short_name, released_at FROM versions WHERE name = ?`, strings.TrimSpace(name))
-}
-
 func (r *versionRepository) FindLatest(ctx context.Context, exec domainrepo.Executor) (*entity.Version, error) {
 	return r.findOne(ctx, exec, `SELECT id, name, short_name, released_at FROM versions ORDER BY released_at DESC, id DESC LIMIT 1`)
 }
@@ -60,13 +56,21 @@ func (r *versionRepository) findOne(ctx context.Context, exec domainrepo.Executo
 }
 
 func (r *versionRepository) ExistsSongInRange(ctx context.Context, exec domainrepo.Executor, from time.Time, to *time.Time) (bool, error) {
-	query := `SELECT 1 FROM songs WHERE released_at >= ?`
+	query := `SELECT 1 FROM songs`
+	if r.mysql {
+		query += ` FORCE INDEX (idx_songs_released_at)`
+	}
+	query += ` WHERE released_at >= ?`
 	args := []any{from}
 	if to != nil {
 		query += ` AND released_at < ?`
 		args = append(args, *to)
 	}
 	query += ` LIMIT 1`
+	if r.mysql {
+		// 通常のスナップショット読み取りでは同期が未コミットの範囲を見落とすため、対象範囲をロックして最新状態を確認します。
+		query += ` FOR SHARE`
+	}
 
 	var exists int
 	err := exec.GetContext(ctx, &exists, query, args...)

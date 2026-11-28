@@ -20,7 +20,7 @@
 ## CORS
 
 すべてのエンドポイントでCORSが有効です。基本設定は `cors.*` を参照してください（設定方法は `docs/configuration.md` を参照）。
-ただし `GET /healthz`、`OPTIONS /healthz`、`POST /internal/player-data/temp`、`OPTIONS /internal/player-data/temp`、`GET /internal/system/status` は、設定された許可オリジンに加えて `https://new.chunithm-net.com` も常に許可します。
+ただし `GET /healthz`、`OPTIONS /healthz`、`POST /internal/player-data/temp`、`OPTIONS /internal/player-data/temp`、`GET /internal/system/status`、`OPTIONS /internal/system/status` は、設定された許可オリジンに加えて `https://new.chunithm-net.com` も常に許可します。
 
 メンテナンス中の待機時間をブラウザから参照できるよう、CORSの公開レスポンスヘッダーには `Retry-After` を含みます。
 ブラウザから相関IDを送受信できるよう、`X-Request-ID` を許可リクエストヘッダーおよび公開レスポンスヘッダーに含みます。
@@ -62,6 +62,8 @@
 IP単位の制限では、IPv4はアドレスごと、IPv6は `/64` ごとに1つの送信元として数えます。
 
 重い参照処理には、回数制限に加えて同時実行数の上限があります。対象は `/internal/friend-rankings/*`、`/internal/friend-comparisons/*`、`GET /internal/users/:username`、`GET /internal/users/:username/record`、`GET /internal/best-slot-rankings` です。処理中のリクエストが **1送信元あたり2本**（認証済みはユーザー単位、未認証はIP単位）または **全体で12本** に達している間は、待機せずに `429 too_many_requests` を返します。
+
+`/internal/me/data-transfer/validate` と `/internal/me/data-transfer/import` は、2つのルートを合わせて同時に **全体で2本** まで処理します。枠が埋まっている間は `429 too_many_requests` を返します。
 
 実際の制限値を変更した場合は、`internal/info/info.go` と本ドキュメントの両方を更新してください。
 
@@ -3796,7 +3798,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 - `RANDOM_POOL` は `charts` に1譜面以上を指定します。通常譜面とWORLD'S END譜面を混在でき、同じ `id` と `difficulty` の組を重複して指定できません。
 - `RANDOM_FILTER` は通常譜面だけを対象とし、`filter` で選択します。`min_level`、`max_level`、`genres` のうち少なくとも1つを指定します。下限と上限はそれぞれ独立に指定でき、指定した境界は包含します。
 
-`RANDOM_FILTER` は通常譜面のみを対象とします。`FIXED` と `RANDOM_POOL` は通常譜面とWORLD'S END譜面を同じ参照形式で扱え、`RANDOM_POOL` では混在できます。直接登録した `charts` は通常譜面・WORLD'S END譜面とも、登録後に楽曲が削除されてもレスポンスに残します。削除済み楽曲の譜面は新しく指定できませんが、そのコースに登録済みのものはそのまま再保存できます。一方、詳細の `candidates` は現在のカタログから生成し、削除済み楽曲を選択種別にかかわらず除外します。同名の楽曲は曲ごとに異なる公開IDで表現します。
+`RANDOM_FILTER` は通常譜面のみを対象とします。`FIXED` と `RANDOM_POOL` は通常譜面とWORLD'S END譜面を同じ参照形式で扱え、`RANDOM_POOL` では混在できます。通常譜面・WORLD'S END譜面とも、公開取得の `charts` から削除済み楽曲を除外します。公開できる譜面がない場合もトラック番号は残り、`charts` は省略されます。編集者向け取得では登録済みの参照が残り、同じコースに再保存できます。一方、詳細の `candidates` は現在のカタログから生成し、削除済み楽曲を選択種別にかかわらず除外します。同名の楽曲は曲ごとに異なる公開IDで表現します。
 
 #### 詳細レスポンスの候補
 
@@ -4623,7 +4625,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 
 | フィールド | 型 | 必須 | 説明 |
 |---|---|---|---|
-| `official_idx` | string | ✅ | 公式ID（最大10文字） |
+| `official_idx` | string | ✅ | 公式ID（半角数字1〜10桁） |
 | `title` | string | ✅ | 楽曲タイトル |
 | `wiki_page_title` | string \| null | - | Wikiのページタイトル（1〜300文字、省略可。空文字は不可） |
 | `reading` | string | - | 楽曲名の読み（最大300文字、省略可） |
@@ -4647,7 +4649,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 
 - **エラー**:
   - 400 Bad Request (`bad_request`): リクエスト形式が不正
-  - 400 Bad Request (`validation_failed`): バリデーションエラー
+  - 422 Unprocessable Entity (`validation_failed`): バリデーションエラー
   - 400 Bad Request (`invalid_difficulty`): 難易度またはジャンルが無効
   - 401 Unauthorized (`unauthorized`): 認証が必要
   - 403 Forbidden (`forbidden`): 権限不足（ADMIN権限が必要）
@@ -4902,7 +4904,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 
 | フィールド | 型 | 必須 | 説明 |
 |---|---|---|---|
-| `official_idx` | string | ✅ | 公式ID（最大10文字） |
+| `official_idx` | string | ✅ | 公式ID（半角数字1〜10桁） |
 | `title` | string | ✅ | 楽曲タイトル |
 | `wiki_page_title` | string \| null | - | Wikiのページタイトル（1〜300文字、省略可。空文字は不可） |
 | `reading` | string | - | 楽曲名の読み（最大300文字、省略可） |
@@ -4925,7 +4927,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 
 - **エラー**:
   - 400 Bad Request (`bad_request`): リクエスト形式が不正
-  - 400 Bad Request (`validation_failed`): バリデーションエラーまたはジャンルが無効
+  - 422 Unprocessable Entity (`validation_failed`): バリデーションエラーまたはジャンルが無効
   - 401 Unauthorized (`unauthorized`): 認証が必要
   - 403 Forbidden (`forbidden`): 権限不足（ADMIN権限が必要）
   - 409 Conflict (`duplicate_official_idx`): `official_idx` が既に存在する

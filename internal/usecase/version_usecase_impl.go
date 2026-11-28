@@ -96,8 +96,6 @@ func (u *versionUsecaseImpl) Delete(ctx context.Context, id int) error {
 
 	u.updateMu.Lock()
 	defer u.updateMu.Unlock()
-	versionRangeMutationMu.Lock()
-	defer versionRangeMutationMu.Unlock()
 
 	err := u.tm.Transactional(ctx, func(tx repository.Executor) error {
 		current, err := u.versionRepo.FindByIDForUpdate(ctx, tx, id)

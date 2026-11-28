@@ -3,10 +3,13 @@ package consolidation
 import (
 	"context"
 	"fmt"
+	"log/slog"
+	"slices"
+	"strings"
+
 	apirepo "github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/chunisupport/chunisupport-api/internal/domain/songbatch"
-	"log/slog"
-	"strings"
+	"github.com/chunisupport/chunisupport-api/internal/info"
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/songbatch/difficulty"
 	"github.com/chunisupport/chunisupport-api/internal/domain/songbatch/entity"
@@ -156,9 +159,10 @@ ON CONFLICT(official_idx) DO UPDATE SET
 	is_worldsend = excluded.is_worldsend,
 	is_new = excluded.is_new
 `
-	_, err := sqlx.NamedExecContext(ctx, c.workspace.DB(), query, songs)
-	if err != nil {
-		return fmt.Errorf("failed to bulk upsert songs: %w", err)
+	for chunk := range slices.Chunk(songs, info.SongBatchBulkInsertChunkSize) {
+		if _, err := sqlx.NamedExecContext(ctx, c.workspace.DB(), query, chunk); err != nil {
+			return fmt.Errorf("failed to bulk upsert songs: %w", err)
+		}
 	}
 	return nil
 }
@@ -328,9 +332,10 @@ ON CONFLICT(song_id, difficulty_id) DO UPDATE SET
 	const = excluded.const,
 	is_const_unknown = excluded.is_const_unknown
 `
-	_, err := sqlx.NamedExecContext(ctx, c.workspace.DB(), query, charts)
-	if err != nil {
-		return fmt.Errorf("failed to bulk upsert charts: %w", err)
+	for chunk := range slices.Chunk(charts, info.SongBatchBulkInsertChunkSize) {
+		if _, err := sqlx.NamedExecContext(ctx, c.workspace.DB(), query, chunk); err != nil {
+			return fmt.Errorf("failed to bulk upsert charts: %w", err)
+		}
 	}
 	return nil
 }
@@ -374,9 +379,10 @@ ON CONFLICT(song_id) DO UPDATE SET
 	level_star = excluded.level_star,
 	attribute = excluded.attribute
 `
-	_, err := sqlx.NamedExecContext(ctx, c.workspace.DB(), query, charts)
-	if err != nil {
-		return fmt.Errorf("failed to bulk upsert worldsend charts: %w", err)
+	for chunk := range slices.Chunk(charts, info.SongBatchBulkInsertChunkSize) {
+		if _, err := sqlx.NamedExecContext(ctx, c.workspace.DB(), query, chunk); err != nil {
+			return fmt.Errorf("failed to bulk upsert worldsend charts: %w", err)
+		}
 	}
 	return nil
 }
