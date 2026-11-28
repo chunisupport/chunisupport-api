@@ -98,9 +98,6 @@ func (u *versionUsecaseImpl) Delete(ctx context.Context, id int) error {
 	defer u.updateMu.Unlock()
 
 	err := u.tm.Transactional(ctx, func(tx repository.Executor) error {
-		if err := u.versionRepo.LockSongCatalog(ctx, tx); err != nil {
-			return err
-		}
 		current, err := u.versionRepo.FindByIDForUpdate(ctx, tx, id)
 		if err != nil {
 			return err
