@@ -813,8 +813,17 @@ func TestPrepareBatchSnapshot_非数値の公式IDがあっても再計算を継
 	assert.Equal(t, uint64(9_999_999_999), prepared.officialIndex[1])
 	assert.Greater(t, prepared.officialIndex[2], prepared.officialIndex[1])
 	assert.Greater(t, prepared.officialIndex[3], prepared.officialIndex[2])
+}
 
-	snapshot.Songs[1].ID = -1
-	_, err = prepareBatchSnapshot(snapshot, time.Date(2026, 7, 6, 0, 0, 0, 0, jst), jst)
+func TestPrepareBatchSnapshot_非数値の公式IDを持つ楽曲のIDが負数なら拒否する(t *testing.T) {
+	// Given: 代替順序を作る対象の楽曲IDが負数
+	jst := time.FixedZone("Asia/Tokyo", 9*60*60)
+	snapshot := validBatchSnapshot()
+	snapshot.Songs = []repository.BatchSong{{ID: -1, OfficialIndex: "OFF-1"}}
+
+	// When
+	_, err := prepareBatchSnapshot(snapshot, time.Date(2026, 7, 6, 0, 0, 0, 0, jst), jst)
+
+	// Then: 符号なしへの変換前にエラーで止める
 	assert.ErrorContains(t, err, "楽曲IDが負数")
 }
