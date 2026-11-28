@@ -118,7 +118,7 @@ func buildRouterDependencies(startupCtx, ctx context.Context, db *sqlx.DB, cfg c
 	goalGroupRepo := infra.NewGoalGroupRepository()
 	recordFilterRepo := infra.NewRecordFilterRepository()
 	honorRepo := infra.NewHonorRepository(db)
-	versionRepo := infra.NewVersionRepository()
+	versionRepo := infra.NewVersionRepository(db)
 	playerLockedSongRepo := infra.NewPlayerLockedSongRepository()
 	playerFavoriteSongRepo := infra.NewPlayerFavoriteSongRepository()
 	playerFavoriteSongQueryService := infra.NewPlayerFavoriteSongQueryService()

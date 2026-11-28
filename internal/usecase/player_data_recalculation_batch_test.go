@@ -797,3 +797,20 @@ func batchSnapshotForSlotTest(recordCount int) repository.PlayerDataMasterSnapsh
 	}
 	return snapshot
 }
+
+func TestPrepareBatchSnapshot_非数値の公式IDがあっても再計算を継続する(t *testing.T) {
+	jst := time.FixedZone("Asia/Tokyo", 9*60*60)
+	snapshot := validBatchSnapshot()
+	snapshot.Songs = []repository.BatchSong{
+		{ID: 1, OfficialIndex: "9999999999"},
+		{ID: 2, OfficialIndex: "OFF-1"},
+		{ID: 3, OfficialIndex: "OFF-2"},
+	}
+
+	prepared, err := prepareBatchSnapshot(snapshot, time.Date(2026, 7, 6, 0, 0, 0, 0, jst), jst)
+
+	require.NoError(t, err)
+	assert.Equal(t, uint64(9_999_999_999), prepared.officialIndex[1])
+	assert.Greater(t, prepared.officialIndex[2], prepared.officialIndex[1])
+	assert.Greater(t, prepared.officialIndex[3], prepared.officialIndex[2])
+}

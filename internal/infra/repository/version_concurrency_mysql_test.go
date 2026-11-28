@@ -19,16 +19,16 @@ type observedVersionRepository struct {
 	lockStarted chan struct{}
 }
 
-func (r observedVersionRepository) LockSongCatalog(ctx context.Context, exec domainrepo.Executor) error {
+func (r observedVersionRepository) ExistsSongInRange(ctx context.Context, exec domainrepo.Executor, from time.Time, to *time.Time) (bool, error) {
 	close(r.lockStarted)
-	return r.VersionRepository.LockSongCatalog(ctx, exec)
+	return r.VersionRepository.ExistsSongInRange(ctx, exec, from, to)
 }
 
 func TestVersionDeleteMySQL_同期中の楽曲が確定するまで削除判定を待つ(t *testing.T) {
 	db := mysqltest.NewDatabase(t, "")
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	repo := observedVersionRepository{VersionRepository: NewVersionRepository(), lockStarted: make(chan struct{})}
+	repo := observedVersionRepository{VersionRepository: NewVersionRepository(db), lockStarted: make(chan struct{})}
 	release := time.Date(2099, 1, 1, 0, 0, 0, 0, time.UTC)
 	version, err := entity.NewVersion("CHUNITHM Lock Test", "LT", release)
 	require.NoError(t, err)
@@ -43,7 +43,6 @@ func TestVersionDeleteMySQL_同期中の楽曲が確定するまで削除判定�
 		VALUES ('song000000000001', 'Lock Test', 'Artist', 1, '123', ?, FALSE, FALSE)
 	`, release)
 	require.NoError(t, err)
-	require.NoError(t, TouchSongCatalogRevision(ctx, tx))
 
 	uc := usecase.NewVersionUsecase(repo, nil, transaction.NewTransactionManager(db), db)
 	result := make(chan error, 1)
@@ -62,6 +61,7 @@ func TestVersionDeleteMySQL_同期中の楽曲が確定するまで削除判定�
 		require.FailNow(t, "楽曲同期のコミット前に削除処理が終了しました", "%v", err)
 	case <-time.After(100 * time.Millisecond):
 	}
+	require.NoError(t, TouchSongCatalogRevision(ctx, tx))
 	require.NoError(t, tx.Commit())
 	select {
 	case err := <-result:
