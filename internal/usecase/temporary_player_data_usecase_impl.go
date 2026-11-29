@@ -74,6 +74,7 @@ func (u *temporaryPlayerDataUsecase) Create(ctx context.Context, input CreateTem
 // Commit は一時データを確定保存します。
 // 一時的なDB障害やクライアント切断で再アップロードを強いないよう、処理中は予約だけ行い、
 // 登録に成功した場合に削除し、失敗した場合は予約を解除して同じトークンで再試行できるようにします。
+// 保存本文が読めない場合は再試行しても結果が変わらないため、予約を解除せずに削除します。
 func (u *temporaryPlayerDataUsecase) Commit(ctx context.Context, input CommitTemporaryPlayerDataInput) (*playerdataresult.Result, error) {
 	if input.UploadToken == "" {
 		return nil, &PlayerDataValidationError{Field: "upload_token", Message: "is required"}
@@ -91,9 +92,18 @@ func (u *temporaryPlayerDataUsecase) Commit(ctx context.Context, input CommitTem
 		}
 	}
 
-	result, err := u.register(ctx, input.User, entry)
 	// クライアント切断後も予約の解除・削除を確実に行うため、キャンセルを伝播させないcontextを使う。
 	finishCtx := context.WithoutCancel(ctx)
+	payload, err := u.decodePayload(entry.Payload)
+	if err != nil {
+		// 保存本文が読めない状態は再送しても変わらないため、予約を解除せずに破棄する。
+		if deleteErr := u.repo.Delete(finishCtx, u.exec, input.UploadToken); deleteErr != nil && !errors.Is(deleteErr, domainrepo.ErrTemporaryPlayerDataNotFound) {
+			slog.WarnContext(finishCtx, "読み取れない一時プレイヤーデータの削除に失敗しました", "error", deleteErr)
+		}
+		return nil, fmt.Errorf("%w: %w", ErrTempDataPayloadInvalidJSON, err)
+	}
+
+	result, err := u.playerDataUsecase.Register(ctx, input.User, payload, entry.BodyHash)
 	if err != nil {
 		if releaseErr := u.repo.Release(finishCtx, u.exec, input.UploadToken); releaseErr != nil && !errors.Is(releaseErr, domainrepo.ErrTemporaryPlayerDataNotFound) {
 			slog.WarnContext(finishCtx, "一時プレイヤーデータの予約解除に失敗しました", "error", releaseErr)
@@ -106,15 +116,6 @@ func (u *temporaryPlayerDataUsecase) Commit(ctx context.Context, input CommitTem
 		slog.WarnContext(finishCtx, "確定済みの一時プレイヤーデータの削除に失敗しました", "error", deleteErr)
 	}
 	return result, nil
-}
-
-func (u *temporaryPlayerDataUsecase) register(ctx context.Context, user *entity.User, entry *entity.TemporaryPlayerData) (*playerdataresult.Result, error) {
-	payload, err := u.decodePayload(entry.Payload)
-	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrTempDataPayloadInvalidJSON, err)
-	}
-
-	return u.playerDataUsecase.Register(ctx, user, payload, entry.BodyHash)
 }
 
 var _ TemporaryPlayerDataUsecase = (*temporaryPlayerDataUsecase)(nil)

@@ -34,6 +34,10 @@ type FixedWindowStore struct {
 	window      time.Duration
 	maxKeys     int
 	nextCleanup time.Time
+	// allowUntrackedWhenFull が true のストアは、保持キー数が上限に達したとき新しい識別子を記録せずに通します。
+	// 上限到達時に新規キーを拒否すると、キーを大量に作れる相手に全利用者を締め出されるためです。
+	// より粗い単位の制限が前段にあり、この制限が公平性のためだけにある場合に限って使います。
+	allowUntrackedWhenFull bool
 }
 
 // NewFixedWindowStore は新しいFixedWindowStoreを作成します
@@ -59,6 +63,9 @@ func (s *FixedWindowStore) Allow(identifier string, limit int) (allowed bool, re
 	entry, exists := s.entries[identifier]
 
 	if !exists && len(s.entries) >= s.maxKeys {
+		if s.allowUntrackedWhenFull {
+			return true, limit, s.nextCleanup
+		}
 		return false, 0, s.nextCleanup
 	}
 	if !exists || now.Sub(entry.WindowStart) >= s.window {
