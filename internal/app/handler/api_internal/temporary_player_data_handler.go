@@ -83,9 +83,9 @@ func (h *TemporaryPlayerDataHandler) CreateTemporaryData(c *echo.Context) error 
 	})
 	if err != nil {
 		switch {
-		case err == usecase.ErrTempDataPerIPLimitExceeded:
+		case errors.Is(err, usecase.ErrTempDataPerIPLimitExceeded):
 			return apierror.ErrConflict.WithInternal(err)
-		case err == usecase.ErrTempDataCapacityExceeded:
+		case errors.Is(err, usecase.ErrTempDataCapacityExceeded):
 			return apierror.ErrServiceUnavailable.WithInternal(err)
 		default:
 			return apierror.FromUsecaseError(err)

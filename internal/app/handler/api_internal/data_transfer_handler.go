@@ -17,21 +17,15 @@ type DataTransferHandler struct {
 	usecase usecase.UserDataTransferUsecase
 }
 
-func NewDataTransferHandler(transferUsecase ...usecase.UserDataTransferUsecase) *DataTransferHandler {
-	var selected usecase.UserDataTransferUsecase
-	if len(transferUsecase) > 0 {
-		selected = transferUsecase[0]
-	}
-	return &DataTransferHandler{usecase: selected}
+// NewDataTransferHandler はユーザーデータ移行APIのハンドラーを生成します。
+func NewDataTransferHandler(transferUsecase usecase.UserDataTransferUsecase) *DataTransferHandler {
+	return &DataTransferHandler{usecase: transferUsecase}
 }
 
 func (handler *DataTransferHandler) Export(context *echo.Context) error {
 	user, err := getUserEntityFromContext(context)
 	if err != nil {
 		return err
-	}
-	if handler.usecase == nil {
-		return apierror.ErrInternalError
 	}
 	started := time.Now()
 	output, err := handler.usecase.Export(context.Request().Context(), user.ID)
@@ -53,9 +47,6 @@ func (handler *DataTransferHandler) Validate(context *echo.Context) error {
 	if err != nil {
 		return err
 	}
-	if handler.usecase == nil {
-		return apierror.ErrInternalError
-	}
 	output, err := handler.usecase.Validate(context.Request().Context(), user.ID, encoded)
 	if err != nil {
 		return apierror.FromUsecaseError(err)
@@ -72,9 +63,6 @@ func (handler *DataTransferHandler) Import(context *echo.Context) error {
 	encoded, err := readDataTransferBody(context)
 	if err != nil {
 		return err
-	}
-	if handler.usecase == nil {
-		return apierror.ErrInternalError
 	}
 	started := time.Now()
 	output, err := handler.usecase.Import(context.Request().Context(), user.ID, encoded)
