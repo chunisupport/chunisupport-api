@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -330,6 +331,23 @@ func (s stubCourseRankingUsecase) GetAdmin(context.Context, string) (*usecase.Co
 
 func (s stubCourseRankingUsecase) GetFriends(context.Context, int, string) (*usecase.CourseRankingResult, error) {
 	return &s.result, nil
+}
+
+// stubDataTransferUsecase はルーティングと認可だけを検証するテストで、移行処理を実行しないためのスタブです。
+type stubDataTransferUsecase struct{}
+
+var errStubDataTransfer = errors.New("data transfer is not executed in router tests")
+
+func (stubDataTransferUsecase) Export(context.Context, int) (*usecase.UserDataTransferExportOutput, error) {
+	return nil, errStubDataTransfer
+}
+
+func (stubDataTransferUsecase) Validate(context.Context, int, []byte) (*usecase.UserDataTransferValidationOutput, error) {
+	return nil, errStubDataTransfer
+}
+
+func (stubDataTransferUsecase) Import(context.Context, int, []byte) (*usecase.UserDataTransferImportOutput, error) {
+	return nil, errStubDataTransfer
 }
 
 type stubAdminChartRankingUsecase struct{}
@@ -1092,7 +1110,7 @@ func newAuthorizationTestHandlers() *Handlers {
 		Worldsend:           new(internalhandler.WorldsendHandler),
 		APIToken:            new(internalhandler.APITokenHandler),
 		Me:                  new(internalhandler.MeHandler),
-		DataTransfer:        internalhandler.NewDataTransferHandler(),
+		DataTransfer:        internalhandler.NewDataTransferHandler(stubDataTransferUsecase{}),
 		MasterData:          new(internalhandler.MasterDataHandler),
 		Goal:                new(internalhandler.GoalHandler),
 		SystemMaintenance:   internalhandler.NewSystemMaintenanceHandler(stubMaintenanceUsecase{}),
