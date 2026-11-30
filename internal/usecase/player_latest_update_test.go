@@ -14,6 +14,7 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/master"
 	"github.com/chunisupport/chunisupport-api/internal/info"
 	playerdataresult "github.com/chunisupport/chunisupport-api/internal/usecase/playerdataresult"
+	"github.com/chunisupport/chunisupport-api/internal/utils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -57,7 +58,7 @@ func TestBuildPlayerLatestUpdate_skippedRecordsを除外して登録結果を圧
 	assert.Equal(t, sourceUpdatedAt, update.SourceUpdatedAt())
 	assert.Equal(t, importedAt, update.ImportedAt())
 
-	raw, err := gunzipBytes(update.ResultGzip(), 1024*1024)
+	raw, err := utils.GunzipBytes(update.ResultGzip(), 1024*1024)
 	require.NoError(t, err)
 	var payload map[string]any
 	require.NoError(t, json.Unmarshal(raw, &payload))
@@ -177,7 +178,7 @@ func TestPlayerDataUsecase_GetLatestUpdate_schema1の保存結果も返す(t *te
 	delete(payload, "metric_diffs")
 	raw, err := json.Marshal(payload)
 	require.NoError(t, err)
-	compressed, err := gzipBytes(raw)
+	compressed, err := utils.GzipBytes(raw)
 	require.NoError(t, err)
 	update, err := entity.NewPlayerLatestUpdate(
 		playerID,
@@ -242,7 +243,7 @@ func TestPlayerDataUsecase_GetLatestUpdate_不正な保存内容は内部エラ�
 	delete(missingMetricPayload, "metric_diffs")
 	missingMetricRaw, err := json.Marshal(missingMetricPayload)
 	require.NoError(t, err)
-	missingMetricGzip, err := gzipBytes(missingMetricRaw)
+	missingMetricGzip, err := utils.GzipBytes(missingMetricRaw)
 	require.NoError(t, err)
 	missingMetricUpdate, err := entity.NewPlayerLatestUpdate(
 		playerID,
@@ -253,7 +254,7 @@ func TestPlayerDataUsecase_GetLatestUpdate_不正な保存内容は内部エラ�
 		"missing-metric-hash",
 	)
 	require.NoError(t, err)
-	missingFieldGzip, err := gzipBytes([]byte(`{"schema_version":1}`))
+	missingFieldGzip, err := utils.GzipBytes([]byte(`{"schema_version":1}`))
 	require.NoError(t, err)
 	mismatchResult := *validResult
 	mismatchResult.PlayerID = playerID + 1
@@ -359,7 +360,7 @@ func TestPlayerDataUsecase_GetLatestUpdate_schema2の保存結果も返す(t *te
 	delete(metricDiffs, "overpower_percent")
 	raw, err := json.Marshal(payload)
 	require.NoError(t, err)
-	compressed, err := gzipBytes(raw)
+	compressed, err := utils.GzipBytes(raw)
 	require.NoError(t, err)
 	update, err := entity.NewPlayerLatestUpdate(
 		playerID,
@@ -418,7 +419,7 @@ func TestPlayerDataUsecase_GetLatestUpdate_schema3のOP割合差分形式を検�
 			}
 			raw, err := json.Marshal(payload)
 			require.NoError(t, err)
-			compressed, err := gzipBytes(raw)
+			compressed, err := utils.GzipBytes(raw)
 			require.NoError(t, err)
 			update, err := entity.NewPlayerLatestUpdate(
 				playerID,
@@ -518,7 +519,7 @@ func TestPlayerDataUsecase_GetLatestUpdate_保存済み結果のDB内部IDを公
 			tt.editProfile(profile)
 			raw, err := json.Marshal(payload)
 			require.NoError(t, err)
-			compressed, err := gzipBytes(raw)
+			compressed, err := utils.GzipBytes(raw)
 			require.NoError(t, err)
 			update, err := entity.NewPlayerLatestUpdate(playerID, playerLatestUpdateSchemaVersion, compressed, result.ImportedAt, result.ImportedAt, "body-hash")
 			require.NoError(t, err)

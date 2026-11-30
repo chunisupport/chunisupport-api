@@ -8,6 +8,7 @@ import (
 
 	"github.com/chunisupport/chunisupport-api/internal/infra/songbatch/importer"
 	"github.com/chunisupport/chunisupport-api/internal/infra/songbatch/songchart"
+	"github.com/chunisupport/chunisupport-api/internal/infra/songbatch/songchart/songcharttest"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -15,7 +16,7 @@ import (
 
 func TestOtogeDbConsolidate_ComplementsWorldsEndData(t *testing.T) {
 	ctx := context.Background()
-	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{})
+	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{Genres: songcharttest.Genres(), Difficulties: songcharttest.Difficulties()})
 	if err != nil {
 		t.Fatalf("failed to create workspace: %v", err)
 	}
@@ -88,7 +89,7 @@ func TestOtogeDbConsolidate_ComplementsWorldsEndData(t *testing.T) {
 
 func TestOtogeDbConsolidate_DoesNotOverwriteExistingWorldsEndData(t *testing.T) {
 	ctx := context.Background()
-	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{})
+	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{Genres: songcharttest.Genres(), Difficulties: songcharttest.Difficulties()})
 	if err != nil {
 		t.Fatalf("failed to create workspace: %v", err)
 	}
@@ -163,7 +164,9 @@ func TestOtogeDbConsolidate_FillsOnlyMissingWikiPageTitle(t *testing.T) {
 	// Given: 上限ちょうど・上限超えの複数バイト文字タイトルを含む未設定楽曲と、設定済み楽曲を用意する
 	ctx := context.Background()
 	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{
-		DSN: "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
+		Genres:       songcharttest.Genres(),
+		Difficulties: songcharttest.Difficulties(),
+		DSN:          "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
 	})
 	require.NoError(t, err)
 	defer ws.Close()
@@ -242,7 +245,7 @@ func TestExtractWikiPageTitle(t *testing.T) {
 
 func TestOtogeDbConsolidate_不正な日付を除外して残りの楽曲を補完する(t *testing.T) {
 	ctx := context.Background()
-	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{})
+	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{Genres: songcharttest.Genres(), Difficulties: songcharttest.Difficulties()})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, ws.Close()) })
 	_, err = ws.DB().ExecContext(ctx, `

@@ -2,11 +2,9 @@ package usecase
 
 import (
 	"bytes"
-	"compress/gzip"
 	"context"
 	"encoding/json"
 	"errors"
-	"io"
 	"strings"
 	"time"
 	"unicode"
@@ -15,6 +13,7 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/chunisupport/chunisupport-api/internal/info"
+	"github.com/chunisupport/chunisupport-api/internal/utils"
 )
 
 const (
@@ -176,6 +175,9 @@ func (u *recordFilterUsecase) Update(ctx context.Context, userID int, id string,
 	}
 
 	saved, err := u.repo.FindByIDAndUserID(ctx, u.db, idBytes, userID)
+	if errors.Is(err, repository.ErrRecordFilterNotFound) {
+		return nil, ErrRecordFilterNotFound
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -228,7 +230,7 @@ func validateRecordFilterInput(input *RecordFilterInput) (*validatedRecordFilter
 		return nil, ErrInvalidRecordFilterInput
 	}
 
-	filterValueGzip, err := gzipBytes(payload)
+	filterValueGzip, err := utils.GzipBytes(payload)
 	if err != nil {
 		return nil, err
 	}
@@ -280,7 +282,10 @@ func toRecordFilterOutput(filter *entity.RecordFilter) (*RecordFilterOutput, err
 		return nil, ErrInvalidRecordFilterID
 	}
 	id := uuid.UUID(idBytes)
-	payloadBytes, err := gunzipBytes(filter.FilterValueGzip(), info.RecordFilterMaxPayloadBytes)
+	payloadBytes, err := utils.GunzipBytes(filter.FilterValueGzip(), info.RecordFilterMaxPayloadBytes)
+	if errors.Is(err, utils.ErrGunzipSizeExceeded) {
+		return nil, ErrInvalidRecordFilterInput
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -302,35 +307,6 @@ func toRecordFilterOutput(filter *entity.RecordFilter) (*RecordFilterOutput, err
 		CreatedAt:     filter.CreatedAt(),
 		UpdatedAt:     filter.UpdatedAt(),
 	}, nil
-}
-
-func gzipBytes(value []byte) ([]byte, error) {
-	var buf bytes.Buffer
-	writer := gzip.NewWriter(&buf)
-	if _, err := writer.Write(value); err != nil {
-		return nil, err
-	}
-	if err := writer.Close(); err != nil {
-		return nil, err
-	}
-	return buf.Bytes(), nil
-}
-
-func gunzipBytes(value []byte, maxBytes int) ([]byte, error) {
-	reader, err := gzip.NewReader(bytes.NewReader(value))
-	if err != nil {
-		return nil, err
-	}
-	defer reader.Close()
-
-	raw, err := io.ReadAll(io.LimitReader(reader, int64(maxBytes)+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(raw) > maxBytes {
-		return nil, ErrInvalidRecordFilterInput
-	}
-	return raw, nil
 }
 
 func hasControlCharacterForRecordFilter(value string) bool {

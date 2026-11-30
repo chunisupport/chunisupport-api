@@ -9,6 +9,7 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/info"
 	"github.com/chunisupport/chunisupport-api/internal/infra/songbatch/importer"
 	"github.com/chunisupport/chunisupport-api/internal/infra/songbatch/songchart"
+	"github.com/chunisupport/chunisupport-api/internal/infra/songbatch/songchart/songcharttest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -131,7 +132,7 @@ func TestMainframeConsolidate_AggregatesConflictsUpToReportLimit(t *testing.T) {
 func newMainframeTestWorkspace(t *testing.T) *songchart.SongChartWorkspace {
 	t.Helper()
 	dsn := "file:" + strings.ReplaceAll(t.Name(), "/", "_") + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)"
-	ws, err := songchart.NewSongChartWorkspace(context.Background(), songchart.Config{DSN: dsn})
+	ws, err := songchart.NewSongChartWorkspace(context.Background(), songchart.Config{Genres: songcharttest.Genres(), Difficulties: songcharttest.Difficulties(), DSN: dsn})
 	require.NoError(t, err)
 	t.Cleanup(func() {
 		require.NoError(t, ws.Close())

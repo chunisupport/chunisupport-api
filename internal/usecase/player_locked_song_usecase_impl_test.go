@@ -57,10 +57,6 @@ func (s *stubPlayerLockedSongPlayerRepository) FindByUserIDForUpdate(ctx context
 	return s.player, nil
 }
 
-func (s *stubPlayerLockedSongPlayerRepository) FindHonorsByPlayerID(ctx context.Context, exec repository.Executor, playerID int) ([]*entity.PlayerHonor, error) {
-	return nil, nil
-}
-
 func (s *stubPlayerLockedSongPlayerRepository) FindByIDForUpdate(ctx context.Context, exec repository.Executor, id int) (*entity.Player, error) {
 	return s.FindByID(ctx, exec, id)
 }

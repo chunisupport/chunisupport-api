@@ -16,7 +16,7 @@ func TestSongBatchJobUsecase_開始保存中の切断でもロックを解放す
 	repo := newFakeSongBatchJobRepository()
 	repo.beforeSave = cancel
 	locks := &fakeSongBatchLockProvider{acquired: true}
-	uc := newTestSongBatchJobUsecase(context.Background(), locks, repo, &fakeSongBatchRunner{}, nil)
+	uc := newTestSongBatchJobUsecase(context.Background(), locks, repo, &fakeSongBatchRunner{})
 
 	_, err := uc.StartFromAdmin(ctx, entity.SongBatchJobRequester{UserID: 7, Username: usernametest.New(t, "adminuser")}, songbatch.NewRunRequest(false, false))
 

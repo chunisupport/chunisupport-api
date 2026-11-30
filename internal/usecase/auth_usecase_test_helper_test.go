@@ -6,6 +6,7 @@ import (
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
+	"github.com/chunisupport/chunisupport-api/internal/domain/vo/username"
 	"github.com/chunisupport/chunisupport-api/internal/info"
 	"github.com/stretchr/testify/mock"
 )
@@ -145,8 +146,18 @@ func newTestUserCredentialUsecase(userRepo repository.UserRepository, playerReco
 		userRepo,
 		playerRecordRepo,
 		&stubGoalRepo{},
+		nil,
+		nil,
 		newMockMasterCache(),
+		allowAllUsernamePolicy{},
 	)
+}
+
+// allowAllUsernamePolicy はユーザー名の禁止語判定を対象外とするテストで使う、常に許可するポリシーです。
+type allowAllUsernamePolicy struct{}
+
+func (allowAllUsernamePolicy) Validate(username.UserName) error {
+	return nil
 }
 
 func newTestUserCredentialUsecaseWithDeleteDependencies(
@@ -159,7 +170,7 @@ func newTestUserCredentialUsecaseWithDeleteDependencies(
 	if playerRecordRepo == nil {
 		playerRecordRepo = &stubPlayerRecordRepository{}
 	}
-	userCredentialUsecase := NewUserCredentialUsecaseWithFirebaseServices(&MockExecutor{}, tm, userRepo, playerRecordRepo, &stubGoalRepo{}, recentSignInVerifier, nil, newMockMasterCache())
+	userCredentialUsecase := NewUserCredentialUsecase(&MockExecutor{}, tm, userRepo, playerRecordRepo, &stubGoalRepo{}, recentSignInVerifier, nil, newMockMasterCache(), allowAllUsernamePolicy{})
 	impl, ok := userCredentialUsecase.(*userCredentialUsecaseImpl)
 	if ok && !currentTime.IsZero() {
 		impl.clock = fixedClock{now: currentTime}
