@@ -135,7 +135,7 @@ func (r *userDataTransferRepository) isDestinationEmpty(ctx context.Context, exe
 		(SELECT COUNT(*) FROM goal_groups WHERE user_id = users.id) AS group_count,
 		(SELECT COUNT(*) FROM record_filters WHERE user_id = users.id) AS filter_count
 		FROM users WHERE id = ?`
-	if lock && r.db.DriverName() != "sqlite" {
+	if lock {
 		query += ` FOR UPDATE`
 	}
 	var row struct {
@@ -218,7 +218,7 @@ func (r *userDataTransferRepository) importSnapshot(ctx context.Context, exec do
 	if err := saveTransferRecords(ctx, exec, playerID, snapshot, masters, slotAssignments); err != nil {
 		return 0, err
 	}
-	if err := saveTransferAuxiliaryData(ctx, exec, playerID, snapshot, masters, &honorRepository{db: r.db}); err != nil {
+	if err := saveTransferAuxiliaryData(ctx, exec, playerID, snapshot, masters, &honorRepository{}); err != nil {
 		return 0, err
 	}
 	if err := saveTransferGoals(ctx, exec, userID, snapshot, masters); err != nil {

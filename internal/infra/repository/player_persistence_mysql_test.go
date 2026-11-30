@@ -50,7 +50,7 @@ func TestPlayerPersistenceMySQL_通常更新の完了を待ってバッチが競
 	keys, err := batch.ListPlayerKeys(ctx, 0, 1, 10, masterfingerprint.Compute([]byte("master")))
 	require.NoError(t, err)
 	require.Len(t, keys, 1)
-	repo := NewPlayerRepository(db)
+	repo := NewPlayerRepository()
 	tx, err := db.BeginTxx(ctx, nil)
 	require.NoError(t, err)
 	defer tx.Rollback()
@@ -115,7 +115,7 @@ func TestPlayerPersistenceMySQL_バッチ後の通常更新が再計算値を保
 	normalDone := make(chan error, 1)
 	updatedName := playernametest.New(t, "更新後")
 	go func() {
-		repo := NewPlayerRepository(db)
+		repo := NewPlayerRepository()
 		tx, err := db.BeginTxx(ctx, nil)
 		if err != nil {
 			normalDone <- err
@@ -136,7 +136,7 @@ func TestPlayerPersistenceMySQL_バッチ後の通常更新が再計算値を保
 	release <- struct{}{}
 	require.NoError(t, <-batchDone)
 	require.NoError(t, <-normalDone)
-	saved, err := NewPlayerRepository(db).FindByID(ctx, db, 1)
+	saved, err := NewPlayerRepository().FindByID(ctx, db, 1)
 	require.NoError(t, err)
 	assert.Equal(t, "更新後", saved.Name.String())
 	require.NotNil(t, saved.CalculatedRating)

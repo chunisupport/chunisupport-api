@@ -24,7 +24,7 @@ type Server struct {
 	startCtx        context.Context
 	cancelStart     context.CancelFunc
 	startDone       chan struct{}
-	db              *sqlx.DB
+	db              io.Closer
 	cfg             config.Config
 	cancelBatchJobs context.CancelFunc
 	batchJobs       []backgroundBatchJobs

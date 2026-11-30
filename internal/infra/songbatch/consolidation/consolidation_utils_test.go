@@ -5,10 +5,9 @@ import (
 	"database/sql"
 	"testing"
 
-	"github.com/jmoiron/sqlx"
+	"github.com/chunisupport/chunisupport-api/internal/testutil/mysqltest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
 )
 
 func TestExecuteBulkUpdateSongWikiPageTitles_特殊文字をそのまま保存する(t *testing.T) {
@@ -25,12 +24,11 @@ func TestExecuteBulkUpdateSongWikiPageTitles_特殊文字をそのまま保存�
 		t.Run(tt.name, func(t *testing.T) {
 			// Given: 未設定と設定済みの楽曲
 			ctx := context.Background()
-			db, err := sqlx.Open("sqlite", ":memory:")
-			require.NoError(t, err)
-			defer db.Close()
-			_, err = db.ExecContext(ctx, `
-				CREATE TABLE songs (id INTEGER PRIMARY KEY, wiki_page_title TEXT);
-				INSERT INTO songs (id, wiki_page_title) VALUES (1, NULL), (2, 'existing');
+			db := mysqltest.NewDatabase(t, "")
+			_, err := db.ExecContext(ctx, `
+				INSERT INTO songs (id, display_id, title, artist, genre_id, official_idx, wiki_page_title)
+				VALUES (1, '0000000000000001', '楽曲1', '作者', 1, '1', NULL),
+				       (2, '0000000000000002', '楽曲2', '作者', 1, '2', 'existing');
 			`)
 			require.NoError(t, err)
 
@@ -53,12 +51,14 @@ func TestExecuteBulkUpdateSongWikiPageTitles_特殊文字をそのまま保存�
 func TestExecuteBulkUpdateChartNotes_既存値と無効値で上書きしない(t *testing.T) {
 	// Given: notes 未設定・0・設定済みの譜面
 	ctx := context.Background()
-	db, err := sqlx.Open("sqlite", ":memory:")
-	require.NoError(t, err)
-	defer db.Close()
-	_, err = db.ExecContext(ctx, `
-		CREATE TABLE charts (song_id INTEGER, difficulty_id INTEGER, notes INTEGER);
-		INSERT INTO charts VALUES (1, 4, NULL), (1, 5, 0), (2, 4, 900), (3, 4, NULL);
+	db := mysqltest.NewDatabase(t, "")
+	_, err := db.ExecContext(ctx, `
+		INSERT INTO songs (id, display_id, title, artist, genre_id, official_idx)
+		VALUES (1, '0000000000000001', '楽曲1', '作者', 1, '1'),
+		       (2, '0000000000000002', '楽曲2', '作者', 1, '2'),
+		       (3, '0000000000000003', '楽曲3', '作者', 1, '3');
+		INSERT INTO charts (song_id, difficulty_id, const, notes)
+		VALUES (1, 4, 14.0, NULL), (1, 5, 14.0, 0), (2, 4, 14.0, 900), (3, 4, 14.0, NULL);
 	`)
 	require.NoError(t, err)
 

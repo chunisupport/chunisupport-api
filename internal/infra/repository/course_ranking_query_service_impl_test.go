@@ -10,26 +10,16 @@ import (
 func TestCourseRankingQueryService_相互承認とコース別に自己ベストを絞り込む(t *testing.T) {
 	// Given
 	db := setupTestDB(t)
-	defer db.Close()
-	setupFriendChartRankingDB(t, db)
 	insertFriendChartRankingFixtures(t, db)
+	seedCourses(t, db, 10, 20)
 	_, err := db.Exec(`
-		CREATE TABLE player_course_records (
-			player_id INTEGER NOT NULL,
-			course_id INTEGER NOT NULL,
-			score INTEGER NOT NULL,
-			is_clear BOOLEAN NOT NULL,
-			combo_lamp_id INTEGER NOT NULL,
-			updated_at DATETIME NOT NULL,
-			PRIMARY KEY (player_id, course_id)
-		);
-		INSERT INTO player_course_records VALUES
+		INSERT INTO player_course_records (player_id, course_id, score, is_clear, combo_lamp_id, updated_at) VALUES
 			(101, 10, 2800000, 0, 1, '2026-07-09 12:00:00'),
 			(102, 10, 3020000, 1, 3, '2026-07-09 12:01:00'),
 			(103, 10, 3020000, 1, 2, '2026-07-09 12:00:00'),
 			(104, 10, 3030000, 1, 3, '2026-07-09 12:00:00'),
 			(105, 20, 3030000, 1, 3, '2026-07-09 12:00:00');
-		INSERT INTO friendships VALUES (1, 5, 2), (5, 1, 2);
+		INSERT INTO friendships (user_id, friend_user_id, status_id, accepted_at) VALUES (1, 5, 2, CURRENT_TIMESTAMP), (5, 1, 2, CURRENT_TIMESTAMP);
 	`)
 	require.NoError(t, err)
 	query := CourseRankingQueryService{}

@@ -8,17 +8,14 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/chunisupport/chunisupport-api/internal/infra/models"
-	"github.com/jmoiron/sqlx"
 )
 
 // playerRepository は PlayerRepository の実装です。
-type playerRepository struct {
-	db *sqlx.DB
-}
+type playerRepository struct{}
 
 // NewPlayerRepository は PlayerRepository の実装を生成します。
-func NewPlayerRepository(db *sqlx.DB) repository.PlayerRepository {
-	return &playerRepository{db: db}
+func NewPlayerRepository() repository.PlayerRepository {
+	return &playerRepository{}
 }
 
 // FindByID はIDでプレイヤーを検索します。関連する全てのフィールドを含むエンティティを返します。
@@ -43,7 +40,7 @@ func (r *playerRepository) findByID(ctx context.Context, exec repository.Executo
 		FROM players
 		WHERE id = ?
 	`
-	if forUpdate && r.db.DriverName() != "sqlite" {
+	if forUpdate {
 		query += " FOR UPDATE"
 	}
 	var playerModel models.PlayerModel
@@ -147,7 +144,7 @@ func (r *playerRepository) findByUserID(ctx context.Context, exec repository.Exe
 		FROM players
 		WHERE user_id = ?
 	`
-	if forUpdate && r.db.DriverName() != "sqlite" {
+	if forUpdate {
 		query += " FOR UPDATE"
 	}
 	var playerModel models.PlayerModel
@@ -208,7 +205,7 @@ func (r *playerRepository) update(ctx context.Context, exec repository.Executor,
 		if err := insertPlayerMetricHistory(ctx, exec, *history); err != nil {
 			return err
 		}
-		if err := prunePlayerMetricHistories(ctx, exec, r.db.DriverName(), player.ID); err != nil {
+		if err := prunePlayerMetricHistories(ctx, exec, player.ID); err != nil {
 			return err
 		}
 	}

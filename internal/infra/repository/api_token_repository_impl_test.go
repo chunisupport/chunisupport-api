@@ -8,43 +8,23 @@ import (
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	domainrepo "github.com/chunisupport/chunisupport-api/internal/domain/repository"
+	"github.com/chunisupport/chunisupport-api/internal/testutil/mysqltest"
 	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
 )
 
-func setupAPITokenRepositorySQLite(t *testing.T) *sqlx.DB {
+func setupAPITokenRepositoryDB(t *testing.T) *sqlx.DB {
 	t.Helper()
 
-	db, err := sqlx.Open("sqlite", ":memory:")
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		require.NoError(t, db.Close())
-	})
-
-	_, err = db.Exec(`
-		CREATE TABLE api_tokens (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			display_id TEXT NOT NULL UNIQUE,
-			user_id INTEGER NOT NULL,
-			name TEXT NOT NULL,
-			permission TEXT NOT NULL DEFAULT 'read_write',
-			public_only BOOLEAN NOT NULL DEFAULT FALSE,
-			hashed_token TEXT NOT NULL UNIQUE,
-			token_prefix TEXT NULL,
-			last_used_at DATETIME NULL,
-			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			UNIQUE (user_id, name)
-		)
-	`)
-	require.NoError(t, err)
+	db := mysqltest.NewDatabase(t, "")
+	seedUsers(t, db, 10)
 
 	return db
 }
 
 func TestAPITokenRepository_SaveListAndUpdate(t *testing.T) {
-	db := setupAPITokenRepositorySQLite(t)
+	db := setupAPITokenRepositoryDB(t)
 	repo := &apiTokenRepository{}
 	token, err := entity.NewAPIToken(10, "0123456789abcdef", "CLI", strings.Repeat("a", 64), "abcde", "read_write", false)
 	require.NoError(t, err)
@@ -73,7 +53,7 @@ func TestAPITokenRepository_SaveListAndUpdate(t *testing.T) {
 }
 
 func TestAPITokenRepository_SaveAndLoad_ReadPermission(t *testing.T) {
-	db := setupAPITokenRepositorySQLite(t)
+	db := setupAPITokenRepositoryDB(t)
 	repo := &apiTokenRepository{}
 	token, err := entity.NewAPIToken(10, "0123456789abcdef", "Read only", strings.Repeat("d", 64), "abcde", "read", false)
 	require.NoError(t, err)
@@ -87,7 +67,7 @@ func TestAPITokenRepository_SaveAndLoad_ReadPermission(t *testing.T) {
 
 func TestAPITokenRepository_SaveAndLoad_PublicOnly(t *testing.T) {
 	// Given
-	db := setupAPITokenRepositorySQLite(t)
+	db := setupAPITokenRepositoryDB(t)
 	repo := &apiTokenRepository{}
 	token, err := entity.NewAPIToken(10, "0123456789abcdef", "Public", strings.Repeat("e", 64), "abcde", "read", true)
 	require.NoError(t, err)
@@ -103,7 +83,7 @@ func TestAPITokenRepository_SaveAndLoad_PublicOnly(t *testing.T) {
 }
 
 func TestAPITokenRepository_FindByHashedToken_LegacyPrefixCanBeNull(t *testing.T) {
-	db := setupAPITokenRepositorySQLite(t)
+	db := setupAPITokenRepositoryDB(t)
 	repo := &apiTokenRepository{}
 	createdAt := time.Date(2026, 4, 16, 12, 34, 56, 0, time.UTC)
 
@@ -128,7 +108,7 @@ func TestAPITokenRepository_FindByHashedToken_LegacyPrefixCanBeNull(t *testing.T
 }
 
 func TestAPITokenRepository_DeleteByDisplayIDAndUserID_IsScopedToOwner(t *testing.T) {
-	db := setupAPITokenRepositorySQLite(t)
+	db := setupAPITokenRepositoryDB(t)
 	repo := &apiTokenRepository{}
 	token, err := entity.NewAPIToken(10, "0123456789abcdef", "CLI", strings.Repeat("c", 64), "abcde", "read_write", false)
 	require.NoError(t, err)

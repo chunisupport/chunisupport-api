@@ -103,7 +103,7 @@ type routerDependencies struct {
 // ctx は管理画面から起動したバッチの寿命にもなるため、サーバー停止時にキャンセルされるものを渡します。
 func buildRouterDependencies(startupCtx, ctx context.Context, db *sqlx.DB, cfg config.Config, masterCache *masterdata.Cache, staticMasterCache *masterdata.StaticCache, firebaseTokenVerifier usecase.TokenVerifier, firebaseUserDeleter usecase.FirebaseUserDeleter, firebaseProviderFinder usecase.FirebaseProviderAccountFinder) (*routerDependencies, error) {
 	userRepo := infra.NewUserRepository(db)
-	playerRepo := infra.NewPlayerRepository(db)
+	playerRepo := infra.NewPlayerRepository()
 	playerRecordRepo := infra.NewPlayerRecordRepository(db)
 	worldsendRecordRepo := infra.NewWorldsendRecordRepository(db)
 	playerDataRepo := infra.NewPlayerDataRepository(db)
@@ -117,7 +117,7 @@ func buildRouterDependencies(startupCtx, ctx context.Context, db *sqlx.DB, cfg c
 	goalRepo := infra.NewGoalRepository(db)
 	goalGroupRepo := infra.NewGoalGroupRepository()
 	recordFilterRepo := infra.NewRecordFilterRepository()
-	honorRepo := infra.NewHonorRepository(db)
+	honorRepo := infra.NewHonorRepository()
 	versionRepo := infra.NewVersionRepository(db)
 	playerLockedSongRepo := infra.NewPlayerLockedSongRepository()
 	playerFavoriteSongRepo := infra.NewPlayerFavoriteSongRepository()

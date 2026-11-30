@@ -94,7 +94,7 @@ func TestSongLockConcurrencyMySQL_お気に入り登録と未解禁設定を並�
 	db := setupSongLockConcurrencyMySQL(t)
 	tm := transaction.NewTransactionManager(db)
 	userRepo := infrarepo.NewUserRepository(db)
-	playerRepo := infrarepo.NewPlayerRepository(db)
+	playerRepo := infrarepo.NewPlayerRepository()
 	songRepo := infrarepo.NewSongRepository(db)
 	friendshipRepo := infrarepo.NewFriendshipRepository()
 	resolver := infrarepo.NewPlayerSongIDResolver()

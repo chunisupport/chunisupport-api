@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// worldsendLockQueryExecutor は発行SQLを記録し、SQLiteが解釈できない行ロック句だけを除いて実行します。
+// worldsendLockQueryExecutor は実際に実行する SQL を記録します。
 type worldsendLockQueryExecutor struct {
 	repository.Executor
 	query string
@@ -21,7 +21,7 @@ type worldsendLockQueryExecutor struct {
 func (e *worldsendLockQueryExecutor) QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row {
 	e.query = query
 	e.args = args
-	return e.Executor.QueryRowContext(ctx, strings.TrimSuffix(query, " FOR UPDATE OF s"), args...)
+	return e.Executor.QueryRowContext(ctx, query, args...)
 }
 
 func TestWorldsendChartRepository_FindByDisplayIDForChange_楽曲を排他ロックする(t *testing.T) {
@@ -41,8 +41,7 @@ func TestWorldsendChartRepository_FindByDisplayIDForChange_楽曲を排他ロッ
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Given
-			db := setupWorldsendUpdateDB(t)
-			t.Cleanup(func() { require.NoError(t, db.Close()) })
+			db := setupTestDB(t)
 			_, err := db.Exec(`
 				INSERT INTO songs (id, display_id, title, artist, genre_id, official_idx, is_worldsend, is_deleted)
 				VALUES (1, 'WE001', '削除曲', 'artist', 1, 'WEIDX001', 1, 1)
@@ -93,8 +92,7 @@ func TestWorldsendChartRepository_FindByDisplayIDForChange_楽曲を排他ロッ
 
 func TestWorldsendChartRepository_FindByDisplayID_参照取得は行ロックしない(t *testing.T) {
 	// Given
-	db := setupWorldsendUpdateDB(t)
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	db := setupTestDB(t)
 	_, err := db.Exec(`
 		INSERT INTO songs (id, display_id, title, artist, genre_id, official_idx, is_worldsend, is_deleted)
 		VALUES (1, 'WE001', 'title', 'artist', 1, 'WEIDX001', 1, 0)

@@ -10,29 +10,15 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	domainrepo "github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/chunisupport/chunisupport-api/internal/info"
-	"github.com/jmoiron/sqlx"
+	"github.com/chunisupport/chunisupport-api/internal/testutil/mysqltest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
 )
 
 func TestPlayerDataRepository_SaveLatestUpdate_最新5件を保持する(t *testing.T) {
 	// Given
-	db, err := sqlx.Open("sqlite", ":memory:")
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	_, err = db.Exec(`
-		CREATE TABLE player_latest_updates (
-			player_id INTEGER NOT NULL,
-			schema_version INTEGER NOT NULL,
-			result_gzip BLOB NOT NULL,
-			source_updated_at DATETIME NOT NULL,
-			imported_at DATETIME NOT NULL,
-			body_hash TEXT NOT NULL,
-			PRIMARY KEY (player_id, source_updated_at)
-		)
-	`)
-	require.NoError(t, err)
+	db := mysqltest.NewDatabase(t, "")
+	seedPlayers(t, db, 10, 20)
 	repo := NewPlayerDataRepository(db)
 	baseTime := time.Date(2026, 7, 16, 0, 0, 0, 0, time.UTC)
 	makeUpdate := func(playerID, minute int, hash string) *entity.PlayerLatestUpdate {

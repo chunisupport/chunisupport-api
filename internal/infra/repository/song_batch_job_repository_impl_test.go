@@ -11,38 +11,18 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/domain/songbatch"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/username/usernametest"
 	"github.com/chunisupport/chunisupport-api/internal/info"
+	"github.com/chunisupport/chunisupport-api/internal/testutil/mysqltest"
 	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
 )
 
-func setupSongBatchJobRepositorySQLite(t *testing.T) *sqlx.DB {
+func setupSongBatchJobRepositoryDB(t *testing.T) *sqlx.DB {
 	t.Helper()
 
-	db, err := sqlx.Open("sqlite", ":memory:")
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		require.NoError(t, db.Close())
-	})
+	db := mysqltest.NewDatabase(t, "")
 
-	_, err = db.Exec(`
-		CREATE TABLE users (
-			id INTEGER NOT NULL PRIMARY KEY,
-			username TEXT NOT NULL
-		);
-		CREATE TABLE song_batch_jobs (
-			id BLOB NOT NULL PRIMARY KEY,
-			mode TEXT NOT NULL,
-			fill_missing_release_date BOOLEAN NOT NULL,
-			trigger_type TEXT NOT NULL,
-			status TEXT NOT NULL,
-			requested_by_user_id INTEGER NULL,
-			started_at DATETIME NOT NULL,
-			finished_at DATETIME NULL,
-			warning_count INTEGER NOT NULL DEFAULT 0,
-			error_message TEXT NULL
-		);
+	_, err := db.Exec(`
 		INSERT INTO users (id, username) VALUES (10, 'adminuser');
 	`)
 	require.NoError(t, err)
@@ -79,7 +59,7 @@ func TestSongBatchJobRepository_SaveAndFindByID(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Given
-			db := setupSongBatchJobRepositorySQLite(t)
+			db := setupSongBatchJobRepositoryDB(t)
 			repo := NewSongBatchJobRepository(db)
 			job := tt.newJob()
 
@@ -96,7 +76,7 @@ func TestSongBatchJobRepository_SaveAndFindByID(t *testing.T) {
 
 func TestSongBatchJobRepository_Save_既存ジョブを更新する(t *testing.T) {
 	// Given
-	db := setupSongBatchJobRepositorySQLite(t)
+	db := setupSongBatchJobRepositoryDB(t)
 	repo := NewSongBatchJobRepository(db)
 	job := entity.StartSongBatchJobFromCLI(uuid.NewV4(), songbatch.NewRunRequest(false, false), songBatchJobRepoStartedAt)
 	require.NoError(t, repo.Save(context.Background(), job))
@@ -118,7 +98,7 @@ func TestSongBatchJobRepository_Save_既存ジョブを更新する(t *testing.T
 
 func TestSongBatchJobRepository_Save_終了済みのジョブは上書きしない(t *testing.T) {
 	// Given: 取り残されたジョブとして中断扱いにした行
-	db := setupSongBatchJobRepositorySQLite(t)
+	db := setupSongBatchJobRepositoryDB(t)
 	repo := NewSongBatchJobRepository(db)
 	id := uuid.NewV4()
 	orphan := entity.StartSongBatchJobFromCLI(id, songbatch.NewRunRequest(false, false), songBatchJobRepoStartedAt)
@@ -140,7 +120,7 @@ func TestSongBatchJobRepository_Save_終了済みのジョブは上書きしな�
 
 func TestSongBatchJobRepository_Save_上限を超えた古いジョブを削除する(t *testing.T) {
 	// Given: 上限件数まで保存済み
-	db := setupSongBatchJobRepositorySQLite(t)
+	db := setupSongBatchJobRepositoryDB(t)
 	repo := NewSongBatchJobRepository(db)
 	var oldestID uuid.UUID
 	for i := range info.SongBatchJobHistoryLimit {
@@ -169,7 +149,7 @@ func TestSongBatchJobRepository_Save_上限を超えた古いジョブを削除�
 
 func TestSongBatchJobRepository_FindByID_存在しない場合は専用エラーを返す(t *testing.T) {
 	// Given
-	db := setupSongBatchJobRepositorySQLite(t)
+	db := setupSongBatchJobRepositoryDB(t)
 	repo := NewSongBatchJobRepository(db)
 
 	// When
@@ -181,7 +161,7 @@ func TestSongBatchJobRepository_FindByID_存在しない場合は専用エラー
 
 func TestSongBatchJobRepository_FindRunning(t *testing.T) {
 	// Given
-	db := setupSongBatchJobRepositorySQLite(t)
+	db := setupSongBatchJobRepositoryDB(t)
 	repo := NewSongBatchJobRepository(db)
 	running := entity.StartSongBatchJobFromCLI(uuid.NewV4(), songbatch.NewRunRequest(false, false), songBatchJobRepoStartedAt)
 	finished := entity.StartSongBatchJobFromCLI(uuid.NewV4(), songbatch.NewRunRequest(false, false), songBatchJobRepoStartedAt)
@@ -200,7 +180,7 @@ func TestSongBatchJobRepository_FindRunning(t *testing.T) {
 
 func TestSongBatchJobRepository_ListRecent_開始日時の新しい順に件数を制限して返す(t *testing.T) {
 	// Given
-	db := setupSongBatchJobRepositorySQLite(t)
+	db := setupSongBatchJobRepositoryDB(t)
 	repo := NewSongBatchJobRepository(db)
 	var ids []uuid.UUID
 	for i := range 3 {
@@ -221,7 +201,7 @@ func TestSongBatchJobRepository_ListRecent_開始日時の新しい順に件数�
 
 func TestSongBatchJobRepository_要求者が削除された場合は要求者なしで復元する(t *testing.T) {
 	// Given
-	db := setupSongBatchJobRepositorySQLite(t)
+	db := setupSongBatchJobRepositoryDB(t)
 	repo := NewSongBatchJobRepository(db)
 	requester := entity.SongBatchJobRequester{UserID: 10, Username: usernametest.New(t, "adminuser")}
 	job := entity.StartSongBatchJobFromAdmin(uuid.NewV4(), songbatch.NewRunRequest(false, false), requester, songBatchJobRepoStartedAt)

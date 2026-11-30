@@ -23,7 +23,7 @@ func TestSongRepositoryPersistsAndRestoresNameFolderCode(t *testing.T) {
 			Reading:     new("ココロ"),
 			Artist:      "Artist",
 			GenreID:     new(1),
-			OfficialIdx: "IDX-CREATE001",
+			OfficialIdx: "IDX-C001",
 		}
 
 		created, err := repo.Create(context.Background(), db, song)
@@ -39,7 +39,7 @@ func TestSongRepositoryPersistsAndRestoresNameFolderCode(t *testing.T) {
 		defer db.Close()
 		_, err := db.Exec(`
 			INSERT INTO songs (id, display_id, title, reading, artist, genre_id, official_idx, is_worldsend)
-			VALUES (1, 'SAVE001', 'Title', 'アイウエオ', 'Artist', 1, 'IDX-SAVE001', 0)
+			VALUES (1, 'SAVE001', 'Title', 'アイウエオ', 'Artist', 1, 'IDX-S001', 0)
 		`)
 		require.NoError(t, err)
 
@@ -50,7 +50,7 @@ func TestSongRepositoryPersistsAndRestoresNameFolderCode(t *testing.T) {
 			Reading:     new("ソラ"),
 			Artist:      "Artist",
 			GenreID:     new(1),
-			OfficialIdx: "IDX-SAVE001",
+			OfficialIdx: "IDX-S001",
 		}
 		repo := &songRepository{db: db}
 
@@ -69,8 +69,8 @@ func TestSongRepositoryPersistsAndRestoresNameFolderCode(t *testing.T) {
 		defer db.Close()
 		_, err := db.Exec(`
 			INSERT INTO songs (id, display_id, title, reading, artist, genre_id, official_idx, is_worldsend)
-			VALUES (1, 'BULK001', 'Old title', 'アイ', 'Artist', 1, 'IDX-BULK001', 0),
-			       (2, 'BULK002', 'Old title', 'アイ', 'Artist', 1, 'IDX-BULK002', 0)
+			VALUES (1, 'BULK001', 'Old title', 'アイ', 'Artist', 1, 'IDX-B001', 0),
+			       (2, 'BULK002', 'Old title', 'アイ', 'Artist', 1, 'IDX-B002', 0)
 		`)
 		require.NoError(t, err)
 
@@ -90,7 +90,7 @@ func TestSongRepositoryPersistsAndRestoresNameFolderCode(t *testing.T) {
 
 func TestWorldsendRepositoryPersistsAndRestoresNameFolderCode(t *testing.T) {
 	t.Run("CreateSong derives and returns the name folder", func(t *testing.T) {
-		db := setupWorldsendUpdateDB(t)
+		db := setupTestDB(t)
 		defer db.Close()
 
 		repo := &worldsendChartRepository{db: db}
@@ -100,7 +100,7 @@ func TestWorldsendRepositoryPersistsAndRestoresNameFolderCode(t *testing.T) {
 			Reading:     new("ホシ"),
 			Artist:      "Artist",
 			GenreID:     new(1),
-			OfficialIdx: "WEIDX-CREATE001",
+			OfficialIdx: "WE-C001",
 		}
 
 		created, err := repo.CreateSong(context.Background(), db, song, nil)
@@ -112,11 +112,11 @@ func TestWorldsendRepositoryPersistsAndRestoresNameFolderCode(t *testing.T) {
 	})
 
 	t.Run("SaveSong updates the name folder from current reading", func(t *testing.T) {
-		db := setupWorldsendUpdateDB(t)
+		db := setupTestDB(t)
 		defer db.Close()
 		_, err := db.Exec(`
 			INSERT INTO songs (id, display_id, title, reading, artist, genre_id, official_idx, is_worldsend)
-			VALUES (1, 'WE-SAVE001', 'Title', 'アイ', 'Artist', 1, 'WEIDX-SAVE001', 1)
+			VALUES (1, 'WE-SAVE001', 'Title', 'アイ', 'Artist', 1, 'WE-S001', 1)
 		`)
 		require.NoError(t, err)
 		_, err = db.Exec(`INSERT INTO worldsend_charts (song_id) VALUES (1)`)
@@ -129,7 +129,7 @@ func TestWorldsendRepositoryPersistsAndRestoresNameFolderCode(t *testing.T) {
 			Reading:     new("モリ"),
 			Artist:      "Artist",
 			GenreID:     new(1),
-			OfficialIdx: "WEIDX-SAVE001",
+			OfficialIdx: "WE-S001",
 			IsWorldsend: true,
 		}
 		repo := &worldsendChartRepository{db: db}
@@ -145,12 +145,12 @@ func TestWorldsendRepositoryPersistsAndRestoresNameFolderCode(t *testing.T) {
 	})
 
 	t.Run("UpdateSongs updates multiple name folders in one bulk operation", func(t *testing.T) {
-		db := setupWorldsendUpdateDB(t)
+		db := setupTestDB(t)
 		defer db.Close()
 		_, err := db.Exec(`
 			INSERT INTO songs (id, display_id, title, reading, artist, genre_id, official_idx, is_worldsend)
-			VALUES (1, 'WE-BULK001', 'Old title', 'アイ', 'Artist', 1, 'WEIDX-BULK001', 1),
-			       (2, 'WE-BULK002', 'Old title', 'アイ', 'Artist', 1, 'WEIDX-BULK002', 1)
+			VALUES (1, 'WE-BULK001', 'Old title', 'アイ', 'Artist', 1, 'WE-B001', 1),
+			       (2, 'WE-BULK002', 'Old title', 'アイ', 'Artist', 1, 'WE-B002', 1)
 		`)
 		require.NoError(t, err)
 		_, err = db.Exec(`INSERT INTO worldsend_charts (song_id) VALUES (1), (2)`)

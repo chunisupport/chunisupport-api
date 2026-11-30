@@ -16,20 +16,8 @@ import (
 func setupCourseScoreHistoryTestDB(t *testing.T) *scoreHistoryRepository {
 	t.Helper()
 	db := setupTestDB(t)
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	_, err := db.Exec(`
-		CREATE TABLE player_course_records (
-			player_id INTEGER NOT NULL, course_id INTEGER NOT NULL, score INTEGER NOT NULL,
-			is_clear INTEGER NOT NULL, combo_lamp_id INTEGER NOT NULL, updated_at TIMESTAMP NOT NULL,
-			PRIMARY KEY (player_id, course_id)
-		);
-		CREATE TABLE player_course_record_histories (
-			player_id INTEGER NOT NULL, course_id INTEGER NOT NULL, score INTEGER NOT NULL,
-			is_clear INTEGER NOT NULL, combo_lamp_id INTEGER NOT NULL, updated_at TIMESTAMP NOT NULL,
-			PRIMARY KEY (player_id, course_id, updated_at)
-		);
-	`)
-	require.NoError(t, err)
+	seedPlayers(t, db, 1, 2)
+	seedCourses(t, db, 10, 11)
 	return &scoreHistoryRepository{db: db}
 }
 
@@ -70,10 +58,10 @@ func TestScoreHistoryRepository_FindCourseTimeline(t *testing.T) {
 			repo := setupCourseScoreHistoryTestDB(t)
 			ctx := context.Background()
 			if tt.hasCurrent {
-				_, err := repo.db.Exec(`INSERT INTO player_course_records VALUES (1, 10, 3010000, 1, 3, ?)`, base.Add(-time.Hour))
+				_, err := repo.db.Exec(`INSERT INTO player_course_records (player_id, course_id, score, is_clear, combo_lamp_id, updated_at) VALUES (1, 10, 3010000, 1, 3, ?)`, base.Add(-time.Hour))
 				require.NoError(t, err)
 			}
-			_, err := repo.db.Exec(`INSERT INTO player_course_records VALUES (2, 10, 1000000, 0, 1, ?), (1, 11, 1000000, 0, 1, ?)`, base, base)
+			_, err := repo.db.Exec(`INSERT INTO player_course_records (player_id, course_id, score, is_clear, combo_lamp_id, updated_at) VALUES (2, 10, 1000000, 0, 1, ?), (1, 11, 1000000, 0, 1, ?)`, base, base)
 			require.NoError(t, err)
 			require.NoError(t, repo.BulkInsertCourse(ctx, repo.db, courseHistoryRows(1, 10, tt.historyCount, base)))
 			require.NoError(t, repo.BulkInsertCourse(ctx, repo.db, courseHistoryRows(2, 10, 1, base)))
@@ -100,7 +88,7 @@ func TestScoreHistoryRepository_FindCourseTimeline_上限を超えたら最も�
 	repo := setupCourseScoreHistoryTestDB(t)
 	ctx := context.Background()
 	base := time.Date(2026, 11, 1, 12, 0, 0, 0, time.UTC)
-	_, err := repo.db.Exec(`INSERT INTO player_course_records VALUES (1, 10, 3010000, 1, 3, ?)`, base.Add(-time.Hour))
+	_, err := repo.db.Exec(`INSERT INTO player_course_records (player_id, course_id, score, is_clear, combo_lamp_id, updated_at) VALUES (1, 10, 3010000, 1, 3, ?)`, base.Add(-time.Hour))
 	require.NoError(t, err)
 	require.NoError(t, repo.BulkInsertCourse(ctx, repo.db, courseHistoryRows(1, 10, info.MaxScoreHistoryEntriesPerChart+1, base)))
 

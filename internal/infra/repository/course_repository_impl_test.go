@@ -14,20 +14,12 @@ import (
 func setupCourseRepositoryDB(t *testing.T) *courseRepository {
 	t.Helper()
 	db := setupTestDB(t)
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	seedPlayers(t, db, 100)
 	_, err := db.Exec(`
-		CREATE TABLE course_classes (id INTEGER PRIMARY KEY, name TEXT NOT NULL, sort_order INTEGER NOT NULL);
-		CREATE TABLE courses (id INTEGER PRIMARY KEY, display_id TEXT NOT NULL UNIQUE, official_idx TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
-			course_class_id INTEGER NOT NULL, is_deleted INTEGER NOT NULL, updated_at DATETIME NOT NULL);
-		CREATE TABLE combo_lamp_types (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
-		CREATE TABLE player_course_records (player_id INTEGER NOT NULL, course_id INTEGER NOT NULL, score INTEGER NOT NULL,
-			is_clear INTEGER NOT NULL, combo_lamp_id INTEGER NOT NULL, updated_at DATETIME NOT NULL, PRIMARY KEY(player_id, course_id));
-		INSERT INTO course_classes VALUES (1, '1', 0), (7, 'extra', 6);
-		INSERT INTO combo_lamp_types VALUES (1, 'NONE'), (3, 'ALL JUSTICE');
-		INSERT INTO courses VALUES
+		INSERT INTO courses (id, display_id, official_idx, name, course_class_id, is_deleted, updated_at) VALUES
 			(10, '0000000000000010', '50020', '通常コース', 1, 0, '2026-07-01 00:00:00'),
 			(11, '0000000000000011', '50029', '削除コース', 7, 1, '2026-07-01 00:00:00');
-		INSERT INTO player_course_records VALUES (100, 10, 3023238, 1, 1, '2026-07-12 10:00:00');
+		INSERT INTO player_course_records (player_id, course_id, score, is_clear, combo_lamp_id, updated_at) VALUES (100, 10, 3023238, 1, 1, '2026-07-12 10:00:00');
 	`)
 	require.NoError(t, err)
 	return &courseRepository{db: db}
@@ -70,7 +62,7 @@ func TestCourseRepository_FindByDisplayID_存在しないIDを拒否する(t *te
 
 func TestCourseRepository_FindRecordsByPlayerID_未プレイを補完する(t *testing.T) {
 	repo := setupCourseRepositoryDB(t)
-	_, err := repo.db.Exec(`INSERT INTO courses VALUES (12, '0000000000000012', '50030', '未プレイコース', 7, 0, '2026-07-01 00:00:00')`)
+	_, err := repo.db.Exec(`INSERT INTO courses (id, display_id, official_idx, name, course_class_id, is_deleted, updated_at) VALUES (12, '0000000000000012', '50030', '未プレイコース', 7, 0, '2026-07-01 00:00:00')`)
 	require.NoError(t, err)
 
 	records, err := repo.FindRecordsByPlayerID(context.Background(), repo.db, 100, false)
@@ -138,19 +130,6 @@ func TestCourseRepository_FindLatestUpdatedAt_最大値を返す(t *testing.T) {
 func TestCourseRepository_FindLatestUpdatedAt_コースが無い場合はnil(t *testing.T) {
 	// Given
 	db := setupTestDB(t)
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	_, err := db.Exec(`
-		CREATE TABLE courses (
-			id INTEGER PRIMARY KEY,
-			display_id TEXT NOT NULL UNIQUE,
-			official_idx TEXT NOT NULL UNIQUE,
-			name TEXT NOT NULL,
-			course_class_id INTEGER NOT NULL,
-			is_deleted INTEGER NOT NULL,
-			updated_at DATETIME NOT NULL
-		)
-	`)
-	require.NoError(t, err)
 	repo := &courseRepository{db: db}
 
 	// When
@@ -169,8 +148,7 @@ type courseLockQueryExecutor struct {
 
 func (e *courseLockQueryExecutor) GetContext(ctx context.Context, dest any, query string, args ...any) error {
 	e.query, e.args = query, args
-	// SQLiteは行ロック構文に対応しないため、検証対象の句を記録してから除去する。
-	return e.Executor.GetContext(ctx, dest, strings.TrimSuffix(query, " FOR UPDATE OF c"), args...)
+	return e.Executor.GetContext(ctx, dest, query, args...)
 }
 
 func TestCourseRepository_FindByDisplayIDForUpdate(t *testing.T) {

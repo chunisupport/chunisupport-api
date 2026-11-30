@@ -91,7 +91,7 @@ func TestHistoryPruneMySQL_上限と対象範囲(t *testing.T) {
 				require.NoError(t, err)
 			}
 		}
-		repo := NewPlayerRepository(db)
+		repo := NewPlayerRepository()
 		player, err := repo.FindByID(ctx, tx, 1)
 		require.NoError(t, err)
 		require.NotNil(t, player)

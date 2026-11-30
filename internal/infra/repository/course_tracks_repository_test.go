@@ -5,29 +5,21 @@ import (
 	"testing"
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
-	"github.com/jmoiron/sqlx"
+	"github.com/chunisupport/chunisupport-api/internal/testutil/mysqltest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
 )
 
 func TestCourseRepository_FindTracks_公開取得では削除済み楽曲を除外する(t *testing.T) {
-	db, err := sqlx.Open("sqlite", ":memory:")
-	require.NoError(t, err)
-	defer db.Close()
-	_, err = db.Exec(`
-		CREATE TABLE course_tracks (course_id INTEGER, track_no INTEGER, selection_type TEXT, filter BLOB);
-		CREATE TABLE course_track_charts (course_id INTEGER, track_no INTEGER, chart_id INTEGER);
-		CREATE TABLE course_track_worldsend_charts (course_id INTEGER, track_no INTEGER, worldsend_chart_id INTEGER);
-		CREATE TABLE charts (id INTEGER, song_id INTEGER, difficulty_id INTEGER);
-		CREATE TABLE worldsend_charts (id INTEGER, song_id INTEGER);
-		CREATE TABLE songs (id INTEGER, display_id TEXT, is_deleted BOOLEAN, is_worldsend BOOLEAN);
-		CREATE TABLE difficulties (id INTEGER, name TEXT);
-		INSERT INTO course_tracks VALUES (1, 1, 'FIXED', NULL);
-		INSERT INTO course_track_charts VALUES (1, 1, 10), (1, 1, 11);
-		INSERT INTO charts VALUES (10, 100, 1), (11, 101, 1);
-		INSERT INTO songs VALUES (100, 'active-song', FALSE, FALSE), (101, 'deleted-song', TRUE, FALSE);
-		INSERT INTO difficulties VALUES (1, 'BASIC');
+	db := mysqltest.NewDatabase(t, "")
+	seedCourses(t, db, 1)
+	_, err := db.Exec(`
+		INSERT INTO songs (id, display_id, title, artist, genre_id, official_idx, is_deleted) VALUES
+			(100, 'active-song', '通常楽曲', '作者', 1, '100', FALSE),
+			(101, 'deleted-song', '削除楽曲', '作者', 1, '101', TRUE);
+		INSERT INTO charts (id, song_id, difficulty_id, const) VALUES (10, 100, 1, 3.0), (11, 101, 1, 3.5);
+		INSERT INTO course_tracks (course_id, track_no, selection_type) VALUES (1, 1, 'FIXED');
+		INSERT INTO course_track_charts (course_id, track_no, chart_id) VALUES (1, 1, 10), (1, 1, 11);
 	`)
 	require.NoError(t, err)
 
