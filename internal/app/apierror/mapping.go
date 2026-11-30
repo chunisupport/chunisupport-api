@@ -3,6 +3,7 @@ package apierror
 import (
 	"errors"
 
+	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/chunisupport/chunisupport-api/internal/domain/songbatch"
 	"github.com/chunisupport/chunisupport-api/internal/usecase"
@@ -110,6 +111,8 @@ func FromUsecaseError(err error) *APIError {
 		return ErrAPITokenNameConflict.WithInternal(err)
 	case errors.Is(err, repository.ErrSongNotFound):
 		return ErrSongNotFound.WithInternal(err)
+	case errors.Is(err, entity.ErrChartNotFound):
+		return ErrChartNotFound.WithInternal(err)
 	case errors.Is(err, repository.ErrDuplicateOfficialIdx):
 		return ErrDuplicateOfficialIdx.WithInternal(err)
 	case errors.Is(err, usecase.ErrCourseNotFound), errors.Is(err, repository.ErrCourseNotFound):

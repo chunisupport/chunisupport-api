@@ -34,6 +34,7 @@ func registerInternalRoutes(
 	firebaseAuthenticatorStrict middleware.FirebaseAuthenticator,
 	firebaseAuthenticatorReadOptimized middleware.FirebaseAuthenticator,
 	maintenanceStateProvider usecase.MaintenanceStateProvider,
+	heavyReadConcurrencyLimit echo.MiddlewareFunc,
 	cfg config.Config,
 ) {
 	internal := e.Group("/internal")
@@ -56,7 +57,7 @@ func registerInternalRoutes(
 			Requests: info.InternalAuthenticatedReadRateLimitRequests,
 			Window:   info.InternalAuthenticatedReadRateLimitWindow,
 		}),
-		heavyReadConcurrencyLimit: middleware.ConcurrencyLimitMiddleware(info.HeavyReadConcurrencyPerClient, info.HeavyReadConcurrencyGlobal),
+		heavyReadConcurrencyLimit: heavyReadConcurrencyLimit,
 		dataTransferRateLimit: middleware.UserRateLimitMiddleware(middleware.RateLimitConfig{
 			Requests: info.DataTransferRateLimitRequests,
 			Window:   info.DataTransferRateLimitWindow,
@@ -116,14 +117,18 @@ func registerInternalMeRoutes(internal *echo.Group, handlers *Handlers, mw inter
 
 	meGroup := internal.Group("/me")
 	meGroup.Use(mw.firebaseAuthStrict)
-	meGroup.POST("/data-transfer/export", handlers.DataTransfer.Export, mw.dataTransferRateLimit)
+	meGroup.POST("/data-transfer/export", handlers.DataTransfer.Export, mw.dataTransferRateLimit, mw.dataTransferConcurrencyLimit)
 	meGroup.POST("/data-transfer/validate", handlers.DataTransfer.Validate, mw.dataTransferRateLimit, mw.dataTransferConcurrencyLimit)
 	meGroup.POST("/data-transfer/import", handlers.DataTransfer.Import, mw.dataTransferRateLimit, mw.dataTransferConcurrencyLimit)
 	meGroup.PUT("/privacy", handlers.Profile.UpdatePrivacy)
 	meGroup.PUT("/username", handlers.Profile.UpdateUsername)
 	// 無効時は未登録パスと同じ404にするため、ルート自体を登録しません。
 	if cfg.FeatureFlags.Enabled(featureflag.ProfileComment) {
-		meGroup.PUT("/comment", handlers.UserProfileComment.Update)
+		// 保存のたびに有料の外部 API で内容を判定するため、連打で利用枠を使い切られないよう絞ります。
+		meGroup.PUT("/comment", handlers.UserProfileComment.Update, middleware.UserRateLimitMiddleware(middleware.RateLimitConfig{
+			Requests: info.ProfileCommentUpdateRateLimitRequests,
+			Window:   info.ProfileCommentUpdateRateLimitWindow,
+		}))
 	}
 	meGroup.PUT("/firebase-account", handlers.Profile.ChangeFirebaseAccount)
 	meGroup.DELETE("", handlers.Profile.DeleteAccount)

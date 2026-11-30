@@ -170,7 +170,7 @@ type courseLockQueryExecutor struct {
 func (e *courseLockQueryExecutor) GetContext(ctx context.Context, dest any, query string, args ...any) error {
 	e.query, e.args = query, args
 	// SQLiteは行ロック構文に対応しないため、検証対象の句を記録してから除去する。
-	return e.Executor.GetContext(ctx, dest, strings.TrimSuffix(query, " FOR UPDATE"), args...)
+	return e.Executor.GetContext(ctx, dest, strings.TrimSuffix(query, " FOR UPDATE OF c"), args...)
 }
 
 func TestCourseRepository_FindByDisplayIDForUpdate(t *testing.T) {
@@ -205,7 +205,7 @@ func TestCourseRepository_FindByDisplayIDForUpdate(t *testing.T) {
 			course, err := repo.FindByDisplayIDForUpdate(ctx, exec, tt.id)
 
 			// Then
-			assert.True(t, strings.HasSuffix(exec.query, " FOR UPDATE"))
+			assert.True(t, strings.HasSuffix(exec.query, " FOR UPDATE OF c"))
 			assert.NotContains(t, exec.query, "is_deleted = FALSE")
 			assert.Equal(t, []any{tt.id}, exec.args)
 			if tt.wantErr != nil {
