@@ -6,13 +6,14 @@ import (
 
 	"github.com/chunisupport/chunisupport-api/internal/infra/songbatch/importer"
 	"github.com/chunisupport/chunisupport-api/internal/infra/songbatch/songchart"
+	"github.com/chunisupport/chunisupport-api/internal/infra/songbatch/songchart/songcharttest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestSt1027BulkUpdateSongUnlockRequired(t *testing.T) {
 	ctx := context.Background()
-	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{DSN: "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)"})
+	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{Genres: songcharttest.Genres(), Difficulties: songcharttest.Difficulties(), DSN: "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)"})
 	require.NoError(t, err)
 	defer ws.Close()
 
@@ -40,7 +41,9 @@ func TestSt1027BulkUpdateChartNotes_InitialInsert(t *testing.T) {
 
 	ctx := context.Background()
 	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{
-		DSN: "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
+		Genres:       songcharttest.Genres(),
+		Difficulties: songcharttest.Difficulties(),
+		DSN:          "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
 	})
 	if err != nil {
 		t.Fatalf("failed to create workspace: %v", err)
@@ -109,7 +112,9 @@ func TestSt1027BulkUpdateChartNotes_NoUpdateExisting(t *testing.T) {
 
 	ctx := context.Background()
 	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{
-		DSN: "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
+		Genres:       songcharttest.Genres(),
+		Difficulties: songcharttest.Difficulties(),
+		DSN:          "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
 	})
 	if err != nil {
 		t.Fatalf("failed to create workspace: %v", err)
@@ -178,7 +183,9 @@ func TestSt1027BulkUpdateChartNotes_NoOverwriteWithZero(t *testing.T) {
 
 	ctx := context.Background()
 	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{
-		DSN: "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
+		Genres:       songcharttest.Genres(),
+		Difficulties: songcharttest.Difficulties(),
+		DSN:          "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
 	})
 	if err != nil {
 		t.Fatalf("failed to create workspace: %v", err)
@@ -239,7 +246,9 @@ func TestSt1027BulkUpdateSongBPMs_InitialInsert(t *testing.T) {
 
 	ctx := context.Background()
 	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{
-		DSN: "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
+		Genres:       songcharttest.Genres(),
+		Difficulties: songcharttest.Difficulties(),
+		DSN:          "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
 	})
 	if err != nil {
 		t.Fatalf("failed to create workspace: %v", err)
@@ -292,7 +301,9 @@ func TestSt1027BulkUpdateSongBPMs_NoOverwriteExisting(t *testing.T) {
 
 	ctx := context.Background()
 	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{
-		DSN: "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
+		Genres:       songcharttest.Genres(),
+		Difficulties: songcharttest.Difficulties(),
+		DSN:          "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
 	})
 	if err != nil {
 		t.Fatalf("failed to create workspace: %v", err)
@@ -345,7 +356,9 @@ func TestSt1027BulkUpdateSongBPMs_NoOverwriteWithZero(t *testing.T) {
 
 	ctx := context.Background()
 	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{
-		DSN: "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
+		Genres:       songcharttest.Genres(),
+		Difficulties: songcharttest.Difficulties(),
+		DSN:          "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
 	})
 	if err != nil {
 		t.Fatalf("failed to create workspace: %v", err)
@@ -398,7 +411,9 @@ func TestSt1027Consolidator_Consolidate_FullFlow(t *testing.T) {
 
 	ctx := context.Background()
 	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{
-		DSN: "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
+		Genres:       songcharttest.Genres(),
+		Difficulties: songcharttest.Difficulties(),
+		DSN:          "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
 	})
 	if err != nil {
 		t.Fatalf("failed to create workspace: %v", err)
@@ -474,7 +489,9 @@ func TestSt1027BulkUpdateChartNotesDesigner_InitialInsert(t *testing.T) {
 
 	ctx := context.Background()
 	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{
-		DSN: "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
+		Genres:       songcharttest.Genres(),
+		Difficulties: songcharttest.Difficulties(),
+		DSN:          "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
 	})
 	if err != nil {
 		t.Fatalf("failed to create workspace: %v", err)
@@ -543,7 +560,9 @@ func TestSt1027BulkUpdateChartNotesDesigner_SkipQuestionMark(t *testing.T) {
 
 	ctx := context.Background()
 	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{
-		DSN: "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
+		Genres:       songcharttest.Genres(),
+		Difficulties: songcharttest.Difficulties(),
+		DSN:          "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
 	})
 	if err != nil {
 		t.Fatalf("failed to create workspace: %v", err)
@@ -612,7 +631,9 @@ func TestSt1027BulkUpdateChartNotesDesigner_NoUpdateExisting(t *testing.T) {
 
 	ctx := context.Background()
 	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{
-		DSN: "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
+		Genres:       songcharttest.Genres(),
+		Difficulties: songcharttest.Difficulties(),
+		DSN:          "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
 	})
 	if err != nil {
 		t.Fatalf("failed to create workspace: %v", err)

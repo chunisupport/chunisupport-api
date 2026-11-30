@@ -31,6 +31,10 @@ var workspaceSchema string
 // Config はワークスペース生成時のオプションです。
 type Config struct {
 	DSN string
+	// Genres と Difficulties は MySQL から読んだマスタで、外部キーの参照先として投入します。
+	// SQLite 側で固定値を持つと MySQL へジャンルが追加された時点で外部キー違反になるため、毎回 MySQL の値を使います。
+	Genres       []songbatch.Genre
+	Difficulties []songbatch.Difficulty
 }
 
 // SyncOptions は MySQL への同期挙動を制御します。
@@ -67,6 +71,10 @@ func NewSongChartWorkspace(ctx context.Context, cfg Config) (*SongChartWorkspace
 		_ = db.Close()
 		return nil, err
 	}
+	if err := ws.seedMasters(ctx, cfg.Genres, cfg.Difficulties); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
 
 	return ws, nil
 }
@@ -91,6 +99,21 @@ func (w *SongChartWorkspace) bootstrapSchema(ctx context.Context) error {
 		}
 	}
 
+	return nil
+}
+
+// seedMasters は MySQL から読んだジャンル・難易度マスタを ID を保ったまま投入します。
+func (w *SongChartWorkspace) seedMasters(ctx context.Context, genres []songbatch.Genre, difficulties []songbatch.Difficulty) error {
+	for _, genre := range genres {
+		if _, err := w.db.ExecContext(ctx, `INSERT INTO genres (id, name) VALUES (?, ?)`, genre.ID, genre.Name); err != nil {
+			return fmt.Errorf("failed to seed workspace genre %q: %w", genre.Name, err)
+		}
+	}
+	for _, difficulty := range difficulties {
+		if _, err := w.db.ExecContext(ctx, `INSERT INTO difficulties (id, name) VALUES (?, ?)`, difficulty.ID, difficulty.Name); err != nil {
+			return fmt.Errorf("failed to seed workspace difficulty %q: %w", difficulty.Name, err)
+		}
+	}
 	return nil
 }
 

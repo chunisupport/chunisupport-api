@@ -124,39 +124,6 @@ func (r *playerRepository) FindByIDWithHonors(ctx context.Context, exec reposito
 	return result, nil
 }
 
-// FindHonorsByPlayerID はプレイヤーIDで称号情報を取得します。スロット順（1,2,3）でソートされます。
-func (r *playerRepository) FindHonorsByPlayerID(ctx context.Context, exec repository.Executor, playerID int) ([]*entity.PlayerHonor, error) {
-	query := `
-		SELECT ph.slot, h.name, ht.name AS type_name, NULLIF(h.image_url, '') AS image_url
-		FROM player_honors ph
-		INNER JOIN honors h ON ph.honor_id = h.id
-		INNER JOIN honor_types ht ON h.honor_type_id = ht.id
-		WHERE ph.player_id = ?
-		ORDER BY ph.slot
-	`
-	var rows []struct {
-		Slot     int     `db:"slot"`
-		Name     string  `db:"name"`
-		TypeName string  `db:"type_name"`
-		ImageURL *string `db:"image_url"`
-	}
-	if err := exec.SelectContext(ctx, &rows, query, playerID); err != nil {
-		return nil, err
-	}
-
-	var honors []*entity.PlayerHonor
-	for _, h := range rows {
-		honors = append(honors, &entity.PlayerHonor{
-			Slot:     h.Slot,
-			Name:     h.Name,
-			TypeName: h.TypeName,
-			ImageURL: h.ImageURL,
-		})
-	}
-
-	return honors, nil
-}
-
 // FindByUserID はユーザーIDでプレイヤーを検索します。見つからない場合は(nil, nil)を返します。
 func (r *playerRepository) FindByUserID(ctx context.Context, exec repository.Executor, userID int) (*entity.Player, error) {
 	return r.findByUserID(ctx, exec, userID, false)

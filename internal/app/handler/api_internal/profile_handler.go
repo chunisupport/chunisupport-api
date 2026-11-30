@@ -29,7 +29,7 @@ func NewProfileHandler(userCredentialUsecase usecase.UserCredentialUsecase) *Pro
 
 // Me は認証済みユーザー自身の情報を取得するリクエストを処理します。
 func (h *ProfileHandler) Me(c *echo.Context) error {
-	user, err := getUserEntityFromContext(c)
+	user, err := getUser(c)
 	if err != nil {
 		return err
 	}
@@ -56,7 +56,7 @@ type changeFirebaseAccountRequest struct {
 
 // UpdateUsername は再認証済みユーザーのユーザー名変更を処理します。
 func (h *ProfileHandler) UpdateUsername(c *echo.Context) error {
-	user, err := getUserEntityFromContext(c)
+	user, err := getUser(c)
 	if err != nil {
 		return err
 	}
@@ -79,7 +79,7 @@ func (h *ProfileHandler) UpdateUsername(c *echo.Context) error {
 
 // UpdatePrivacy は認証済みユーザーの非公開設定を更新するリクエストを処理します。
 func (h *ProfileHandler) UpdatePrivacy(c *echo.Context) error {
-	user, err := getUserEntityFromContext(c)
+	user, err := getUser(c)
 	if err != nil {
 		return err
 	}
@@ -100,7 +100,7 @@ func (h *ProfileHandler) UpdatePrivacy(c *echo.Context) error {
 
 // DeleteAccount は認証済みユーザーの物理削除を行うリクエストを処理します。
 func (h *ProfileHandler) DeleteAccount(c *echo.Context) error {
-	user, err := getUserEntityFromContext(c)
+	user, err := getUser(c)
 	if err != nil {
 		return err
 	}
@@ -122,7 +122,7 @@ func (h *ProfileHandler) DeleteAccount(c *echo.Context) error {
 // ChangeFirebaseAccount はログインに使う Firebase アカウントの変更を処理します。
 // 現在のアカウントの再認証トークンをヘッダーで、変更先アカウントの ID トークンをボディで受け取ります。
 func (h *ProfileHandler) ChangeFirebaseAccount(c *echo.Context) error {
-	user, err := getUserEntityFromContext(c)
+	user, err := getUser(c)
 	if err != nil {
 		return err
 	}

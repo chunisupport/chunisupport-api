@@ -4,17 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/chunisupport/chunisupport-api/internal/info"
 )
 
 // AdditionalSongsDownloader はGoogleスプレッドシートから追加楽曲データをダウンロードします
@@ -112,7 +108,7 @@ func (d *AdditionalSongsDownloader) Download(ctx context.Context) error {
 
 	sheetNames := []string{"additional_songs", "additional_charts", "additional_songs_charts_we", "courses"}
 
-	allData, err := d.batchGetSheetData(ctx, sheetNames)
+	allData, err := d.sheets().batchGet(ctx, sheetNames)
 	if err != nil {
 		return fmt.Errorf("failed to batch get sheet data: %w", err)
 	}
@@ -139,45 +135,6 @@ func (d *AdditionalSongsDownloader) Download(ctx context.Context) error {
 	slog.Info("Successfully saved additional_songs data", "path", filePath, "size", len(jsonData))
 
 	return nil
-}
-
-// batchGetSheetData は複数のシートのデータを一括取得します
-func (d *AdditionalSongsDownloader) batchGetSheetData(ctx context.Context, sheetNames []string) (*batchGetResponse, error) {
-	baseURL := fmt.Sprintf("%s/%s/values:batchGet", d.baseURL, d.sheetID)
-
-	params := url.Values{}
-	params.Set("key", d.apiKey)
-	for _, name := range sheetNames {
-		params.Add("ranges", name)
-	}
-
-	reqURL := fmt.Sprintf("%s?%s", baseURL, params.Encode())
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
-	}
-	resp, err := d.httpClient.Do(req)
-	if err != nil {
-		return nil, wrapRequestError(err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		_, _ = io.Copy(io.Discard, resp.Body)
-		return nil, httpStatusError{status: resp.StatusCode}
-	}
-
-	data, err := readLimitedResponseBody(resp.Body, info.SongBatchDatasourceResponseMaxBytes)
-	if err != nil {
-		return nil, err
-	}
-	var batchResp batchGetResponse
-	if err := json.Unmarshal(data, &batchResp); err != nil {
-		return nil, fmt.Errorf("failed to decode response: %w", err)
-	}
-
-	return &batchResp, nil
 }
 
 // parseSheetData はスプレッドシートのデータを解析してadditionalSongsSheetDataに変換します
@@ -439,4 +396,8 @@ func getFloatPtr(row []string, idx int) *float64 {
 func getBool(row []string, idx int) bool {
 	s := getString(row, idx)
 	return strings.EqualFold(s, "true") || s == "1"
+}
+
+func (d *AdditionalSongsDownloader) sheets() googleSheetsClient {
+	return googleSheetsClient{httpClient: d.httpClient, baseURL: d.baseURL, sheetID: d.sheetID, apiKey: d.apiKey}
 }

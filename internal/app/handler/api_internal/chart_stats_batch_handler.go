@@ -30,7 +30,7 @@ func NewChartStatsBatchHandler(jobUsecase chartStatsBatchJobUsecase) *ChartStats
 // 全記録の集計には時間がかかるためバックグラウンドで実行し、開始したジョブを 202 で返します。
 // 実行条件はないため、リクエストボディは参照しません。
 func (h *ChartStatsBatchHandler) Start(c *echo.Context) error {
-	user, err := getUserEntityFromContext(c)
+	user, err := getUser(c)
 	if err != nil {
 		return err
 	}

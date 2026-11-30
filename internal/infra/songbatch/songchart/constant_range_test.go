@@ -5,13 +5,14 @@ import (
 	"fmt"
 	"testing"
 
+	"github.com/chunisupport/chunisupport-api/internal/infra/songbatch/songchart/songcharttest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestWorkspaceChartConstantRange(t *testing.T) {
 	ctx := context.Background()
-	ws, err := NewSongChartWorkspace(ctx, Config{DSN: "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)"})
+	ws, err := NewSongChartWorkspace(ctx, Config{Genres: songcharttest.Genres(), Difficulties: songcharttest.Difficulties(), DSN: "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)"})
 	require.NoError(t, err)
 	t.Cleanup(func() { require.NoError(t, ws.Close()) })
 	_, err = ws.DB().ExecContext(ctx, `INSERT INTO songs (display_id, title, artist, genre_id, official_idx) VALUES ('song', '曲', '作者', 1, 'official')`)

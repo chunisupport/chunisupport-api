@@ -10,6 +10,17 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// withStatisticsRelations は登録後レコードの統計集計に必要な関連を補います。
+// レーティングに関係する譜面・枠は呼び出し側の値をそのまま使います。
+func withStatisticsRelations(record *entity.PlayerRecord) *entity.PlayerRecord {
+	record.Song = &entity.Song{ID: 1}
+	record.ChartDifficulty = &entity.ChartDifficulty{ID: entity.DifficultyIDMaster, Name: "MASTER"}
+	record.ClearLamp = &entity.ClearLampType{Name: "clear"}
+	record.ComboLamp = &entity.ComboLampType{Name: "none"}
+	record.FullChain = &entity.FullChainType{Name: "none"}
+	return record
+}
+
 func TestRegister_本枠だけをbestとnewへ振り分けて保存する(t *testing.T) {
 	fixture := newRegistrationFixture(t)
 	for _, tt := range []struct {
@@ -18,7 +29,7 @@ func TestRegister_本枠だけをbestとnewへ振り分けて保存する(t *tes
 	}{
 		{"best", 15}, {"new", 14}, {"best_candidate", 16}, {"new_candidate", 16.5}, {"none", 17},
 	} {
-		fixture.records.ratingRecords = append(fixture.records.ratingRecords, &entity.PlayerRecord{Score: 1_009_000, Chart: &entity.Chart{Const: chartconstant.ChartConstant(tt.constant)}, Slot: &entity.Slot{Name: tt.slot}})
+		fixture.records.ratingRecords = append(fixture.records.ratingRecords, withStatisticsRelations(&entity.PlayerRecord{Score: 1_009_000, Chart: &entity.Chart{Const: chartconstant.ChartConstant(tt.constant)}, Slot: &entity.Slot{Name: tt.slot}}))
 	}
 	result, err := fixture.uc.Register(context.Background(), fixture.user, fixture.payload, "rating-wiring-hash")
 	require.NoError(t, err)
@@ -27,6 +38,8 @@ func TestRegister_本枠だけをbestとnewへ振り分けて保存する(t *tes
 	assert.Equal(t, new(0.666), fixture.player.player.CalculatedRating)
 	assert.Equal(t, new(17.15), fixture.player.player.BestAverageRating)
 	assert.Equal(t, new(16.15), fixture.player.player.NewAverageRating)
+	// 既存プレイヤーの集約は登録処理の最後に1回だけ保存する
+	assert.Equal(t, 1, fixture.player.saveCalls)
 	assert.Equal(t, 1, fixture.data.latestUpdateSaveCalls)
 }
 
@@ -40,7 +53,7 @@ func TestRegister_レーティング用の関連欠損なら集約値を保存�
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			fixture := newRegistrationFixture(t)
-			fixture.records.ratingRecords = []*entity.PlayerRecord{tt.record}
+			fixture.records.ratingRecords = []*entity.PlayerRecord{withStatisticsRelations(tt.record)}
 			result, err := fixture.uc.Register(context.Background(), fixture.user, fixture.payload, "missing-relation-hash")
 			assert.Error(t, err)
 			assert.Nil(t, result)
