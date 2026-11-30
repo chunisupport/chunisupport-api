@@ -1,83 +1,59 @@
 package usecase
 
 import (
-	"context"
-	"errors"
 	"testing"
-	"time"
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
-	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
-	"github.com/chunisupport/chunisupport-api/internal/domain/vo/playername/playernametest"
-	"github.com/jmoiron/sqlx"
+	"github.com/chunisupport/chunisupport-api/internal/domain/service"
+	"github.com/chunisupport/chunisupport-api/internal/domain/vo/chartconstant"
+	"github.com/chunisupport/chunisupport-api/internal/domain/vo/score"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-type ratingPlayerRepository struct {
-	repository.PlayerRepository
-	t       *testing.T
-	tx      repository.Executor
-	player  *entity.Player
-	lockErr error
-	locked  bool
-	saved   bool
-}
-
-func (r *ratingPlayerRepository) FindByIDForUpdate(_ context.Context, exec repository.Executor, id int) (*entity.Player, error) {
-	assert.Same(r.t, r.tx, exec)
-	assert.Equal(r.t, r.player.ID, id)
-	r.locked = true
-	return r.player, r.lockErr
-}
-
-func (r *ratingPlayerRepository) Save(_ context.Context, exec repository.Executor, player *entity.Player) error {
-	assert.True(r.t, r.locked)
-	assert.Same(r.t, r.tx, exec)
-	assert.Same(r.t, r.player, player)
-	r.saved = true
-	return nil
-}
-
-type ratingRecordsRepository struct {
-	repository.PlayerRecordRepository
-	playerRepo *ratingPlayerRepository
-}
-
-func (r *ratingRecordsRepository) FindByPlayerIDForRating(_ context.Context, exec repository.Executor, id int) ([]*entity.PlayerRecord, error) {
-	assert.True(r.playerRepo.t, r.playerRepo.locked)
-	assert.Same(r.playerRepo.t, r.playerRepo.tx, exec)
-	assert.Equal(r.playerRepo.t, r.playerRepo.player.ID, id)
-	return nil, nil
-}
-
-func TestCalculateAndUpdateRatings_ロック後の集約を保存し他の値を保持する(t *testing.T) {
-	now := time.Date(2026, 9, 5, 0, 0, 0, 0, time.UTC)
-	overpower := 12345.0
-	player := &entity.Player{ID: 10, UserID: 20, Name: playernametest.New(t, "最新"), Level: 50,
-		OfficialRating: 17, OfficialOverpower: 12300, OverpowerValue: &overpower, DataCollectedAt: &now, CreatedAt: now, UpdatedAt: now}
-	expected := *player
-	zero := 0.0
-	expected.CalculatedRating, expected.BestAverageRating, expected.NewAverageRating = &zero, &zero, &zero
-	tx := &sqlx.DB{}
-	playerRepo := &ratingPlayerRepository{t: t, tx: tx, player: player}
-	uc := &playerDataUsecase{playerRepo: playerRepo, playerRecRepo: &ratingRecordsRepository{playerRepo: playerRepo}}
-
-	_, err := uc.calculateAndUpdateRatings(context.Background(), tx, player.ID)
-
+func newRatingTestRecord(t *testing.T, chartID int, slotName string, value uint32, constant float64) *entity.PlayerRecord {
+	t.Helper()
+	parsedScore, err := score.NewScore(value)
 	require.NoError(t, err)
-	assert.True(t, playerRepo.saved)
-	assert.Equal(t, &expected, playerRepo.player)
+	parsedConst, err := chartconstant.NewChartConstant(constant)
+	require.NoError(t, err)
+	return &entity.PlayerRecord{
+		ChartID: chartID,
+		Score:   parsedScore,
+		Chart:   &entity.Chart{ID: chartID, Const: parsedConst},
+		Slot:    &entity.Slot{Name: slotName},
+	}
 }
 
-func TestCalculateAndUpdateRatings_ロック失敗後に成績取得や保存をしない(t *testing.T) {
-	expected := errors.New("ロック失敗")
-	tx := &sqlx.DB{}
-	playerRepo := &ratingPlayerRepository{t: t, tx: tx, player: &entity.Player{ID: 10}, lockErr: expected}
-	uc := &playerDataUsecase{playerRepo: playerRepo}
+func TestCalculateRatingStats_ベスト枠と新曲枠だけを集計する(t *testing.T) {
+	// Given: 本枠・候補枠・枠外のレコード
+	records := []*entity.PlayerRecord{
+		newRatingTestRecord(t, 1, "best", 1007500, 14.0),
+		newRatingTestRecord(t, 2, "new", 1005000, 13.5),
+		newRatingTestRecord(t, 3, "best_candidate", 1010000, 15.0),
+		newRatingTestRecord(t, 4, "none", 1010000, 15.4),
+	}
 
-	_, err := uc.calculateAndUpdateRatings(context.Background(), tx, 10)
+	// When
+	stats, err := calculateRatingStats(records)
 
-	assert.ErrorIs(t, err, expected)
-	assert.False(t, playerRepo.saved)
+	// Then: 候補枠と枠外はレーティングに含めない
+	require.NoError(t, err)
+	want := service.AggregateOfficialRating(
+		[]service.RatingSlotRecord{{ChartID: 1, Score: 1007500, ChartConst: 14.0}},
+		[]service.RatingSlotRecord{{ChartID: 2, Score: 1005000, ChartConst: 13.5}},
+	)
+	assert.Equal(t, want, stats)
+}
+
+func TestCalculateRatingStats_関連が欠けたレコードはエラーにする(t *testing.T) {
+	// Given
+	record := newRatingTestRecord(t, 1, "best", 1007500, 14.0)
+	record.Slot = nil
+
+	// When
+	_, err := calculateRatingStats([]*entity.PlayerRecord{record})
+
+	// Then
+	assert.Error(t, err)
 }

@@ -2,9 +2,7 @@
 package service
 
 import (
-	"cmp"
 	"math"
-	"slices"
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/constants"
 )
@@ -166,47 +164,12 @@ func CalcSingleOverpowerPercent(score uint32, chartConst float64, comboLampID in
 	return float64(max(scaledPercent, 0)) / float64(percentScale)
 }
 
-// RatingRecord はレーティング計算に必要な単曲の情報を保持します。
-type RatingRecord struct {
-	Score      uint32
-	ChartConst float64
-	IsNew      bool
-}
-
 // RatingStats はプレイヤーのレーティング統計情報を保持します。
 // DB・APIとの互換性を維持するため公開値はfloat64ですが、集計は整数で行います。
 type RatingStats struct {
 	PlayerRating float64
 	BestAverage  float64
 	NewAverage   float64
-}
-
-// CalcRatingStats は BEST 上位30件と NEW 上位20件の平均、50枠固定のプレイヤーレーティングを計算します。各値は小数点以下4桁で切り捨てます。
-func CalcRatingStats(records []RatingRecord) RatingStats {
-	bestRatings := make([]int64, 0, len(records))
-	newRatings := make([]int64, 0, len(records))
-	for _, rec := range records {
-		rating := calcSingleRatingHundredths(rec.Score, rec.ChartConst)
-		if rec.IsNew {
-			newRatings = append(newRatings, rating)
-		} else {
-			bestRatings = append(bestRatings, rating)
-		}
-	}
-
-	slices.SortFunc(bestRatings, func(a, b int64) int { return cmp.Compare(b, a) })
-	bestCount := min(30, len(bestRatings))
-	bestSum := sumRatings(bestRatings[:bestCount])
-
-	slices.SortFunc(newRatings, func(a, b int64) int { return cmp.Compare(b, a) })
-	newCount := min(20, len(newRatings))
-	newSum := sumRatings(newRatings[:newCount])
-
-	return RatingStats{
-		PlayerRating: scaledAverage(bestSum+newSum, playerRatingSlotCount),
-		BestAverage:  scaledAverage(bestSum, bestCount),
-		NewAverage:   scaledAverage(newSum, newCount),
-	}
 }
 
 func sumRatings(ratings []int64) int64 {
@@ -227,10 +190,4 @@ func scaledAverage(sum int64, count int) float64 {
 
 func chartConstTenths(value float64) int64 {
 	return int64(math.Round(value * 10))
-}
-
-// truncN は入出力境界で扱う小数を指定桁数で切り捨てます。
-func truncN(num float64, n int) float64 {
-	factor := math.Pow10(n)
-	return math.Floor(num*factor+1e-7) / factor
 }

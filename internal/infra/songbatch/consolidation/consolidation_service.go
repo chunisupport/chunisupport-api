@@ -76,7 +76,15 @@ func (s *ConsolidationService) BuildWorkspace(ctx context.Context) (*songchart.S
 		return nil, nil
 	}
 
-	workspace, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{})
+	genres, err := s.genreRepo.FindAll(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load genres for workspace: %w", err)
+	}
+	difficulties, err := s.difficultyRepo.FindAll(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load difficulties for workspace: %w", err)
+	}
+	workspace, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{Genres: genres, Difficulties: difficulties})
 	if err != nil {
 		return nil, fmt.Errorf("failed to create song chart workspace: %w", err)
 	}

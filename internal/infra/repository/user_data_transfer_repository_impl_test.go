@@ -12,6 +12,7 @@ import (
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/playername"
+	"github.com/chunisupport/chunisupport-api/internal/utils"
 	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -436,7 +437,8 @@ func TestUserDataTransferRepositoryExportSnapshotRecordFilterPayload(t *testing.
 			raw:           prefix + strings.Repeat("a", 8155) + suffix,
 			wantRawLength: 8193,
 			check: func(t *testing.T, err error) {
-				assert.EqualError(t, err, "record filter exceeds size limit")
+				assert.ErrorIs(t, err, utils.ErrGunzipSizeExceeded)
+				assert.EqualError(t, err, "record filter exceeds size limit: gunzip size limit exceeded")
 			},
 		},
 		{

@@ -21,6 +21,14 @@ func TestFromUsecaseError_スコア履歴時刻競合を409へ変換する(t *te
 	assert.Equal(t, CodeConflict, apiErr.Code)
 }
 
+func TestFromUsecaseError_ユーザー更新競合を409へ変換する(t *testing.T) {
+	apiErr := FromUsecaseError(fmt.Errorf("save user: %w", repository.ErrUserConflict))
+
+	require.NotNil(t, apiErr)
+	assert.Equal(t, http.StatusConflict, apiErr.HTTPStatus)
+	assert.Equal(t, CodeConflict, apiErr.Code)
+}
+
 func TestFromUsecaseError_公式指標履歴時刻競合を409へ変換する(t *testing.T) {
 	apiErr := FromUsecaseError(repository.ErrPlayerMetricHistoryTimestampConflict)
 

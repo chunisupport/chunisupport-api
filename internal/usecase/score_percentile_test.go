@@ -164,7 +164,7 @@ func TestUserUsecase_GetUserUpdatedAt_統計世代を返す(t *testing.T) {
 				&stubUserRepository{},
 				&stubPlayerRepository{},
 				&stubPlayerRecordRepository{},
-				nil, nil, nil, nil, nil, nil, nil, nil,
+				nil, nil, nil, nil, nil, nil, nil,
 				&stubUserUpdatedAtQueryService{
 					result: &repository.UserUpdatedAtQueryResult{
 						User:            &entity.User{ID: 1},

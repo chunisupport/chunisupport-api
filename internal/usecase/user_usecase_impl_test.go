@@ -132,7 +132,7 @@ func TestUserUsecase_DeleteUser_RollsBackWhenUserDeletionFails(t *testing.T) {
 			return deleteErr
 		},
 	}
-	service := NewUserUsecase(nil, userRepo, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, tm, goalRepo, nil)
+	service := NewUserUsecase(nil, userRepo, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, tm, goalRepo, nil)
 
 	// When
 	err = service.DeleteUser(context.Background(), &entity.User{ID: 99, AccountTypeID: info.AccountTypeAdmin}, "testuser")
@@ -161,7 +161,7 @@ func TestUserUsecase_DeleteUser_DoesNotDeleteUserWhenGoalDeletionFails(t *testin
 			return nil
 		},
 	}
-	service := NewUserUsecase(nil, userRepo, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, tm, goalRepo, nil)
+	service := NewUserUsecase(nil, userRepo, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, tm, goalRepo, nil)
 
 	// When
 	err = service.DeleteUser(context.Background(), &entity.User{ID: 99, AccountTypeID: info.AccountTypeAdmin}, "testuser")
@@ -262,19 +262,17 @@ func (s *stubPlayerLockedSongRepository) DeleteBySongID(ctx context.Context, exe
 	return errors.New("not implemented")
 }
 
-type stubOverpowerDenominatorProvider struct {
-	snapshot *repository.OverpowerDenominatorSnapshot
-	err      error
-}
-
-func (s *stubOverpowerDenominatorProvider) Snapshot(ctx context.Context) (*repository.OverpowerDenominatorSnapshot, error) {
-	if s.err != nil {
-		return nil, s.err
+// newOverpowerTestSong は難易度IDごとの譜面定数から、OVER POWER分母の計算に使う楽曲を作ります。
+func newOverpowerTestSong(t *testing.T, id int, constByDifficultyID map[int]float64) *entity.Song {
+	t.Helper()
+	charts := make([]*entity.Chart, 0, len(constByDifficultyID))
+	for difficultyID, value := range constByDifficultyID {
+		constant, err := chartconstant.NewChartConstant(value)
+		require.NoError(t, err)
+		charts = append(charts, &entity.Chart{SongID: id, DifficultyID: difficultyID, Const: constant})
 	}
-	return s.snapshot, nil
+	return &entity.Song{ID: id, Charts: charts}
 }
-
-func (s *stubOverpowerDenominatorProvider) Invalidate(ctx context.Context) {}
 
 func (s *stubPlayerRepository) FindByID(ctx context.Context, exec repository.Executor, id int) (*entity.Player, error) {
 	if s.err != nil {
@@ -299,10 +297,6 @@ func (s *stubPlayerRepository) FindByUserID(ctx context.Context, exec repository
 
 func (s *stubPlayerRepository) FindByUserIDForUpdate(ctx context.Context, exec repository.Executor, userID int) (*entity.Player, error) {
 	return s.FindByUserID(ctx, exec, userID)
-}
-
-func (s *stubPlayerRepository) FindHonorsByPlayerID(ctx context.Context, exec repository.Executor, playerID int) ([]*entity.PlayerHonor, error) {
-	return nil, errors.New("not implemented")
 }
 
 func (s *stubPlayerRepository) FindByIDForUpdate(ctx context.Context, exec repository.Executor, id int) (*entity.Player, error) {
@@ -818,12 +812,11 @@ func TestUserUsecase_GetUserProfile_OverpowerPercentを最新分母で随時計�
 		OverpowerPercent: &oldPercent,
 		UpdatedAt:        now,
 	}
-	provider := &stubOverpowerDenominatorProvider{
-		snapshot: &repository.OverpowerDenominatorSnapshot{
-			GlobalTotal:            100,
-			SongMaxOP:              map[int]float64{},
-			SongMaxOPWithoutUltima: map[int]float64{},
-		},
+	deletedSong := newOverpowerTestSong(t, 20, map[int]float64{entity.DifficultyIDMaster: 15.0})
+	deletedSong.IsDeleted = true
+	songs := []*entity.Song{
+		newOverpowerTestSong(t, 10, map[int]float64{entity.DifficultyIDMaster: 14.0}),
+		deletedSong,
 	}
 	usecase := newUserUsecaseWithOverpowerDenominatorForTest(
 		nil,
@@ -836,7 +829,7 @@ func TestUserUsecase_GetUserProfile_OverpowerPercentを最新分母で随時計�
 		nil,
 		nil,
 		nil,
-		provider,
+		songs,
 	)
 
 	result, err := usecase.GetUserProfile(context.Background(), "tester", nil)
@@ -844,7 +837,8 @@ func TestUserUsecase_GetUserProfile_OverpowerPercentを最新分母で随時計�
 	require.NoError(t, err)
 	require.NotNil(t, result.Player)
 	require.NotNil(t, result.Player.OverpowerPercent)
-	assert.Equal(t, service.CalcOverpowerPercent(overpowerValue, 100), *result.Player.OverpowerPercent)
+	// 削除済み楽曲は分母に含めない
+	assert.Equal(t, service.CalcOverpowerPercent(overpowerValue, service.CalcSongMaxOP(14.0)), *result.Player.OverpowerPercent)
 }
 
 func TestUserUsecase_GetUserProfile_未解禁設定を分母に反映する(t *testing.T) {
@@ -864,17 +858,10 @@ func TestUserUsecase_GetUserProfile_未解禁設定を分母に反映する(t *t
 	require.NoError(t, err)
 	lockedUltima, err := entity.NewPlayerLockedSong(1, 20, true)
 	require.NoError(t, err)
-	provider := &stubOverpowerDenominatorProvider{
-		snapshot: &repository.OverpowerDenominatorSnapshot{
-			GlobalTotal: 100,
-			SongMaxOP: map[int]float64{
-				10: 20,
-				20: 30,
-			},
-			SongMaxOPWithoutUltima: map[int]float64{
-				20: 25,
-			},
-		},
+	songs := []*entity.Song{
+		newOverpowerTestSong(t, 10, map[int]float64{entity.DifficultyIDMaster: 14.0}),
+		newOverpowerTestSong(t, 20, map[int]float64{entity.DifficultyIDMaster: 13.0, entity.DifficultyIDUltima: 15.0}),
+		newOverpowerTestSong(t, 30, map[int]float64{entity.DifficultyIDMaster: 12.0}),
 	}
 	usecase := newUserUsecaseWithOverpowerDenominatorForTest(
 		nil,
@@ -887,7 +874,7 @@ func TestUserUsecase_GetUserProfile_未解禁設定を分母に反映する(t *t
 		nil,
 		nil,
 		&stubPlayerLockedSongRepository{lockedSongs: []*entity.PlayerLockedSong{lockedSong, lockedUltima}},
-		provider,
+		songs,
 	)
 
 	result, err := usecase.GetUserProfile(context.Background(), "tester", nil)
@@ -895,7 +882,9 @@ func TestUserUsecase_GetUserProfile_未解禁設定を分母に反映する(t *t
 	require.NoError(t, err)
 	require.NotNil(t, result.Player)
 	require.NotNil(t, result.Player.OverpowerPercent)
-	assert.Equal(t, service.CalcOverpowerPercent(overpowerValue, 75), *result.Player.OverpowerPercent)
+	// 楽曲10は丸ごと、楽曲20はULTIMAとの差分だけ除く
+	wantDenominator := service.CalcSongMaxOP(13.0) + service.CalcSongMaxOP(12.0)
+	assert.InDelta(t, service.CalcOverpowerPercent(overpowerValue, wantDenominator), *result.Player.OverpowerPercent, 1e-9)
 }
 
 func TestUserUsecase_GetUserProfile_同一楽曲の通常譜面とUltimaロックは最大OPのみ分母から減算する(t *testing.T) {
@@ -915,16 +904,9 @@ func TestUserUsecase_GetUserProfile_同一楽曲の通常譜面とUltimaロッ�
 	require.NoError(t, err)
 	lockedUltima, err := entity.NewPlayerLockedSong(1, 10, true)
 	require.NoError(t, err)
-	provider := &stubOverpowerDenominatorProvider{
-		snapshot: &repository.OverpowerDenominatorSnapshot{
-			GlobalTotal: 100,
-			SongMaxOP: map[int]float64{
-				10: 30,
-			},
-			SongMaxOPWithoutUltima: map[int]float64{
-				10: 25,
-			},
-		},
+	songs := []*entity.Song{
+		newOverpowerTestSong(t, 10, map[int]float64{entity.DifficultyIDMaster: 13.0, entity.DifficultyIDUltima: 15.0}),
+		newOverpowerTestSong(t, 30, map[int]float64{entity.DifficultyIDMaster: 12.0}),
 	}
 	usecase := newUserUsecaseWithOverpowerDenominatorForTest(
 		nil,
@@ -937,7 +919,7 @@ func TestUserUsecase_GetUserProfile_同一楽曲の通常譜面とUltimaロッ�
 		nil,
 		nil,
 		&stubPlayerLockedSongRepository{lockedSongs: []*entity.PlayerLockedSong{lockedSong, lockedUltima}},
-		provider,
+		songs,
 	)
 
 	result, err := usecase.GetUserProfile(context.Background(), "tester", nil)
@@ -945,7 +927,7 @@ func TestUserUsecase_GetUserProfile_同一楽曲の通常譜面とUltimaロッ�
 	require.NoError(t, err)
 	require.NotNil(t, result.Player)
 	require.NotNil(t, result.Player.OverpowerPercent)
-	assert.Equal(t, service.CalcOverpowerPercent(overpowerValue, 70), *result.Player.OverpowerPercent)
+	assert.InDelta(t, service.CalcOverpowerPercent(overpowerValue, service.CalcSongMaxOP(12.0)), *result.Player.OverpowerPercent, 1e-9)
 }
 
 func TestUserUsecase_GetUserProfile_通常譜面未解禁はULTIMAを含む楽曲の最大OPを分母から除く(t *testing.T) {
@@ -963,16 +945,9 @@ func TestUserUsecase_GetUserProfile_通常譜面未解禁はULTIMAを含む楽�
 	}
 	lockedSong, err := entity.NewPlayerLockedSong(1, 10, false)
 	require.NoError(t, err)
-	provider := &stubOverpowerDenominatorProvider{
-		snapshot: &repository.OverpowerDenominatorSnapshot{
-			GlobalTotal: 100,
-			SongMaxOP: map[int]float64{
-				10: 30,
-			},
-			SongMaxOPWithoutUltima: map[int]float64{
-				10: 25,
-			},
-		},
+	songs := []*entity.Song{
+		newOverpowerTestSong(t, 10, map[int]float64{entity.DifficultyIDMaster: 13.0, entity.DifficultyIDUltima: 15.0}),
+		newOverpowerTestSong(t, 30, map[int]float64{entity.DifficultyIDMaster: 12.0}),
 	}
 	usecase := newUserUsecaseWithOverpowerDenominatorForTest(
 		nil,
@@ -985,7 +960,7 @@ func TestUserUsecase_GetUserProfile_通常譜面未解禁はULTIMAを含む楽�
 		nil,
 		nil,
 		&stubPlayerLockedSongRepository{lockedSongs: []*entity.PlayerLockedSong{lockedSong}},
-		provider,
+		songs,
 	)
 
 	result, err := usecase.GetUserProfile(context.Background(), "tester", nil)
@@ -994,7 +969,7 @@ func TestUserUsecase_GetUserProfile_通常譜面未解禁はULTIMAを含む楽�
 	require.NotNil(t, result.Player)
 	require.NotNil(t, result.Player.OverpowerPercent)
 	// 通常譜面群が未解禁の楽曲は分子からも消えるため、ULTIMA分ではなく楽曲最大OPを丸ごと除く。
-	assert.Equal(t, service.CalcOverpowerPercent(overpowerValue, 70), *result.Player.OverpowerPercent)
+	assert.InDelta(t, service.CalcOverpowerPercent(overpowerValue, service.CalcSongMaxOP(12.0)), *result.Player.OverpowerPercent, 1e-9)
 }
 
 func TestUserUsecase_GetUserProfileWithRecords_未プレイを常に補完する(t *testing.T) {
@@ -2244,7 +2219,7 @@ func TestUserUsecase_DeleteUser_DeletesGoalsBeforeUserInTransaction(t *testing.T
 		callOrder = append(callOrder, "user")
 		return nil
 	}}
-	service := NewUserUsecase(nil, userRepo, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, tm, goalRepo, nil)
+	service := NewUserUsecase(nil, userRepo, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, tm, goalRepo, nil)
 
 	// When
 	err = service.DeleteUser(context.Background(), adminRequester, "testuser")
@@ -2260,7 +2235,7 @@ func TestUserUsecase_DeleteUser_Firebase削除連携(t *testing.T) {
 	newServiceWithDeleter := func(userRepo *stubUserRepository, deleter FirebaseUserDeleter, goalRepo repository.GoalRepository) UserUsecase {
 		return NewUserUsecase(
 			nil, userRepo, &stubPlayerRepository{}, &stubPlayerRecordRepository{},
-			nil, nil, nil, nil, nil, deleter, nil, nil, nil, nil, nil,
+			nil, nil, nil, nil, nil, deleter, nil, nil, nil, nil,
 			&userDeletionTransactionManagerStub{exec: &MockExecutor{}}, goalRepo, nil,
 		)
 	}
@@ -2455,7 +2430,7 @@ func TestUserUsecase_DeleteUser_ロック後のユーザー状態で判定する
 				return nil
 			}}
 			repo := &stubUserRepository{user: &entity.User{ID: 1, Username: un}, usersByID: tt.usersByID}
-			service := NewUserUsecase(nil, repo, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, &userDeletionTransactionManagerStub{exec: &MockExecutor{}}, goalRepo, nil)
+			service := NewUserUsecase(nil, repo, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, &userDeletionTransactionManagerStub{exec: &MockExecutor{}}, goalRepo, nil)
 
 			// When
 			err := service.DeleteUser(context.Background(), &entity.User{ID: 99, AccountTypeID: info.AccountTypeAdmin}, "testuser")

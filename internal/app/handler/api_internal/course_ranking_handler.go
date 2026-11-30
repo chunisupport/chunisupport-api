@@ -21,7 +21,7 @@ func NewCourseRankingHandler(u usecase.CourseRankingUsecase) *CourseRankingHandl
 }
 
 func (h *CourseRankingHandler) GetFriends(c *echo.Context) error {
-	user, err := getUserEntityFromContext(c)
+	user, err := getUser(c)
 	if err != nil {
 		return err
 	}

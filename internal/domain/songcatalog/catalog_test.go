@@ -5,6 +5,8 @@ import (
 	"time"
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
+	"github.com/chunisupport/chunisupport-api/internal/domain/service"
+	"github.com/chunisupport/chunisupport-api/internal/domain/vo/chartconstant"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -155,4 +157,32 @@ func TestNew_楽曲IDの昇順に並べ替えて保持する(t *testing.T) {
 	actualWorldsend := catalog.WorldsendSongs(true)
 	require.Len(t, actualWorldsend, 2)
 	assert.Equal(t, []string{"we3", "we4"}, []string{actualWorldsend[0].Song.DisplayID, actualWorldsend[1].Song.DisplayID})
+}
+
+func TestCatalog_OverpowerDenominator(t *testing.T) {
+	// Given: ULTIMA付きの楽曲、通常譜面のみの楽曲、削除済み楽曲
+	newChart := func(songID, difficultyID int, value float64) *entity.Chart {
+		constant, err := chartconstant.NewChartConstant(value)
+		require.NoError(t, err)
+		return &entity.Chart{SongID: songID, DifficultyID: difficultyID, Const: constant}
+	}
+	songs := []*entity.Song{
+		{ID: 1, Charts: []*entity.Chart{newChart(1, entity.DifficultyIDMaster, 13.0), newChart(1, entity.DifficultyIDUltima, 15.0)}},
+		{ID: 2, Charts: []*entity.Chart{newChart(2, entity.DifficultyIDMaster, 14.0)}},
+		{ID: 3, IsDeleted: true, Charts: []*entity.Chart{newChart(3, entity.DifficultyIDMaster, 15.5)}},
+	}
+
+	// When
+	catalog := New(1, songs, nil, nil)
+
+	// Then
+	got := map[int]SongMaxOverpower{}
+	for songID, maxOP := range catalog.SongMaxOverpowers() {
+		got[songID] = maxOP
+	}
+	assert.Equal(t, map[int]SongMaxOverpower{
+		1: {All: service.CalcSongMaxOP(15.0), WithoutUltima: service.CalcSongMaxOP(13.0)},
+		2: {All: service.CalcSongMaxOP(14.0), WithoutUltima: service.CalcSongMaxOP(14.0)},
+	}, got)
+	assert.InDelta(t, service.CalcSongMaxOP(15.0)+service.CalcSongMaxOP(14.0), catalog.OverpowerTotal(), 1e-9)
 }

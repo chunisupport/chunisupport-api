@@ -51,7 +51,7 @@ func NewAPITokenHandler(usecase usecase.APITokenUsecase) *APITokenHandler {
 
 // List は自分が所有するAPIトークンの管理情報を返します。
 func (h *APITokenHandler) List(c *echo.Context) error {
-	user, err := getUserEntityFromContext(c)
+	user, err := getUser(c)
 	if err != nil {
 		return err
 	}
@@ -70,7 +70,7 @@ func (h *APITokenHandler) List(c *echo.Context) error {
 
 // Generate は名前付きAPIトークンを発行し、平文を一度だけ返します。
 func (h *APITokenHandler) Generate(c *echo.Context) error {
-	user, err := getUserEntityFromContext(c)
+	user, err := getUser(c)
 	if err != nil {
 		return err
 	}
@@ -93,7 +93,7 @@ func (h *APITokenHandler) Generate(c *echo.Context) error {
 
 // Rename は自分が所有するAPIトークンの名前を変更します。
 func (h *APITokenHandler) Rename(c *echo.Context) error {
-	user, err := getUserEntityFromContext(c)
+	user, err := getUser(c)
 	if err != nil {
 		return err
 	}
@@ -112,7 +112,7 @@ func (h *APITokenHandler) Rename(c *echo.Context) error {
 
 // Delete は自分が所有するAPIトークンをID指定で削除します。
 func (h *APITokenHandler) Delete(c *echo.Context) error {
-	user, err := getUserEntityFromContext(c)
+	user, err := getUser(c)
 	if err != nil {
 		return err
 	}

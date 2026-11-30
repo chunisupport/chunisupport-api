@@ -20,7 +20,7 @@ func NewFriendshipHandler(u usecase.FriendshipUsecase) *FriendshipHandler {
 }
 
 func (h *FriendshipHandler) SendRequest(c *echo.Context) error {
-	user, err := getUserEntityFromContext(c)
+	user, err := getUser(c)
 	if err != nil {
 		return err
 	}
@@ -38,7 +38,7 @@ func (h *FriendshipHandler) SendRequest(c *echo.Context) error {
 }
 
 func (h *FriendshipHandler) ListFriends(c *echo.Context) error {
-	user, err := getUserEntityFromContext(c)
+	user, err := getUser(c)
 	if err != nil {
 		return err
 	}
@@ -50,7 +50,7 @@ func (h *FriendshipHandler) ListFriends(c *echo.Context) error {
 }
 
 func (h *FriendshipHandler) ListReceivedRequests(c *echo.Context) error {
-	user, err := getUserEntityFromContext(c)
+	user, err := getUser(c)
 	if err != nil {
 		return err
 	}
@@ -62,7 +62,7 @@ func (h *FriendshipHandler) ListReceivedRequests(c *echo.Context) error {
 }
 
 func (h *FriendshipHandler) ListSentRequests(c *echo.Context) error {
-	user, err := getUserEntityFromContext(c)
+	user, err := getUser(c)
 	if err != nil {
 		return err
 	}
@@ -75,7 +75,7 @@ func (h *FriendshipHandler) ListSentRequests(c *echo.Context) error {
 
 // GetSlots はフレンド枠の上限と使用数を返します。
 func (h *FriendshipHandler) GetSlots(c *echo.Context) error {
-	user, err := getUserEntityFromContext(c)
+	user, err := getUser(c)
 	if err != nil {
 		return err
 	}
@@ -131,7 +131,7 @@ func (h *FriendshipHandler) Remove(c *echo.Context) error {
 }
 
 func (h *FriendshipHandler) authenticatedUserAndPathUsername(c *echo.Context) (*entity.User, string, error) {
-	user, err := getUserEntityFromContext(c)
+	user, err := getUser(c)
 	if err != nil {
 		return nil, "", err
 	}

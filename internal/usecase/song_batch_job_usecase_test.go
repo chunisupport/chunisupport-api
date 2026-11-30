@@ -155,18 +155,6 @@ func (r *fakeSongBatchRunner) Execute(ctx context.Context, req songbatch.RunRequ
 	return r.result, r.err
 }
 
-type fakeOverpowerDenominatorInvalidator struct {
-	invalidated bool
-}
-
-func (f *fakeOverpowerDenominatorInvalidator) Snapshot(context.Context) (*repository.OverpowerDenominatorSnapshot, error) {
-	return nil, nil
-}
-
-func (f *fakeOverpowerDenominatorInvalidator) Invalidate(context.Context) {
-	f.invalidated = true
-}
-
 var songBatchJobNow = time.Date(2026, 9, 26, 3, 0, 0, 0, time.UTC)
 
 func newTestSongBatchJobUsecase(
@@ -174,41 +162,32 @@ func newTestSongBatchJobUsecase(
 	lockProvider *fakeSongBatchLockProvider,
 	repo *fakeSongBatchJobRepository,
 	runner *fakeSongBatchRunner,
-	denominator *fakeOverpowerDenominatorInvalidator,
 ) *SongBatchJobUsecase {
-	// 型付き nil をインターフェースへ渡すと非 nil 扱いになるため、未指定時は nil インターフェースにする
-	var denominatorProvider repository.OverpowerDenominatorProvider
-	if denominator != nil {
-		denominatorProvider = denominator
-	}
-	uc := NewSongBatchJobUsecase(backgroundCtx, lockProvider, repo, runner, denominatorProvider, nil)
+	uc := NewSongBatchJobUsecase(backgroundCtx, lockProvider, repo, runner, nil)
 	uc.now = func() time.Time { return songBatchJobNow }
 	return uc
 }
 
 func TestSongBatchJobUsecase_RunFromCLI(t *testing.T) {
 	tests := []struct {
-		name                string
-		runner              *fakeSongBatchRunner
-		cancelDuringRun     bool
-		wantErr             bool
-		expectedStatus      entity.SongBatchJobStatus
-		expectedWarnings    int
-		expectedMessage     string
-		expectedInvalidated bool
+		name             string
+		runner           *fakeSongBatchRunner
+		cancelDuringRun  bool
+		wantErr          bool
+		expectedStatus   entity.SongBatchJobStatus
+		expectedWarnings int
+		expectedMessage  string
 	}{
 		{
-			name:                "成功した場合は成功を記録してOVER POWER分母を無効化する",
-			runner:              &fakeSongBatchRunner{},
-			expectedStatus:      entity.SongBatchJobStatusSucceeded,
-			expectedInvalidated: true,
+			name:           "成功した場合は成功を記録する",
+			runner:         &fakeSongBatchRunner{},
+			expectedStatus: entity.SongBatchJobStatusSucceeded,
 		},
 		{
-			name:                "補完データソースを除外した場合は警告付き成功を記録する",
-			runner:              &fakeSongBatchRunner{result: SongBatchResult{WarningCount: 2}},
-			expectedStatus:      entity.SongBatchJobStatusSucceededWithWarnings,
-			expectedWarnings:    2,
-			expectedInvalidated: true,
+			name:             "補完データソースを除外した場合は警告付き成功を記録する",
+			runner:           &fakeSongBatchRunner{result: SongBatchResult{WarningCount: 2}},
+			expectedStatus:   entity.SongBatchJobStatusSucceededWithWarnings,
+			expectedWarnings: 2,
 		},
 		{
 			name:             "失敗した場合は失敗理由を記録してエラーを返す",
@@ -238,8 +217,7 @@ func TestSongBatchJobUsecase_RunFromCLI(t *testing.T) {
 			}
 			lockProvider := &fakeSongBatchLockProvider{acquired: true}
 			repo := newFakeSongBatchJobRepository()
-			denominator := &fakeOverpowerDenominatorInvalidator{}
-			uc := newTestSongBatchJobUsecase(context.Background(), lockProvider, repo, tt.runner, denominator)
+			uc := newTestSongBatchJobUsecase(context.Background(), lockProvider, repo, tt.runner)
 			req := songbatch.NewRunRequest(false, true)
 
 			// When
@@ -260,7 +238,6 @@ func TestSongBatchJobUsecase_RunFromCLI(t *testing.T) {
 			assert.Equal(t, tt.expectedStatus, job.Status())
 			assert.Equal(t, tt.expectedWarnings, job.WarningCount())
 			assert.Equal(t, tt.expectedMessage, job.ErrorMessage())
-			assert.Equal(t, tt.expectedInvalidated, denominator.invalidated)
 		})
 	}
 }
@@ -269,7 +246,7 @@ func TestSongBatchJobUsecase_RunFromCLI_ロックを取得できない場合は�
 	// Given
 	runner := &fakeSongBatchRunner{}
 	repo := newFakeSongBatchJobRepository()
-	uc := newTestSongBatchJobUsecase(context.Background(), &fakeSongBatchLockProvider{}, repo, runner, nil)
+	uc := newTestSongBatchJobUsecase(context.Background(), &fakeSongBatchLockProvider{}, repo, runner)
 
 	// When
 	acquired, err := uc.RunFromCLI(context.Background(), songbatch.NewRunRequest(false, false))
@@ -286,7 +263,7 @@ func TestSongBatchJobUsecase_RunFromCLI_本処理のpanicを失敗として記�
 	lockProvider := &fakeSongBatchLockProvider{acquired: true}
 	repo := newFakeSongBatchJobRepository()
 	runner := &fakeSongBatchRunner{panicValue: "unexpected source data"}
-	uc := newTestSongBatchJobUsecase(context.Background(), lockProvider, repo, runner, nil)
+	uc := newTestSongBatchJobUsecase(context.Background(), lockProvider, repo, runner)
 
 	// When
 	acquired, err := uc.RunFromCLI(context.Background(), songbatch.NewRunRequest(false, false))
@@ -304,7 +281,7 @@ func TestSongBatchJobUsecase_ロック取得後に取り残された実行中ジ
 	// Given
 	orphan := entity.StartSongBatchJobFromCLI(uuid.NewV4(), songbatch.NewRunRequest(true, false), songBatchJobNow.Add(-time.Hour))
 	repo := newFakeSongBatchJobRepository(orphan)
-	uc := newTestSongBatchJobUsecase(context.Background(), &fakeSongBatchLockProvider{acquired: true}, repo, &fakeSongBatchRunner{}, nil)
+	uc := newTestSongBatchJobUsecase(context.Background(), &fakeSongBatchLockProvider{acquired: true}, repo, &fakeSongBatchRunner{})
 
 	// When
 	_, err := uc.RunFromCLI(context.Background(), songbatch.NewRunRequest(false, false))
@@ -323,8 +300,7 @@ func TestSongBatchJobUsecase_StartFromAdmin(t *testing.T) {
 	lockProvider := &fakeSongBatchLockProvider{acquired: true}
 	repo := newFakeSongBatchJobRepository()
 	runner := &fakeSongBatchRunner{}
-	denominator := &fakeOverpowerDenominatorInvalidator{}
-	uc := newTestSongBatchJobUsecase(context.Background(), lockProvider, repo, runner, denominator)
+	uc := newTestSongBatchJobUsecase(context.Background(), lockProvider, repo, runner)
 	requester := entity.SongBatchJobRequester{UserID: 10, Username: usernametest.New(t, "adminuser")}
 	req := songbatch.NewRunRequest(true, false)
 
@@ -342,14 +318,13 @@ func TestSongBatchJobUsecase_StartFromAdmin(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, entity.SongBatchJobTriggerAdmin, saved.Trigger())
 	assert.Equal(t, entity.SongBatchJobStatusSucceeded, saved.Status())
-	assert.True(t, denominator.invalidated)
 }
 
 func TestSongBatchJobUsecase_StartFromAdmin_実行中の場合は受け付けない(t *testing.T) {
 	// Given
 	runner := &fakeSongBatchRunner{}
 	repo := newFakeSongBatchJobRepository()
-	uc := newTestSongBatchJobUsecase(context.Background(), &fakeSongBatchLockProvider{}, repo, runner, nil)
+	uc := newTestSongBatchJobUsecase(context.Background(), &fakeSongBatchLockProvider{}, repo, runner)
 	requester := entity.SongBatchJobRequester{UserID: 10, Username: usernametest.New(t, "adminuser")}
 
 	// When
@@ -381,7 +356,7 @@ func TestSongBatchJobUsecase_StartFromAdmin_リクエストがキャンセルさ
 			defer resume()
 			runner := &fakeSongBatchRunner{started: started, proceed: proceed}
 			locks := &fakeSongBatchLockProvider{acquired: true}
-			uc := newTestSongBatchJobUsecase(backgroundCtx, locks, repo, runner, nil)
+			uc := newTestSongBatchJobUsecase(backgroundCtx, locks, repo, runner)
 			job, err := uc.StartFromAdmin(requestCtx, entity.SongBatchJobRequester{UserID: 10, Username: usernametest.New(t, "adminuser")}, songbatch.NewRunRequest(false, false))
 			require.NoError(t, err)
 			var executionCtx context.Context
@@ -428,7 +403,7 @@ func TestSongBatchJobUsecase_StartFromAdmin_停止処理後は受け付けない
 			t.Cleanup(cancel)
 			lockProvider := &fakeSongBatchLockProvider{acquired: true}
 			runner := &fakeSongBatchRunner{}
-			uc := newTestSongBatchJobUsecase(backgroundCtx, lockProvider, newFakeSongBatchJobRepository(), runner, nil)
+			uc := newTestSongBatchJobUsecase(backgroundCtx, lockProvider, newFakeSongBatchJobRepository(), runner)
 			tt.setup(uc, cancel)
 			requester := entity.SongBatchJobRequester{UserID: 10, Username: usernametest.New(t, "adminuser")}
 
@@ -449,7 +424,7 @@ func TestSongBatchJobUsecase_ジョブを記録できない場合はロックを
 	repo := newFakeSongBatchJobRepository()
 	repo.saveErr = errors.New("db down")
 	runner := &fakeSongBatchRunner{}
-	uc := newTestSongBatchJobUsecase(context.Background(), lockProvider, repo, runner, nil)
+	uc := newTestSongBatchJobUsecase(context.Background(), lockProvider, repo, runner)
 
 	// When
 	acquired, err := uc.RunFromCLI(context.Background(), songbatch.NewRunRequest(false, false))
@@ -465,7 +440,7 @@ func TestSongBatchJobUsecase_List(t *testing.T) {
 	// Given
 	job := entity.StartSongBatchJobFromCLI(uuid.NewV4(), songbatch.NewRunRequest(false, false), songBatchJobNow)
 	repo := newFakeSongBatchJobRepository(job)
-	uc := newTestSongBatchJobUsecase(context.Background(), &fakeSongBatchLockProvider{}, repo, &fakeSongBatchRunner{}, nil)
+	uc := newTestSongBatchJobUsecase(context.Background(), &fakeSongBatchLockProvider{}, repo, &fakeSongBatchRunner{})
 
 	// When
 	jobs, err := uc.List(context.Background())
@@ -492,7 +467,7 @@ func TestSongBatchJobUsecase_Get(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Given
-			uc := newTestSongBatchJobUsecase(context.Background(), &fakeSongBatchLockProvider{}, newFakeSongBatchJobRepository(job), &fakeSongBatchRunner{}, nil)
+			uc := newTestSongBatchJobUsecase(context.Background(), &fakeSongBatchLockProvider{}, newFakeSongBatchJobRepository(job), &fakeSongBatchRunner{})
 
 			// When
 			found, err := uc.Get(context.Background(), tt.id)

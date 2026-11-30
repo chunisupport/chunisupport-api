@@ -31,7 +31,7 @@ func NewSongBatchHandler(jobUsecase songBatchJobUsecase) *SongBatchHandler {
 // Start は楽曲バッチの実行を受け付けます。
 // 処理は数分かかるためバックグラウンドで実行し、開始したジョブを 202 で返します。
 func (h *SongBatchHandler) Start(c *echo.Context) error {
-	user, err := getUserEntityFromContext(c)
+	user, err := getUser(c)
 	if err != nil {
 		return err
 	}

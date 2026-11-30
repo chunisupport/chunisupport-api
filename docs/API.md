@@ -1203,6 +1203,7 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
   - 400 Bad Request (`bad_request`): リクエスト形式不正
   - 401 Unauthorized (`missing_token` / `invalid_token`): 認証が必要
   - 404 Not Found (`user_not_found`): ユーザーが見つからない
+  - 409 Conflict (`conflict`): 権限変更などの同時更新と競合した
 
 ### PUT `/internal/me/username`
 - **認証**: Firebase Bearer 必須
@@ -1230,6 +1231,7 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
   - 401 Unauthorized (`invalid_credentials`): 再認証UIDと連携済みFirebase UIDが一致しない
   - 404 Not Found (`user_not_found`): ユーザーが見つからない
   - 409 Conflict (`username_taken`): ユーザー名が使用済み
+  - 409 Conflict (`conflict`): 権限変更などの同時更新と競合した
 
 ### PUT `/internal/me/firebase-account`
 - **認証**: Firebase Bearer 必須（変更前のアカウント）

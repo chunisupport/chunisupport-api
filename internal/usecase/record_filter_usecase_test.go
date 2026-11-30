@@ -11,6 +11,7 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/chunisupport/chunisupport-api/internal/info"
+	"github.com/chunisupport/chunisupport-api/internal/utils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -21,6 +22,8 @@ type stubRecordFilterRepository struct {
 	calls []recordFilterRepositoryCall
 	// afterFind は取得直後に別リクエストの変更が割り込む状況を再現します。
 	afterFind func()
+	// afterUpdate は更新直後、再取得前に別リクエストの変更が割り込む状況を再現します。
+	afterUpdate func()
 }
 
 type recordFilterRepositoryCall struct {
@@ -67,7 +70,13 @@ func (s *stubRecordFilterRepository) Update(ctx context.Context, exec repository
 	if !ok || existing.UserID() != filter.UserID() {
 		return repository.ErrRecordFilterNotFound
 	}
-	return s.store(filter)
+	if err := s.store(filter); err != nil {
+		return err
+	}
+	if s.afterUpdate != nil {
+		s.afterUpdate()
+	}
+	return nil
 }
 
 func (s *stubRecordFilterRepository) store(filter *entity.RecordFilter) error {
@@ -256,7 +265,7 @@ func TestRecordFilterUsecase_CreateRejectsWhenLimitExceeded(t *testing.T) {
 	repo := newStubRecordFilterRepository()
 	for range info.RecordFilterMaxPerUser {
 		id := uuid.NewV4()
-		payload, err := gzipBytes([]byte(`{"schema_version":3,"filter":{"title":""}}`))
+		payload, err := utils.GzipBytes([]byte(`{"schema_version":3,"filter":{"title":""}}`))
 		require.NoError(t, err)
 		filter, err := entity.RestoreRecordFilter(id[:], 10, "条件", payload, false, time.Now(), time.Now())
 		require.NoError(t, err)
@@ -352,6 +361,35 @@ func TestRecordFilterUsecase_UpdateDoesNotRecreateConcurrentlyDeletedFilter(t *t
 	// Then: 削除を取り消さず、未検出として扱う
 	assert.ErrorIs(t, err, ErrRecordFilterNotFound)
 	assert.Empty(t, repo.filters)
+}
+
+func TestRecordFilterUsecase_UpdateReturnsNotFoundWhenDeletedBeforeRefetch(t *testing.T) {
+	// Given: 更新直後、再取得前に別リクエストが同じフィルタを削除する
+	ctx := context.Background()
+	repo := newStubRecordFilterRepository()
+	uc := newRecordFilterUsecaseForTest(repo)
+	created, err := uc.Create(ctx, 10, &RecordFilterInput{
+		Name:          "条件",
+		FilterType:    RecordFilterTypeStandard,
+		SchemaVersion: 3,
+		Filter:        []byte(`{"title":""}`),
+	})
+	require.NoError(t, err)
+	repo.afterUpdate = func() {
+		repo.afterUpdate = nil
+		require.NoError(t, uc.Delete(ctx, 10, created.ID))
+	}
+
+	// When
+	_, err = uc.Update(ctx, 10, created.ID, &RecordFilterInput{
+		Name:          "更新後",
+		FilterType:    RecordFilterTypeStandard,
+		SchemaVersion: 3,
+		Filter:        []byte(`{"title":""}`),
+	})
+
+	// Then: リポジトリのエラーではなくユースケースの未検出エラーとして返す
+	assert.ErrorIs(t, err, ErrRecordFilterNotFound)
 }
 
 func TestRecordFilterUsecase_CreateReturnsUserNotFoundWhenUserIsDeleted(t *testing.T) {

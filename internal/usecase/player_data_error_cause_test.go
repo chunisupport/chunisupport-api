@@ -37,7 +37,7 @@ func TestPlayerDataErrors_原因エラーを保持する(t *testing.T) {
 	}
 }
 
-func TestEnsurePlayer_古い取得日時は原因エラーを保持する(t *testing.T) {
+func TestPreparePlayer_古い取得日時は原因エラーを保持する(t *testing.T) {
 	// Given
 	collectedAt := time.Date(2026, 8, 7, 10, 0, 0, 0, time.UTC)
 	playerRepo := &stubPlayerRepositoryForPlayerData{foundPlayer: &entity.Player{
@@ -48,7 +48,7 @@ func TestEnsurePlayer_古い取得日時は原因エラーを保持する(t *tes
 	user := &entity.User{ID: 1, Username: usernametest.New(t, "playerdatatest")}
 
 	// When
-	_, _, err := uc.ensurePlayer(context.Background(), nil, user, playerRepo.foundPlayer, &PlayerDataSummaryInput{
+	_, _, err := uc.preparePlayer(context.Background(), nil, user, playerRepo.foundPlayer, &PlayerDataSummaryInput{
 		Name: "登録済み", Level: 1, OfficialRating: 17.25, OfficialOverpower: 12345.67,
 	}, collectedAt.Add(-time.Hour))
 

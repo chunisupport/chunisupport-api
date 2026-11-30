@@ -3,10 +3,13 @@ package songcatalog
 
 import (
 	"cmp"
+	"iter"
+	"maps"
 	"slices"
 	"time"
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
+	"github.com/chunisupport/chunisupport-api/internal/domain/service"
 )
 
 // Catalog はDBの同一時点から読み取った楽曲・譜面と、その世代の更新時刻をまとめた不変のスナップショットです。
@@ -17,6 +20,19 @@ type Catalog struct {
 	songs          []*entity.Song
 	worldsendSongs []*entity.WorldsendSongWithChart
 	updatedAt      *time.Time
+	// overpowerTotal と songMaxOverpowers は OVER POWER 割合の分母です。
+	// 楽曲と同じ世代で算出するため、楽曲の差し替えと分母の更新がずれません。
+	overpowerTotal    float64
+	songMaxOverpowers map[int]SongMaxOverpower
+}
+
+// SongMaxOverpower は有効な通常楽曲1曲の理論値OVER POWERです。
+type SongMaxOverpower struct {
+	// All は全譜面のうち最大定数の譜面から求めた値です。
+	All float64
+	// WithoutUltima はULTIMAを除いた譜面から求めた値で、ULTIMAだけ未解禁の楽曲に使います。
+	// ULTIMA以外の譜面がない楽曲は0です（分子にも通常譜面が残らないため分母と整合します）。
+	WithoutUltima float64
 }
 
 // New は世代番号・通常楽曲・WORLD'S END楽曲・更新時刻からスナップショットを生成します。
@@ -31,12 +47,44 @@ func New(revision uint64, songs []*entity.Song, worldsendSongs []*entity.Worldse
 	slices.SortStableFunc(clonedWorldsendSongs, func(a, b *entity.WorldsendSongWithChart) int {
 		return cmp.Compare(a.Song.ID, b.Song.ID)
 	})
-	return &Catalog{
-		revision:       revision,
-		songs:          clonedSongs,
-		worldsendSongs: clonedWorldsendSongs,
-		updatedAt:      cloneTime(updatedAt),
+	catalog := &Catalog{
+		revision:          revision,
+		songs:             clonedSongs,
+		worldsendSongs:    clonedWorldsendSongs,
+		updatedAt:         cloneTime(updatedAt),
+		songMaxOverpowers: make(map[int]SongMaxOverpower, len(clonedSongs)),
 	}
+	for _, song := range clonedSongs {
+		if !song.IsActive() {
+			continue
+		}
+		var maxConst, maxConstWithoutUltima float64
+		for _, chart := range song.Charts {
+			constant := chart.Const.Float64()
+			maxConst = max(maxConst, constant)
+			if chart.DifficultyID != entity.DifficultyIDUltima {
+				maxConstWithoutUltima = max(maxConstWithoutUltima, constant)
+			}
+		}
+		maxOverpower := SongMaxOverpower{
+			All:           service.CalcSongMaxOP(maxConst),
+			WithoutUltima: service.CalcSongMaxOP(maxConstWithoutUltima),
+		}
+		catalog.songMaxOverpowers[song.ID] = maxOverpower
+		catalog.overpowerTotal += maxOverpower.All
+	}
+	return catalog
+}
+
+// OverpowerTotal は有効な通常楽曲すべての理論値OVER POWERの合計を返します。
+func (c *Catalog) OverpowerTotal() float64 {
+	return c.overpowerTotal
+}
+
+// SongMaxOverpowers は有効な通常楽曲ごとの理論値OVER POWERを列挙します。
+// 不変の内部データを複製せずに読み取らせるため、マップではなくイテレータで返します。
+func (c *Catalog) SongMaxOverpowers() iter.Seq2[int, SongMaxOverpower] {
+	return maps.All(c.songMaxOverpowers)
 }
 
 // Revision はスナップショットを構築したときのDB上の変更世代を返します。

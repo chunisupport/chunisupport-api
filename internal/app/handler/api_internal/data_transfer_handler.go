@@ -23,7 +23,7 @@ func NewDataTransferHandler(transferUsecase usecase.UserDataTransferUsecase) *Da
 }
 
 func (handler *DataTransferHandler) Export(context *echo.Context) error {
-	user, err := getUserEntityFromContext(context)
+	user, err := getUser(context)
 	if err != nil {
 		return err
 	}
@@ -39,7 +39,7 @@ func (handler *DataTransferHandler) Export(context *echo.Context) error {
 }
 
 func (handler *DataTransferHandler) Validate(context *echo.Context) error {
-	user, err := getUserEntityFromContext(context)
+	user, err := getUser(context)
 	if err != nil {
 		return err
 	}
@@ -56,7 +56,7 @@ func (handler *DataTransferHandler) Validate(context *echo.Context) error {
 }
 
 func (handler *DataTransferHandler) Import(context *echo.Context) error {
-	user, err := getUserEntityFromContext(context)
+	user, err := getUser(context)
 	if err != nil {
 		return err
 	}
