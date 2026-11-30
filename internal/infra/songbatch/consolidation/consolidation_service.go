@@ -1,4 +1,4 @@
-// Package consolidation は取り込み済みの楽曲データソースを SQLite ワークスペースで統合し、MySQL へ同期します。
+// Package consolidation は取り込み済みの楽曲データソースを 楽曲ワークスペースで統合し、MySQL へ同期します。
 package consolidation
 
 import (
@@ -60,7 +60,7 @@ func NewConsolidationService(
 	}
 }
 
-// BuildWorkspace は対象データソースを SQLite ワークスペースに取り込みます。
+// BuildWorkspace は対象データソースを 楽曲ワークスペースに取り込みます。
 func (s *ConsolidationService) BuildWorkspace(ctx context.Context) (*songchart.SongChartWorkspace, error) {
 	target := make([]songbatch.DataSourceType, 0, len(s.datasources))
 	for _, sourceName := range s.datasources {

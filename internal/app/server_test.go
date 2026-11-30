@@ -5,30 +5,48 @@ import (
 	"context"
 	"net/http"
 	"net/http/httptest"
+	"sync/atomic"
 	"testing"
 	"time"
 
 	"github.com/chunisupport/chunisupport-api/internal/config"
 	"github.com/chunisupport/chunisupport-api/internal/info"
 	infra "github.com/chunisupport/chunisupport-api/internal/infra/repository"
+	"github.com/chunisupport/chunisupport-api/internal/testutil/mysqltest"
 	"github.com/jmoiron/sqlx"
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
 )
 
 var testDataTransferHMACSecret = []byte("0123456789abcdef0123456789abcdef")
 
-// shutdownOrderBatchJobs は Wait 実行時点でDBがまだ利用可能かを記録するスタブです。
-// Shutdown が DB を閉じる前に Wait を終える順序の逆転を検知するために使います。
+type shutdownTestDB struct {
+	closed atomic.Bool
+}
+
+func (db *shutdownTestDB) Close() error {
+	db.closed.Store(true)
+	return nil
+}
+
+// shutdownOrderBatchJobs は Wait に入った時点で DB が閉じられているかを記録します。
 type shutdownOrderBatchJobs struct {
-	db      *sqlx.DB
-	pingErr chan error
+	db           *shutdownTestDB
+	closedAtWait chan bool
 }
 
 func (s *shutdownOrderBatchJobs) Wait() {
-	s.pingErr <- s.db.Ping()
+	s.closedAtWait <- s.db.closed.Load()
+}
+
+// newUnopenedDatabase はネットワーク接続を確立せずに MySQL の接続ハンドルを作ります。
+func newUnopenedDatabase(t *testing.T) *sqlx.DB {
+	t.Helper()
+	db, err := sqlx.Open("mysql", "")
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	return db
 }
 
 // blockingBatchJobs は Wait の終了をテスト側のチャネルで制御するスタブです。
@@ -56,11 +74,8 @@ func TestServerAddress(t *testing.T) {
 
 func TestNewServer_メンテナンス状態を復元できなければ起動準備に失敗する(t *testing.T) {
 	// Given
-	database, err := sqlx.Open("sqlite", ":memory:")
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		require.NoError(t, database.Close())
-	})
+	database := newUnopenedDatabase(t)
+	require.NoError(t, database.Close())
 
 	// When
 	server, err := NewServer(
@@ -88,11 +103,7 @@ func TestNewServer_メンテナンス状態を復元できなければ起動準�
 
 func TestNewServer_起動期限が切れていたらメンテナンス状態を読み込めない(t *testing.T) {
 	// Given
-	database, err := sqlx.Open("sqlite", ":memory:")
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		require.NoError(t, database.Close())
-	})
+	database := newUnopenedDatabase(t)
 	lifetimeCtx := context.Background()
 	startupCtx, cancel := context.WithDeadline(lifetimeCtx, time.Now().Add(-time.Second))
 	defer cancel()
@@ -140,28 +151,11 @@ func TestServer_Start_待受開始前にキャンセルされたら起動しな�
 
 func TestNewRouter_永続化済みメンテナンス状態を全体へ適用する(t *testing.T) {
 	// Given
-	database, err := sqlx.Open("sqlite", ":memory:")
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		require.NoError(t, database.Close())
-	})
-	_, err = database.Exec(`
-		CREATE TABLE system_maintenance (
-			id INTEGER NOT NULL PRIMARY KEY,
-			enabled BOOLEAN NOT NULL,
-			comment TEXT NOT NULL,
-			updated_by_user_id INTEGER NULL,
-			updated_at DATETIME NOT NULL
-		)
-	`)
-	require.NoError(t, err)
-	_, err = database.Exec(
-		`INSERT INTO system_maintenance (id, enabled, comment, updated_by_user_id, updated_at)
-		 VALUES (?, ?, ?, ?, ?)`,
-		1,
+	database := mysqltest.NewDatabase(t, "")
+	_, err := database.Exec(
+		`UPDATE system_maintenance SET enabled = ?, comment = ?, updated_at = ? WHERE id = 1`,
 		true,
 		"データ更新中です",
-		nil,
 		time.Date(2026, time.July, 26, 3, 30, 0, 0, time.UTC),
 	)
 	require.NoError(t, err)
@@ -228,33 +222,28 @@ func TestNewRouter_永続化済みメンテナンス状態を全体へ適用す�
 }
 
 func TestServerShutdown_バッチ終了後にDBを閉じてキャンセルを通知する(t *testing.T) {
-	// Given: 実ネットリスンを使わない直接構築のサーバーと記録用sqlite
-	database, err := sqlx.Open("sqlite", ":memory:")
-	require.NoError(t, err)
-	// Shutdown が DB を閉じるため、後片付けの二重 Close は結果を無視する。
-	t.Cleanup(func() {
-		_ = database.Close()
-	})
+	// Given: 実ネットリスンを使わない直接構築のサーバーとDB のクローズを記録するスタブ
+	database := &shutdownTestDB{}
 	cancelNotified := make(chan struct{}, 1)
-	pingErr := make(chan error, 1)
+	closedAtWait := make(chan bool, 1)
 	server := &Server{
 		db: database,
 		cancelBatchJobs: func() {
 			cancelNotified <- struct{}{}
 		},
 		batchJobs: []backgroundBatchJobs{
-			&shutdownOrderBatchJobs{db: database, pingErr: pingErr},
+			&shutdownOrderBatchJobs{db: database, closedAtWait: closedAtWait},
 		},
 	}
 
 	// When: 正常コンテキストで停止する
-	err = server.Shutdown(context.Background())
+	err := server.Shutdown(context.Background())
 
 	// Then: エラーなく停止する
 	require.NoError(t, err)
 	// Then: Wait 実行時点では DB がまだ利用可能だった（順序逆転があれば失敗する）
-	require.Len(t, pingErr, 1)
-	assert.NoError(t, <-pingErr)
+	require.Len(t, closedAtWait, 1)
+	assert.False(t, <-closedAtWait)
 	// Then: バッチのキャンセルが通知された（cancel 呼び出しの削除を検知する）
 	select {
 	case <-cancelNotified:
@@ -262,17 +251,12 @@ func TestServerShutdown_バッチ終了後にDBを閉じてキャンセルを通
 		assert.Fail(t, "バッチのキャンセルが通知されませんでした")
 	}
 	// Then: 終了後は DB が閉じられている
-	assert.Error(t, database.Ping())
+	assert.True(t, database.closed.Load())
 }
 
 func TestServerShutdown_バッチ待ちがctx期限で失敗してもDBを閉じる(t *testing.T) {
-	// Given: 終了しないバッチと記録用sqlite（実時間の待機は使わない）
-	database, err := sqlx.Open("sqlite", ":memory:")
-	require.NoError(t, err)
-	// Shutdown が DB を閉じるため、後片付けの二重 Close は結果を無視する。
-	t.Cleanup(func() {
-		_ = database.Close()
-	})
+	// Given: 終了しないバッチとDB のクローズを記録するスタブ（実時間の待機は使わない）
+	database := &shutdownTestDB{}
 	release := make(chan struct{})
 	exited := make(chan struct{})
 	// Shutdown 前に失敗しても Wait を取り残さないため、解放だけを保証する。
@@ -297,7 +281,7 @@ func TestServerShutdown_バッチ待ちがctx期限で失敗してもDBを閉じ
 	cancel()
 
 	// When: 終了しないバッチを期限切れコンテキストで停止する
-	err = server.Shutdown(ctx)
+	err := server.Shutdown(ctx)
 	released = true
 	close(release)
 
@@ -311,19 +295,16 @@ func TestServerShutdown_バッチ待ちがctx期限で失敗してもDBを閉じ
 		assert.Fail(t, "バッチのキャンセルが通知されませんでした")
 	}
 	// Then: 期限切れでも DB は閉じられている
-	assert.Error(t, database.Ping())
+	assert.True(t, database.closed.Load())
 
 	// When: 残ったバッチを解放してゴルーチンの終了を待つ（リーク防止）
 	<-exited
 }
 
 func TestStartSongCatalogWatcher_コンテキスト終了で停止しWaitが戻る(t *testing.T) {
-	// Given: 楽曲テーブルのないDB（初回構築は失敗する）
-	database, err := sqlx.Open("sqlite", ":memory:")
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		require.NoError(t, database.Close())
-	})
+	// Given: クローズ済みの DB（初回構築は失敗する）
+	database := newUnopenedDatabase(t)
+	require.NoError(t, database.Close())
 	ctx, cancel := context.WithCancel(context.Background())
 	songCatalog := infra.NewSongCatalogProvider(database)
 	watcher := startBackgroundWatcher(func() { songCatalog.Run(ctx, info.SongCatalogRevisionPollInterval) })

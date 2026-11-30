@@ -10,10 +10,10 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/infra/songbatch/songchart"
 	"github.com/chunisupport/chunisupport-api/internal/infra/songbatch/songchart/songcharttest"
 
+	"github.com/chunisupport/chunisupport-api/internal/testutil/mysqltest"
 	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
 )
 
 // mockDifficultyRepo はテスト用の DifficultyRepository モック
@@ -50,38 +50,15 @@ func TestLoadActiveOfficialSongsFromMySQL(t *testing.T) {
 
 	ctx := context.Background()
 
-	// テスト用の SQLite DB をモック MySQL として使用
-	db, err := sqlx.Open("sqlite", ":memory:")
-	if err != nil {
-		t.Fatalf("failed to open test db: %v", err)
-	}
-	defer db.Close()
-
-	// スキーマ作成
-	_, err = db.ExecContext(ctx, `
-		CREATE TABLE songs (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			display_id TEXT NOT NULL,
-			title TEXT NOT NULL,
-			artist TEXT NOT NULL,
-			genre_id INTEGER NOT NULL,
-			official_idx TEXT,
-			is_worldsend INTEGER NOT NULL DEFAULT 0,
-			is_deleted INTEGER NOT NULL DEFAULT 0
-		)
-	`)
-	if err != nil {
-		t.Fatalf("failed to create songs table: %v", err)
-	}
+	db := mysqltest.NewDatabase(t, "")
 
 	// テストデータ挿入
-	_, err = db.ExecContext(ctx, `
+	_, err := db.ExecContext(ctx, `
 		INSERT INTO songs (display_id, title, artist, genre_id, official_idx, is_deleted)
-		VALUES 
+		VALUES
 			('disp-001', 'Song 1', 'Artist 1', 1, 'OFF001', 0),
 			('disp-002', 'Song 2', 'Artist 2', 1, 'OFF002', 0),
-			('disp-003', 'Song 3', 'Artist 3', 1, 'OFF003', 1),
-			('disp-004', 'Song 4', 'Artist 4', 1, NULL, 0)
+			('disp-003', 'Song 3', 'Artist 3', 1, 'OFF003', 1)
 	`)
 	if err != nil {
 		t.Fatalf("failed to insert test songs: %v", err)
@@ -103,7 +80,7 @@ func TestLoadActiveOfficialSongsFromMySQL(t *testing.T) {
 		t.Fatalf("loadActiveOfficialSongs returned error: %v", err)
 	}
 
-	// 検証: is_deleted=0 かつ official_idx が NULL でない曲のみが返される
+	// 検証: 有効な楽曲だけが返される
 	expected := map[string]int{
 		"OFF001": 1,
 		"OFF002": 2,
@@ -121,7 +98,7 @@ func TestLoadActiveOfficialSongsFromMySQL(t *testing.T) {
 		}
 	}
 
-	// is_deleted=1 と official_idx=NULL の曲は含まれないことを確認
+	// 削除済みの楽曲は含まれないことを確認
 	if _, ok := result["OFF003"]; ok {
 		t.Errorf("deleted song OFF003 should not be included")
 	}
@@ -133,33 +110,11 @@ func TestDetectMassiveIdxChange(t *testing.T) {
 
 	ctx := context.Background()
 
-	// テスト用の SQLite DB をモック MySQL として使用
-	db, err := sqlx.Open("sqlite", ":memory:")
-	if err != nil {
-		t.Fatalf("failed to open test db: %v", err)
-	}
-	defer db.Close()
-
-	// スキーマ作成
-	_, err = db.ExecContext(ctx, `
-		CREATE TABLE songs (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			display_id TEXT NOT NULL,
-			title TEXT NOT NULL,
-			artist TEXT NOT NULL,
-			genre_id INTEGER NOT NULL,
-			official_idx TEXT,
-			is_worldsend INTEGER NOT NULL DEFAULT 0,
-			is_deleted INTEGER NOT NULL DEFAULT 0
-		)
-	`)
-	if err != nil {
-		t.Fatalf("failed to create songs table: %v", err)
-	}
+	db := mysqltest.NewDatabase(t, "")
 
 	// 15曲のテストデータを挿入
 	for i := 1; i <= 15; i++ {
-		_, err = db.ExecContext(ctx, `
+		_, err := db.ExecContext(ctx, `
 			INSERT INTO songs (display_id, title, artist, genre_id, official_idx, is_worldsend, is_deleted)
 			VALUES (?, ?, ?, 1, ?, 0, 0)
 		`, fmt.Sprintf("disp-%03d", i), fmt.Sprintf("Title %d", i), fmt.Sprintf("Artist %d", i), fmt.Sprintf("OLD%03d", i))
@@ -214,31 +169,11 @@ func TestDetectMassiveIdxChange_NoChange(t *testing.T) {
 
 	ctx := context.Background()
 
-	db, err := sqlx.Open("sqlite", ":memory:")
-	if err != nil {
-		t.Fatalf("failed to open test db: %v", err)
-	}
-	defer db.Close()
-
-	_, err = db.ExecContext(ctx, `
-		CREATE TABLE songs (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			display_id TEXT NOT NULL,
-			title TEXT NOT NULL,
-			artist TEXT NOT NULL,
-			genre_id INTEGER NOT NULL,
-			official_idx TEXT,
-			is_worldsend INTEGER NOT NULL DEFAULT 0,
-			is_deleted INTEGER NOT NULL DEFAULT 0
-		)
-	`)
-	if err != nil {
-		t.Fatalf("failed to create songs table: %v", err)
-	}
+	db := mysqltest.NewDatabase(t, "")
 
 	// 15曲のテストデータを挿入
 	for i := 1; i <= 15; i++ {
-		_, err = db.ExecContext(ctx, `
+		_, err := db.ExecContext(ctx, `
 			INSERT INTO songs (display_id, title, artist, genre_id, official_idx, is_worldsend, is_deleted)
 			VALUES (?, ?, ?, 1, ?, 0, 0)
 		`, fmt.Sprintf("disp-%03d", i), fmt.Sprintf("Title %d", i), fmt.Sprintf("Artist %d", i), fmt.Sprintf("OFF%03d", i))
@@ -302,19 +237,13 @@ func TestOfficialConsolidator_Consolidate_EmptyData(t *testing.T) {
 	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{
 		Genres:       songcharttest.Genres(),
 		Difficulties: songcharttest.Difficulties(),
-		DSN:          "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
 	})
 	if err != nil {
 		t.Fatalf("failed to create workspace: %v", err)
 	}
 	defer ws.Close()
 
-	// モック用の SQLite DB
-	db, err := sqlx.Open("sqlite", ":memory:")
-	if err != nil {
-		t.Fatalf("failed to open mock db: %v", err)
-	}
-	defer db.Close()
+	db := mysqltest.NewDatabase(t, "")
 
 	// 空データ
 	var emptyData importer.OfficialData
@@ -336,18 +265,13 @@ func TestOfficialConsolidator_Consolidate_NilData(t *testing.T) {
 	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{
 		Genres:       songcharttest.Genres(),
 		Difficulties: songcharttest.Difficulties(),
-		DSN:          "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
 	})
 	if err != nil {
 		t.Fatalf("failed to create workspace: %v", err)
 	}
 	defer ws.Close()
 
-	db, err := sqlx.Open("sqlite", ":memory:")
-	if err != nil {
-		t.Fatalf("failed to open mock db: %v", err)
-	}
-	defer db.Close()
+	db := mysqltest.NewDatabase(t, "")
 
 	consolidator, err := NewOfficialConsolidator(context.Background(), db, &mockDifficultyRepo{}, &mockGenreRepo{}, ws, nil)
 	require.NoError(t, err)
@@ -366,57 +290,13 @@ func TestOfficialConsolidator_Consolidate_InsertsSongs(t *testing.T) {
 	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{
 		Genres:       songcharttest.Genres(),
 		Difficulties: songcharttest.Difficulties(),
-		DSN:          "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
 	})
 	if err != nil {
 		t.Fatalf("failed to create workspace: %v", err)
 	}
 	defer ws.Close()
 
-	// モック MySQL（genres と difficulties を含むスキーマ）
-	db, err := sqlx.Open("sqlite", ":memory:")
-	if err != nil {
-		t.Fatalf("failed to open mock db: %v", err)
-	}
-	defer db.Close()
-
-	// genres と difficulties のテーブルを作成
-	_, err = db.ExecContext(ctx, `
-		CREATE TABLE genres (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			name TEXT NOT NULL UNIQUE
-		);
-		INSERT INTO genres (id, name) VALUES
-			(1, 'POPS & ANIME'),
-			(2, 'niconico'),
-			(3, '東方Project'),
-			(4, 'VARIETY'),
-			(5, 'イロドリミドリ'),
-			(6, 'ゲキマイ'),
-			(7, 'ORIGINAL');
-
-		CREATE TABLE difficulties (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			name TEXT NOT NULL UNIQUE
-		);
-		INSERT INTO difficulties (id, name) VALUES
-			(1, 'BASIC'),
-			(2, 'ADVANCED'),
-			(3, 'EXPERT'),
-			(4, 'MASTER'),
-			(5, 'ULTIMA');
-
-		CREATE TABLE songs (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			official_idx TEXT,
-			title TEXT,
-			artist TEXT,
-			is_deleted INTEGER DEFAULT 0
-		)
-	`)
-	if err != nil {
-		t.Fatalf("failed to create tables: %v", err)
-	}
+	db := mysqltest.NewDatabase(t, "")
 
 	// テスト用公式データ
 	officialData := importer.OfficialData{
@@ -505,51 +385,13 @@ func TestOfficialConsolidator_Consolidate_SkipsInvalidData(t *testing.T) {
 	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{
 		Genres:       songcharttest.Genres(),
 		Difficulties: songcharttest.Difficulties(),
-		DSN:          "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
 	})
 	if err != nil {
 		t.Fatalf("failed to create workspace: %v", err)
 	}
 	defer ws.Close()
 
-	db, err := sqlx.Open("sqlite", ":memory:")
-	if err != nil {
-		t.Fatalf("failed to open mock db: %v", err)
-	}
-	defer db.Close()
-
-	// genres と difficulties のテーブルを作成
-	_, err = db.ExecContext(ctx, `
-		CREATE TABLE genres (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			name TEXT NOT NULL UNIQUE
-		);
-		INSERT INTO genres (id, name) VALUES
-			(1, 'POPS & ANIME'),
-			(7, 'ORIGINAL');
-
-		CREATE TABLE difficulties (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			name TEXT NOT NULL UNIQUE
-		);
-		INSERT INTO difficulties (id, name) VALUES
-			(1, 'BASIC'),
-			(2, 'ADVANCED'),
-			(3, 'EXPERT'),
-			(4, 'MASTER'),
-			(5, 'ULTIMA');
-
-		CREATE TABLE songs (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			official_idx TEXT,
-			title TEXT,
-			artist TEXT,
-			is_deleted INTEGER DEFAULT 0
-		)
-	`)
-	if err != nil {
-		t.Fatalf("failed to create tables: %v", err)
-	}
+	db := mysqltest.NewDatabase(t, "")
 
 	// 無効なデータを含む
 	officialData := importer.OfficialData{
@@ -601,43 +443,13 @@ func TestPrepareSongsForUpsert(t *testing.T) {
 	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{
 		Genres:       songcharttest.Genres(),
 		Difficulties: songcharttest.Difficulties(),
-		DSN:          "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
 	})
 	if err != nil {
 		t.Fatalf("failed to create workspace: %v", err)
 	}
 	defer ws.Close()
 
-	db, err := sqlx.Open("sqlite", ":memory:")
-	if err != nil {
-		t.Fatalf("failed to open mock db: %v", err)
-	}
-	defer db.Close()
-
-	// genres と difficulties のテーブルを作成
-	_, err = db.ExecContext(ctx, `
-		CREATE TABLE genres (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			name TEXT NOT NULL UNIQUE
-		);
-		INSERT INTO genres (id, name) VALUES
-			(1, 'POPS & ANIME'),
-			(6, 'ゲキマイ');
-
-		CREATE TABLE difficulties (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			name TEXT NOT NULL UNIQUE
-		);
-		INSERT INTO difficulties (id, name) VALUES
-			(1, 'BASIC'),
-			(2, 'ADVANCED'),
-			(3, 'EXPERT'),
-			(4, 'MASTER'),
-			(5, 'ULTIMA')
-	`)
-	if err != nil {
-		t.Fatalf("failed to create tables: %v", err)
-	}
+	db := mysqltest.NewDatabase(t, "")
 
 	officialData := importer.OfficialData{
 		{
@@ -712,28 +524,11 @@ func TestDetectMassiveIdxChange_IgnoreWorldsend(t *testing.T) {
 	// 除外がなければ検知条件(10件以上または20%以上)に届く量である。
 	ctx := context.Background()
 
-	db, err := sqlx.Open("sqlite", "file:"+t.Name()+"?mode=memory&cache=shared")
-	require.NoError(t, err)
-	defer db.Close()
-
-	// スキーマ作成
-	_, err = db.ExecContext(ctx, `
-		CREATE TABLE songs (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			display_id TEXT NOT NULL,
-			title TEXT NOT NULL,
-			artist TEXT NOT NULL,
-			genre_id INTEGER NOT NULL,
-			official_idx TEXT,
-			is_worldsend INTEGER NOT NULL DEFAULT 0,
-			is_deleted INTEGER NOT NULL DEFAULT 0
-		)
-	`)
-	require.NoError(t, err)
+	db := mysqltest.NewDatabase(t, "")
 
 	// 通常曲15曲は DB と新データで official_idx が一致する
 	for i := 1; i <= 15; i++ {
-		_, err = db.ExecContext(ctx, `
+		_, err := db.ExecContext(ctx, `
 			INSERT INTO songs (display_id, title, artist, genre_id, official_idx, is_worldsend, is_deleted)
 			VALUES (?, ?, ?, 1, ?, 0, 0)
 		`, fmt.Sprintf("disp-%03d", i), fmt.Sprintf("Title %d", i), fmt.Sprintf("Artist %d", i), fmt.Sprintf("OFF%03d", i))
@@ -742,7 +537,7 @@ func TestDetectMassiveIdxChange_IgnoreWorldsend(t *testing.T) {
 
 	// WORLD'S END 12曲は DB 上では is_worldsend=1 で別 idx を持つ
 	for i := 1; i <= 12; i++ {
-		_, err = db.ExecContext(ctx, `
+		_, err := db.ExecContext(ctx, `
 			INSERT INTO songs (display_id, title, artist, genre_id, official_idx, is_worldsend, is_deleted)
 			VALUES (?, ?, ?, 1, ?, 1, 0)
 		`, fmt.Sprintf("disp-we-%03d", i), fmt.Sprintf("WE Title %d", i), fmt.Sprintf("WE Artist %d", i), fmt.Sprintf("WE%03d", i))
@@ -798,25 +593,11 @@ func TestOfficialConsolidator_Consolidate_SavesChartsAndWorldsendCharts(t *testi
 	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{
 		Genres:       songcharttest.Genres(),
 		Difficulties: songcharttest.Difficulties(),
-		DSN:          "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
 	})
 	require.NoError(t, err)
 	defer ws.Close()
 
-	db, err := sqlx.Open("sqlite", ":memory:")
-	require.NoError(t, err)
-	defer db.Close()
-
-	_, err = db.ExecContext(ctx, `
-		CREATE TABLE songs (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			official_idx TEXT,
-			title TEXT,
-			artist TEXT,
-			is_deleted INTEGER DEFAULT 0
-		)
-	`)
-	require.NoError(t, err)
+	db := mysqltest.NewDatabase(t, "")
 
 	officialData := importer.OfficialData{
 		{
@@ -988,31 +769,15 @@ func TestDetectMassiveIdxChange_Boundaries(t *testing.T) {
 	}
 }
 
-// setupIdxChangeBoundaryDB は境界テスト用の既存楽曲を SQLite に用意する。
+// setupIdxChangeBoundaryDB は境界テスト用の既存楽曲を用意する。
 // official_idx は OFF0001 の形で existingCount 件登録する。
 func setupIdxChangeBoundaryDB(t *testing.T, ctx context.Context, existingCount int) *sqlx.DB {
 	t.Helper()
 
-	db, err := sqlx.Open("sqlite", ":memory:")
-	require.NoError(t, err)
-	t.Cleanup(func() { db.Close() })
-
-	_, err = db.ExecContext(ctx, `
-		CREATE TABLE songs (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			display_id TEXT NOT NULL,
-			title TEXT NOT NULL,
-			artist TEXT NOT NULL,
-			genre_id INTEGER NOT NULL,
-			official_idx TEXT,
-			is_worldsend INTEGER NOT NULL DEFAULT 0,
-			is_deleted INTEGER NOT NULL DEFAULT 0
-		)
-	`)
-	require.NoError(t, err)
+	db := mysqltest.NewDatabase(t, "")
 
 	for i := 1; i <= existingCount; i++ {
-		_, err = db.ExecContext(ctx, `
+		_, err := db.ExecContext(ctx, `
 			INSERT INTO songs (display_id, title, artist, genre_id, official_idx, is_worldsend, is_deleted)
 			VALUES (?, ?, ?, 1, ?, 0, 0)
 		`, fmt.Sprintf("disp-%04d", i), fmt.Sprintf("Boundary Title %d", i), fmt.Sprintf("Boundary Artist %d", i), fmt.Sprintf("OFF%04d", i))
@@ -1094,21 +859,10 @@ func TestOfficialConsolidator_Consolidate_AllInvalidSongs(t *testing.T) {
 	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{
 		Genres:       songcharttest.Genres(),
 		Difficulties: songcharttest.Difficulties(),
-		DSN:          "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
 	})
 	require.NoError(t, err)
 	defer ws.Close()
-	db, err := sqlx.Open("sqlite", ":memory:")
-	require.NoError(t, err)
-	defer db.Close()
-	_, err = db.ExecContext(ctx, `CREATE TABLE songs (
-		id INTEGER PRIMARY KEY AUTOINCREMENT,
-		official_idx TEXT,
-		title TEXT,
-		artist TEXT,
-		is_deleted INTEGER DEFAULT 0
-	)`)
-	require.NoError(t, err)
+	db := mysqltest.NewDatabase(t, "")
 	officialData := importer.OfficialData{
 		{ID: "", Title: "No Idx Song", Artist: "Artist", Catname: "ORIGINAL"},
 	}

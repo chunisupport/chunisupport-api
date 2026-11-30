@@ -8,10 +8,10 @@ import (
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	domainrepo "github.com/chunisupport/chunisupport-api/internal/domain/repository"
+	"github.com/chunisupport/chunisupport-api/internal/testutil/mysqltest"
 	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
 )
 
 func TestPlayerFavoriteSongRepositoryWrapsPersistenceErrors(t *testing.T) {
@@ -23,7 +23,7 @@ func TestPlayerFavoriteSongRepositoryWrapsPersistenceErrors(t *testing.T) {
 			name: "お気に入り件数取得の永続化エラーはドメイン定義エラーになる",
 			act: func(ctx context.Context) error {
 				repo := &PlayerFavoriteSongRepository{}
-				_, err := repo.CountByPlayerID(ctx, closedSQLiteExecutor(t), 1)
+				_, err := repo.CountByPlayerID(ctx, closedDatabaseExecutor(t), 1)
 				return err
 			},
 		},
@@ -31,7 +31,7 @@ func TestPlayerFavoriteSongRepositoryWrapsPersistenceErrors(t *testing.T) {
 			name: "お気に入り存在確認の永続化エラーはドメイン定義エラーになる",
 			act: func(ctx context.Context) error {
 				repo := &PlayerFavoriteSongRepository{}
-				_, err := repo.Exists(ctx, closedSQLiteExecutor(t), 1, 1)
+				_, err := repo.Exists(ctx, closedDatabaseExecutor(t), 1, 1)
 				return err
 			},
 		},
@@ -39,21 +39,21 @@ func TestPlayerFavoriteSongRepositoryWrapsPersistenceErrors(t *testing.T) {
 			name: "お気に入り保存の永続化エラーはドメイン定義エラーになる",
 			act: func(ctx context.Context) error {
 				repo := &PlayerFavoriteSongRepository{}
-				return repo.Save(ctx, closedSQLiteExecutor(t), &entity.PlayerFavoriteSong{PlayerID: 1, SongID: 1})
+				return repo.Save(ctx, closedDatabaseExecutor(t), &entity.PlayerFavoriteSong{PlayerID: 1, SongID: 1})
 			},
 		},
 		{
 			name: "お気に入り削除の永続化エラーはドメイン定義エラーになる",
 			act: func(ctx context.Context) error {
 				repo := &PlayerFavoriteSongRepository{}
-				return repo.Delete(ctx, closedSQLiteExecutor(t), 1, 1)
+				return repo.Delete(ctx, closedDatabaseExecutor(t), 1, 1)
 			},
 		},
 		{
 			name: "楽曲単位削除の永続化エラーはドメイン定義エラーになる",
 			act: func(ctx context.Context) error {
 				repo := &PlayerFavoriteSongRepository{}
-				return repo.DeleteBySongID(ctx, closedSQLiteExecutor(t), 1)
+				return repo.DeleteBySongID(ctx, closedDatabaseExecutor(t), 1)
 			},
 		},
 	}
@@ -69,20 +69,9 @@ func TestPlayerFavoriteSongRepositoryWrapsPersistenceErrors(t *testing.T) {
 }
 
 func setupFavoriteSongTestDB(t *testing.T) *sqlx.DB {
-	db, err := sqlx.Open("sqlite", ":memory:")
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		require.NoError(t, db.Close())
-	})
-	_, err = db.Exec(`
-		CREATE TABLE player_favorite_songs (
-			player_id INTEGER NOT NULL,
-			song_id INTEGER NOT NULL,
-			created_at TEXT NOT NULL,
-			PRIMARY KEY (player_id, song_id)
-		)
-	`)
-	require.NoError(t, err)
+	db := mysqltest.NewDatabase(t, "")
+	seedPlayers(t, db, 1, 2)
+	seedSongs(t, db, 10, 20)
 	return db
 }
 

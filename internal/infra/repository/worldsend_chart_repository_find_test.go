@@ -12,8 +12,7 @@ import (
 )
 
 func TestFindByDisplayID_ScansLevelStarValueObject(t *testing.T) {
-	db := setupWorldsendUpdateDB(t)
-	defer db.Close()
+	db := setupTestDB(t)
 
 	_, err := db.Exec(`
 		INSERT INTO songs (id, display_id, title, artist, genre_id, bpm, released_at, official_idx, jacket, is_worldsend, is_new, is_deleted)
@@ -40,8 +39,7 @@ func TestFindByDisplayID_ScansLevelStarValueObject(t *testing.T) {
 }
 
 func TestFindByDisplayID_ScansNilLevelStarAsNil(t *testing.T) {
-	db := setupWorldsendUpdateDB(t)
-	defer db.Close()
+	db := setupTestDB(t)
 
 	_, err := db.Exec(`
 		INSERT INTO songs (id, display_id, title, artist, genre_id, bpm, released_at, official_idx, jacket, is_worldsend, is_new, is_deleted)
@@ -88,8 +86,7 @@ func TestWorldsendChartRepository_FindAll_削除済みと通常楽曲を絞り�
 		t.Run(tt.name, func(t *testing.T) {
 			// Given
 			// 通常楽曲にも WORLD'S END 譜面行を用意しているのは、s.is_worldsend = 1 の絞り込みを外すと一覧に混ざることを確かめるため。
-			db := setupWorldsendUpdateDB(t)
-			defer db.Close()
+			db := setupTestDB(t)
 
 			_, err := db.Exec(`
 				INSERT INTO songs (id, display_id, title, artist, genre_id, official_idx, is_worldsend, is_deleted)
@@ -158,8 +155,7 @@ func TestWorldsendChartRepository_FindByDisplayID_削除済みと通常楽曲の
 		t.Run(tt.name, func(t *testing.T) {
 			// Given
 			// 通常楽曲にも WORLD'S END 譜面行を用意しているのは、s.is_worldsend = 1 の絞り込みを外すと取得できてしまうことを確かめるため。
-			db := setupWorldsendUpdateDB(t)
-			defer db.Close()
+			db := setupTestDB(t)
 
 			_, err := db.Exec(`
 				INSERT INTO songs (id, display_id, title, artist, genre_id, official_idx, is_worldsend, is_deleted)
@@ -180,8 +176,7 @@ func TestWorldsendChartRepository_FindByDisplayID_削除済みと通常楽曲の
 			// When
 			var got *entity.WorldsendSongWithChart
 			if tt.forChange {
-				// SQLite は FOR UPDATE を解釈できないため、行ロック句だけを取り除く実行子を使う。
-				got, err = repo.FindByDisplayIDForChange(context.Background(), &worldsendLockQueryExecutor{Executor: db}, tt.displayID)
+				got, err = repo.FindByDisplayIDForChange(context.Background(), db, tt.displayID)
 			} else {
 				got, err = repo.FindByDisplayID(context.Background(), db, tt.displayID)
 			}
@@ -238,8 +233,7 @@ func TestWorldsendChartRepository_LoadsWikiPageTitle(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Given
-			db := setupWorldsendUpdateDB(t)
-			defer db.Close()
+			db := setupTestDB(t)
 
 			_, err := db.Exec(`
 				INSERT INTO songs (id, display_id, title, wiki_page_title, artist, genre_id, bpm, released_at, official_idx, jacket, is_worldsend, is_new, is_deleted)

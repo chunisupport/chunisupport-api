@@ -113,7 +113,7 @@ func TestWorldsendChartRepository_UpdateSongs_WikiPageTitle(t *testing.T) {
 	for _, tt := range wikiPageTitleBulkUpdateCases {
 		t.Run(tt.name, func(t *testing.T) {
 			// Given
-			db := setupWorldsendUpdateDB(t)
+			db := setupTestDB(t)
 			defer db.Close()
 			insertSongsForWikiPageTitleTest(t, db, true)
 			repo := &worldsendChartRepository{db: db}
@@ -152,7 +152,7 @@ func TestSongRepository_Save_WritesWikiPageTitle(t *testing.T) {
 
 func TestWorldsendChartRepository_SaveSong_WritesWikiPageTitle(t *testing.T) {
 	// Given
-	db := setupWorldsendUpdateDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 	insertSongsForWikiPageTitleTest(t, db, true)
 	repo := &worldsendChartRepository{db: db}
@@ -186,7 +186,7 @@ func TestSongRepository_Create_WritesWikiPageTitle(t *testing.T) {
 
 func TestWorldsendChartRepository_CreateSong_WritesWikiPageTitle(t *testing.T) {
 	// Given
-	db := setupWorldsendUpdateDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 	repo := &worldsendChartRepository{db: db}
 	song := newSongForWikiPageTitleTest("DISPLAY001", new("作成時タイトル"))

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"io"
 	"strings"
@@ -13,15 +14,13 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/playername"
 	"github.com/chunisupport/chunisupport-api/internal/utils"
-	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
 )
 
 func TestUserDataTransferRepositoryImportSnapshotCommitsAtomically(t *testing.T) {
-	db := newTransferRepositoryTestDB(t)
-	_, err := db.Exec("INSERT INTO users (id, player_id) VALUES (1, NULL)")
+	db := setupTestDB(t)
+	_, err := db.Exec("INSERT INTO users (id, username) VALUES (1, 'transferuser')")
 	require.NoError(t, err)
 	repo := NewUserDataTransferRepository(db)
 	snapshot := emptyTransferRepositorySnapshot(t)
@@ -42,8 +41,8 @@ func TestUserDataTransferRepositoryImportSnapshotCommitsAtomically(t *testing.T)
 }
 
 func TestUserDataTransferRepositoryImportSnapshotPersistsOfficialOverpowerPercent(t *testing.T) {
-	db := newTransferRepositoryTestDB(t)
-	_, err := db.Exec("INSERT INTO users (id, player_id) VALUES (1, NULL)")
+	db := setupTestDB(t)
+	_, err := db.Exec("INSERT INTO users (id, username) VALUES (1, 'transferuser')")
 	require.NoError(t, err)
 	repo := NewUserDataTransferRepository(db)
 	snapshot := emptyTransferRepositorySnapshot(t)
@@ -71,8 +70,8 @@ func TestUserDataTransferRepositoryImportSnapshotPersistsOfficialOverpowerPercen
 }
 
 func TestUserDataTransferRepositoryImportSnapshotPersistsPossession(t *testing.T) {
-	db := newTransferRepositoryTestDB(t)
-	_, err := db.Exec("INSERT INTO users (id, player_id) VALUES (1, NULL)")
+	db := setupTestDB(t)
+	_, err := db.Exec("INSERT INTO users (id, username) VALUES (1, 'transferuser')")
 	require.NoError(t, err)
 	repo := NewUserDataTransferRepository(db)
 	snapshot := emptyTransferRepositorySnapshot(t)
@@ -88,8 +87,8 @@ func TestUserDataTransferRepositoryImportSnapshotPersistsPossession(t *testing.T
 }
 
 func TestUserDataTransferRepositoryImportSnapshotDefaultsMissingPossessionToNormal(t *testing.T) {
-	db := newTransferRepositoryTestDB(t)
-	_, err := db.Exec("INSERT INTO users (id, player_id) VALUES (1, NULL)")
+	db := setupTestDB(t)
+	_, err := db.Exec("INSERT INTO users (id, username) VALUES (1, 'transferuser')")
 	require.NoError(t, err)
 	repo := NewUserDataTransferRepository(db)
 
@@ -102,8 +101,8 @@ func TestUserDataTransferRepositoryImportSnapshotDefaultsMissingPossessionToNorm
 }
 
 func TestUserDataTransferRepositoryExportSnapshotIncludesPossessionName(t *testing.T) {
-	db := newTransferRepositoryTestDB(t)
-	_, err := db.Exec("INSERT INTO users (id, player_id) VALUES (1, NULL)")
+	db := setupTestDB(t)
+	_, err := db.Exec("INSERT INTO users (id, username) VALUES (1, 'transferuser')")
 	require.NoError(t, err)
 	repo := NewUserDataTransferRepository(db)
 	snapshot := emptyTransferRepositorySnapshot(t)
@@ -121,10 +120,8 @@ func TestUserDataTransferRepositoryExportSnapshotIncludesPossessionName(t *testi
 
 func TestUserDataTransferRepositoryRoundTripsGoalGaugeStart(t *testing.T) {
 	// Given: ゲージのスタート位置を持つ目標を含む移行データ
-	db := newTransferRepositoryTestDB(t)
-	_, err := db.Exec("INSERT INTO users (id, player_id) VALUES (1, NULL)")
-	require.NoError(t, err)
-	_, err = db.Exec("INSERT INTO achievement_types (id, code) VALUES (8, 'overpower_percent')")
+	db := setupTestDB(t)
+	_, err := db.Exec("INSERT INTO users (id, username) VALUES (1, 'transferuser')")
 	require.NoError(t, err)
 	repo := NewUserDataTransferRepository(db)
 	snapshot := emptyTransferRepositorySnapshot(t)
@@ -153,10 +150,8 @@ func TestUserDataTransferRepositoryRoundTripsGoalGaugeStart(t *testing.T) {
 }
 
 func TestUserDataTransferRepositoryImportSnapshotCreatesUnregisteredHonor(t *testing.T) {
-	db := newTransferRepositoryTestDB(t)
-	_, err := db.Exec("INSERT INTO users (id, player_id) VALUES (1, NULL)")
-	require.NoError(t, err)
-	_, err = db.Exec("INSERT INTO honor_types (id, name) VALUES (1, 'normal'), (2, 'sp')")
+	db := setupTestDB(t)
+	_, err := db.Exec("INSERT INTO users (id, username) VALUES (1, 'transferuser')")
 	require.NoError(t, err)
 	repo := NewUserDataTransferRepository(db)
 	snapshot := emptyTransferRepositorySnapshot(t)
@@ -207,10 +202,8 @@ func TestUserDataTransferRepositoryImportSnapshotCreatesUnregisteredHonor(t *tes
 }
 
 func TestUserDataTransferRepositoryImportSnapshotReusesExistingHonor(t *testing.T) {
-	db := newTransferRepositoryTestDB(t)
-	_, err := db.Exec("INSERT INTO users (id, player_id) VALUES (1, NULL)")
-	require.NoError(t, err)
-	_, err = db.Exec("INSERT INTO honor_types (id, name) VALUES (1, 'normal')")
+	db := setupTestDB(t)
+	_, err := db.Exec("INSERT INTO users (id, username) VALUES (1, 'transferuser')")
 	require.NoError(t, err)
 	_, err = db.Exec("INSERT INTO honors (id, name, honor_type_id, image_url) VALUES (10, '登録済み称号', 1, NULL)")
 	require.NoError(t, err)
@@ -235,28 +228,25 @@ func TestUserDataTransferRepositoryImportSnapshotReusesExistingHonor(t *testing.
 }
 
 func TestUserDataTransferRepositoryImportSnapshotRollsBackWhenDestinationUserDisappears(t *testing.T) {
-	db := newTransferRepositoryTestDB(t)
+	db := setupTestDB(t)
 	repo := NewUserDataTransferRepository(db)
 	snapshot := emptyTransferRepositorySnapshot(t)
 
 	_, err := repo.ImportSnapshot(context.Background(), 999, snapshot)
 
-	require.Error(t, err)
+	require.ErrorIs(t, err, sql.ErrNoRows)
 	var playerCount int
 	require.NoError(t, db.Get(&playerCount, "SELECT COUNT(*) FROM players"))
 	assert.Zero(t, playerCount)
 }
 
 func TestUserDataTransferRepositoryImportSnapshotRollsBackAfterChildSaveFailure(t *testing.T) {
-	db := newTransferRepositoryTestDB(t)
-	_, err := db.Exec("INSERT INTO users (id, player_id) VALUES (1, NULL)")
-	require.NoError(t, err)
-	_, err = db.Exec("INSERT INTO honor_types (id, name) VALUES (1, 'normal')")
+	db := setupTestDB(t)
+	_, err := db.Exec("INSERT INTO users (id, username) VALUES (1, 'transferuser')")
 	require.NoError(t, err)
 	// フィルタ保存だけを失敗させ、先に入ったプレイヤー行がロールバックされることを検証する。
-	_, err = db.Exec("DROP TABLE record_filters")
-	require.NoError(t, err)
-	_, err = db.Exec("CREATE TABLE record_filters (id BLOB PRIMARY KEY, user_id INTEGER)")
+	_, err = db.Exec(`CREATE TRIGGER fail_record_filter_insert BEFORE INSERT ON record_filters
+		FOR EACH ROW SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'filter insert failed'`)
 	require.NoError(t, err)
 	repo := NewUserDataTransferRepository(db)
 	snapshot := emptyTransferRepositorySnapshot(t)
@@ -290,10 +280,9 @@ func TestUserDataTransferRepositoryImportSnapshotRollsBackAfterChildSaveFailure(
 }
 
 func TestUserDataTransferRepositoryExportAuxiliaryPlayerDataTreatsEmptyHonorImageURLAsUnset(t *testing.T) {
-	db := newTransferRepositoryTestDB(t)
-	_, err := db.Exec(`INSERT INTO honor_types (id, name) VALUES (1, 'normal')`)
-	require.NoError(t, err)
-	_, err = db.Exec(`INSERT INTO honors (id, name, honor_type_id, image_url) VALUES (1, '称号', 1, '')`)
+	db := setupTestDB(t)
+	seedPlayers(t, db, 10)
+	_, err := db.Exec(`INSERT INTO honors (id, name, honor_type_id, image_url) VALUES (1, '称号', 1, '')`)
 	require.NoError(t, err)
 	_, err = db.Exec(`INSERT INTO player_honors (player_id, honor_id, slot, created_at) VALUES (10, 1, 1, '2026-08-01 00:00:00')`)
 	require.NoError(t, err)
@@ -309,7 +298,8 @@ func TestUserDataTransferRepositoryExportAuxiliaryPlayerDataTreatsEmptyHonorImag
 }
 
 func TestUserDataTransferRepositoryExportAuxiliaryPlayerDataPreservesOfficialOverpowerPercent(t *testing.T) {
-	db := newTransferRepositoryTestDB(t)
+	db := setupTestDB(t)
+	seedPlayers(t, db, 10)
 	_, err := db.Exec(`INSERT INTO player_metric_histories
 		(player_id, official_rating, official_overpower, official_overpower_percent, data_collected_at)
 		VALUES (10, 17.20, 12300.00, 98.12, '2026-07-01 00:00:00')`)
@@ -326,45 +316,37 @@ func TestUserDataTransferRepositoryExportAuxiliaryPlayerDataPreservesOfficialOve
 }
 
 func TestUserDataTransferRepositoryExportExcludesDeletedSongsAndCourses(t *testing.T) {
-	db := newTransferRepositoryTestDB(t)
+	db := setupTestDB(t)
 	ctx := context.Background()
 	repo := &userDataTransferRepository{db: db}
 
 	// Given: 有効と削除済みの楽曲・コースが混在するプレイヤーデータ
-	_, err := db.Exec(`INSERT INTO songs (id, official_idx, is_deleted) VALUES
-		(1, '100', 0), (2, '200', 1), (3, '300', 0), (4, '400', 1)`)
+	seedPlayers(t, db, 10)
+	seedSongs(t, db, 1, 2, 3, 4)
+	seedCourses(t, db, 50, 60)
+	_, err := db.Exec(`UPDATE songs SET official_idx = id * 100, is_deleted = id IN (2, 4), is_worldsend = id IN (3, 4)`)
 	require.NoError(t, err)
-	_, err = db.Exec(`INSERT INTO difficulties (id, name, sort_order) VALUES (1, 'MASTER', 4)`)
-	require.NoError(t, err)
-	_, err = db.Exec(`INSERT INTO charts (id, song_id, difficulty_id, const) VALUES (10, 1, 1, 14.0), (20, 2, 1, 14.0)`)
+	_, err = db.Exec(`INSERT INTO charts (id, song_id, difficulty_id, const) VALUES (10, 1, 4, 14.0), (20, 2, 4, 14.0)`)
 	require.NoError(t, err)
 	_, err = db.Exec(`INSERT INTO worldsend_charts (id, song_id) VALUES (30, 3), (40, 4)`)
 	require.NoError(t, err)
-	_, err = db.Exec(`INSERT INTO courses (id, official_idx, is_deleted) VALUES (50, '500', 0), (60, '600', 1)`)
-	require.NoError(t, err)
-	_, err = db.Exec(`INSERT INTO clear_lamp_types (id, name) VALUES (1, 'CLEAR')`)
-	require.NoError(t, err)
-	_, err = db.Exec(`INSERT INTO combo_lamp_types (id, name) VALUES (1, 'NONE')`)
-	require.NoError(t, err)
-	_, err = db.Exec(`INSERT INTO full_chain_types (id, name) VALUES (1, 'NONE')`)
-	require.NoError(t, err)
-	_, err = db.Exec(`INSERT INTO slots (id, name) VALUES (1, 'none')`)
+	_, err = db.Exec(`UPDATE courses SET official_idx = id * 10, is_deleted = (id = 60)`)
 	require.NoError(t, err)
 	_, err = db.Exec(`INSERT INTO player_records (player_id, chart_id, score, clear_lamp_id, combo_lamp_id, full_chain_id, slot_id, slot_order, updated_at) VALUES
-		(10, 10, 1000000, 1, 1, 1, 1, NULL, '2026-08-01 00:00:00'),
-		(10, 20, 1000000, 1, 1, 1, 1, NULL, '2026-08-01 00:00:00')`)
+		(10, 10, 1000000, 2, 1, 1, 1, NULL, '2026-08-01 00:00:00'),
+		(10, 20, 1000000, 2, 1, 1, 1, NULL, '2026-08-01 00:00:00')`)
 	require.NoError(t, err)
 	_, err = db.Exec(`INSERT INTO player_record_histories (player_id, chart_id, score, clear_lamp_id, combo_lamp_id, full_chain_id, updated_at) VALUES
-		(10, 10, 990000, 1, 1, 1, '2026-07-01 00:00:00'),
-		(10, 20, 990000, 1, 1, 1, '2026-07-01 00:00:00')`)
+		(10, 10, 990000, 2, 1, 1, '2026-07-01 00:00:00'),
+		(10, 20, 990000, 2, 1, 1, '2026-07-01 00:00:00')`)
 	require.NoError(t, err)
 	_, err = db.Exec(`INSERT INTO player_worldsend_records (player_id, worldsend_chart_id, score, clear_lamp_id, combo_lamp_id, full_chain_id, updated_at) VALUES
-		(10, 30, 1000000, 1, 1, 1, '2026-08-01 00:00:00'),
-		(10, 40, 1000000, 1, 1, 1, '2026-08-01 00:00:00')`)
+		(10, 30, 1000000, 2, 1, 1, '2026-08-01 00:00:00'),
+		(10, 40, 1000000, 2, 1, 1, '2026-08-01 00:00:00')`)
 	require.NoError(t, err)
 	_, err = db.Exec(`INSERT INTO player_worldsend_record_histories (player_id, worldsend_chart_id, score, clear_lamp_id, combo_lamp_id, full_chain_id, updated_at) VALUES
-		(10, 30, 990000, 1, 1, 1, '2026-07-01 00:00:00'),
-		(10, 40, 990000, 1, 1, 1, '2026-07-01 00:00:00')`)
+		(10, 30, 990000, 2, 1, 1, '2026-07-01 00:00:00'),
+		(10, 40, 990000, 2, 1, 1, '2026-07-01 00:00:00')`)
 	require.NoError(t, err)
 	_, err = db.Exec(`INSERT INTO player_course_records (player_id, course_id, score, is_clear, combo_lamp_id, updated_at) VALUES
 		(10, 50, 1000000, 1, 1, '2026-08-01 00:00:00'),
@@ -465,8 +447,8 @@ func TestUserDataTransferRepositoryExportSnapshotRecordFilterPayload(t *testing.
 		t.Run(tt.name, func(t *testing.T) {
 			// Given: 本文を圧縮して保存済みフィルタとして保存する
 			require.Len(t, tt.raw, tt.wantRawLength)
-			db := newTransferRepositoryTestDB(t)
-			_, err := db.Exec("INSERT INTO users (id, player_id) VALUES (1, NULL)")
+			db := setupTestDB(t)
+			_, err := db.Exec("INSERT INTO users (id, username) VALUES (1, 'transferuser')")
 			require.NoError(t, err)
 			_, err = db.Exec(`INSERT INTO players (id, user_id, player_name, player_level, official_player_rating, official_overpower, created_at) VALUES (10, 1, 'テスト', 1, 0, 0, '2026-08-01 00:00:00')`)
 			require.NoError(t, err)
@@ -497,53 +479,6 @@ func TestUserDataTransferRepositoryExportSnapshotRecordFilterPayload(t *testing.
 			assert.JSONEq(t, `{"v":"`+strings.Repeat("a", 8154)+`"}`, string(exported.RecordFilters[0].Filter))
 		})
 	}
-}
-
-func newTransferRepositoryTestDB(t *testing.T) *sqlx.DB {
-	t.Helper()
-	db, err := sqlx.Open("sqlite", ":memory:")
-	require.NoError(t, err)
-	t.Cleanup(func() { _ = db.Close() })
-	statements := []string{
-		"CREATE TABLE users (id INTEGER PRIMARY KEY, player_id INTEGER NULL, updated_at DATETIME)",
-		"CREATE TABLE players (id INTEGER PRIMARY KEY AUTOINCREMENT, user_id INTEGER UNIQUE, player_name TEXT, player_level INTEGER, official_player_rating REAL, calculated_player_rating REAL, new_average_rating REAL, best_average_rating REAL, class_emblem_id INTEGER NULL, class_emblem_base_id INTEGER NULL, possession_id INTEGER NOT NULL DEFAULT 1, last_played_at DATETIME NULL, overpower_value REAL, official_overpower REAL, official_overpower_percent REAL NULL, data_collected_at DATETIME NULL, created_at DATETIME, updated_at DATETIME)",
-		"CREATE TABLE goals (id INTEGER PRIMARY KEY, user_id INTEGER, group_id INTEGER, title TEXT, achievement_type_id INTEGER, achievement_params BLOB, attributes BLOB, invert_value INTEGER, invert_percentage INTEGER, gauge_start REAL NOT NULL DEFAULT 0, apply_gauge_start_to_percentage INTEGER NOT NULL DEFAULT 0, sort_order INTEGER, created_at DATETIME)",
-		"CREATE TABLE goal_groups (id INTEGER PRIMARY KEY, user_id INTEGER, name TEXT, sort_order INTEGER, created_at DATETIME)",
-		"CREATE TABLE record_filters (id BLOB PRIMARY KEY, user_id INTEGER, name TEXT, filter_value_gzip BLOB, is_worldsend INTEGER, created_at DATETIME, updated_at DATETIME)",
-		"CREATE TABLE songs (id INTEGER PRIMARY KEY, official_idx TEXT, is_deleted INTEGER)",
-		"CREATE TABLE difficulties (id INTEGER PRIMARY KEY, name TEXT, sort_order INTEGER)",
-		"CREATE TABLE charts (id INTEGER PRIMARY KEY, song_id INTEGER, difficulty_id INTEGER, const REAL)",
-		"CREATE TABLE worldsend_charts (id INTEGER PRIMARY KEY, song_id INTEGER)",
-		"CREATE TABLE player_records (player_id INTEGER, chart_id INTEGER, score INTEGER, clear_lamp_id INTEGER, combo_lamp_id INTEGER, full_chain_id INTEGER, slot_id INTEGER, slot_order INTEGER, updated_at DATETIME)",
-		"CREATE TABLE player_record_histories (player_id INTEGER, chart_id INTEGER, score INTEGER, clear_lamp_id INTEGER, combo_lamp_id INTEGER, full_chain_id INTEGER, updated_at DATETIME)",
-		"CREATE TABLE player_worldsend_records (player_id INTEGER, worldsend_chart_id INTEGER, score INTEGER, clear_lamp_id INTEGER, combo_lamp_id INTEGER, full_chain_id INTEGER, updated_at DATETIME)",
-		"CREATE TABLE player_worldsend_record_histories (player_id INTEGER, worldsend_chart_id INTEGER, score INTEGER, clear_lamp_id INTEGER, combo_lamp_id INTEGER, full_chain_id INTEGER, updated_at DATETIME)",
-		"CREATE TABLE courses (id INTEGER PRIMARY KEY, official_idx TEXT, is_deleted INTEGER NOT NULL DEFAULT 0)",
-		"CREATE TABLE clear_lamp_types (id INTEGER PRIMARY KEY, name TEXT)",
-		"CREATE TABLE combo_lamp_types (id INTEGER PRIMARY KEY, name TEXT)",
-		"CREATE TABLE full_chain_types (id INTEGER PRIMARY KEY, name TEXT)",
-		"CREATE TABLE slots (id INTEGER PRIMARY KEY, name TEXT)",
-		"CREATE TABLE class_emblems (id INTEGER PRIMARY KEY, name TEXT)",
-		"CREATE TABLE class_emblem_bases (id INTEGER PRIMARY KEY, name TEXT)",
-		"CREATE TABLE possessions (id INTEGER PRIMARY KEY, name TEXT)",
-		"INSERT INTO possessions (id, name) VALUES (1, 'normal'), (2, 'silver'), (3, 'gold'), (4, 'platina'), (5, 'rainbow')",
-		"CREATE TABLE achievement_types (id INTEGER PRIMARY KEY, code TEXT)",
-		"CREATE TABLE genres (id INTEGER PRIMARY KEY, name TEXT)",
-		"CREATE TABLE versions (id INTEGER PRIMARY KEY, name TEXT)",
-		"CREATE TABLE honor_types (id INTEGER PRIMARY KEY, name TEXT)",
-		"CREATE TABLE honors (id INTEGER PRIMARY KEY, name TEXT, honor_type_id INTEGER, image_url TEXT NULL, UNIQUE(name, honor_type_id), UNIQUE(image_url))",
-		"CREATE TABLE player_metric_histories (player_id INTEGER, official_rating REAL, official_overpower REAL, official_overpower_percent REAL NULL, data_collected_at DATETIME)",
-		"CREATE TABLE player_course_records (player_id INTEGER, course_id INTEGER, score INTEGER, is_clear INTEGER, combo_lamp_id INTEGER, updated_at DATETIME)",
-		"CREATE TABLE player_course_record_histories (player_id INTEGER, course_id INTEGER, score INTEGER, is_clear INTEGER, combo_lamp_id INTEGER, updated_at DATETIME)",
-		"CREATE TABLE player_honors (player_id INTEGER, honor_id INTEGER, slot INTEGER, created_at DATETIME)",
-		"CREATE TABLE player_favorite_songs (player_id INTEGER, song_id INTEGER, created_at DATETIME)",
-		"CREATE TABLE player_locked_songs (player_id INTEGER, song_id INTEGER, is_ultima INTEGER)",
-	}
-	for _, statement := range statements {
-		_, err := db.Exec(statement)
-		require.NoError(t, err, statement)
-	}
-	return db
 }
 
 func emptyTransferRepositorySnapshot(t *testing.T) *entity.UserDataTransferSnapshot {

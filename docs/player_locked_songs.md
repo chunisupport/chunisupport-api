@@ -106,7 +106,7 @@ down側:
 DROP TABLE IF EXISTS player_locked_songs;
 ```
 
-未解禁曲管理テーブルの本番DDLはMySQLを対象にする。Repositoryの一覧取得・削除・エラー処理のテストにはSQLiteのインメモリDBを使用する。
+未解禁曲管理テーブルの本番DDLはMySQLを対象にする。リポジトリの一覧取得・削除のテストは、本番マイグレーションを適用した MySQL で実行する。
 
 ---
 

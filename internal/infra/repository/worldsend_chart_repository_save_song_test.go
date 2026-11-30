@@ -34,7 +34,7 @@ func TestWorldsendRepositoryPersistsWorldsendSongLifecycleState(t *testing.T) {
 				Artist:      "Updated WE Artist",
 				GenreID:     new(2),
 				BPM:         new(230),
-				OfficialIdx: "WEIDX001-UPDATED",
+				OfficialIdx: "WEIDX-NEW",
 				Jacket:      new("we-updated.png"),
 				IsWorldsend: true,
 				IsNew:       true,

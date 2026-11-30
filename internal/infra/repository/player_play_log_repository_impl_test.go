@@ -13,21 +13,13 @@ import (
 func TestFindPlayLogChartCandidates_ジャケットで通常譜面とWORLD_END譜面候補を返す(t *testing.T) {
 	// Given
 	db := setupTestDB(t)
-	defer db.Close()
 	_, err := db.Exec(`
-		CREATE TABLE worldsend_charts (
-			id INTEGER PRIMARY KEY,
-			song_id INTEGER NOT NULL
-		)
-	`)
-	require.NoError(t, err)
-	_, err = db.Exec(`
 		INSERT INTO songs (id, display_id, title, artist, genre_id, official_idx, jacket, is_worldsend, is_deleted)
 		VALUES
 			(1, 'normal-song', '通常曲', 'artist', 1, 'normal-idx', 'shared-jacket', 0, 0),
-			(2, 'worldsend-song', 'WORLD''S END曲', 'artist', 1, 'worldsend-idx', 'shared-jacket', 1, 0),
-            (3, 'deleted-song', '削除済み曲', 'artist', 1, 'deleted-idx', 'shared-jacket', 0, 1),
-            (4, 'deleted-worldsend', '削除済みWE曲', 'artist', 1, 'deleted-we-idx', 'shared-jacket', 1, 1)
+			(2, 'worldsend-song', 'WORLD''S END曲', 'artist', 1, 'we-idx', 'shared-jacket', 1, 0),
+            (3, 'deleted-song', '削除済み曲', 'artist', 1, 'del-idx', 'shared-jacket', 0, 1),
+            (4, 'deleted-we', '削除済みWE曲', 'artist', 1, 'del-we-idx', 'shared-jacket', 1, 1)
 	`)
 	require.NoError(t, err)
 	_, err = db.Exec(`
@@ -53,25 +45,9 @@ func TestFindPlayLogChartCandidates_ジャケットで通常譜面とWORLD_END�
 func TestReplacePlayLogs_既存履歴を削除して受信順で保存する(t *testing.T) {
 	// Given
 	db := setupTestDB(t)
-	defer db.Close()
+	seedPlayers(t, db, 1, 2)
+	seedCharts(t, db, 101)
 	_, err := db.Exec(`
-		CREATE TABLE player_play_logs (
-			player_id INTEGER NOT NULL,
-			play_order INTEGER NOT NULL,
-			chart_id INTEGER,
-			worldsend_chart_id INTEGER,
-			jacket_img_id TEXT,
-			difficulty_id INTEGER,
-			score INTEGER NOT NULL,
-			clear_lamp_id INTEGER NOT NULL,
-			combo_lamp_id INTEGER NOT NULL,
-			full_chain_id INTEGER NOT NULL,
-			played_at DATETIME NOT NULL,
-			PRIMARY KEY (player_id, play_order)
-		)
-	`)
-	require.NoError(t, err)
-	_, err = db.Exec(`
 		INSERT INTO player_play_logs (
 			player_id, play_order, difficulty_id, score,
 			clear_lamp_id, combo_lamp_id, full_chain_id, played_at
@@ -127,24 +103,7 @@ func TestReplacePlayLogs_既存履歴を削除して受信順で保存する(t *
 func TestFindPlayHistory_譜面とランプを解決して受信順で返す(t *testing.T) {
 	// Given
 	db := setupTestDB(t)
-	defer db.Close()
-	for _, statement := range []string{
-		`CREATE TABLE worldsend_charts (id INTEGER PRIMARY KEY, song_id INTEGER NOT NULL)`,
-		`CREATE TABLE clear_lamp_types (id INTEGER PRIMARY KEY, name TEXT NOT NULL)`,
-		`CREATE TABLE combo_lamp_types (id INTEGER PRIMARY KEY, name TEXT NOT NULL)`,
-		`CREATE TABLE full_chain_types (id INTEGER PRIMARY KEY, name TEXT NOT NULL)`,
-		`CREATE TABLE player_play_logs (
-			player_id INTEGER NOT NULL, play_order INTEGER NOT NULL,
-			chart_id INTEGER, worldsend_chart_id INTEGER, jacket_img_id TEXT,
-			difficulty_id INTEGER, score INTEGER NOT NULL,
-			clear_lamp_id INTEGER NOT NULL, combo_lamp_id INTEGER NOT NULL,
-			full_chain_id INTEGER NOT NULL, played_at DATETIME NOT NULL,
-			PRIMARY KEY (player_id, play_order)
-		)`,
-	} {
-		_, err := db.Exec(statement)
-		require.NoError(t, err)
-	}
+	seedPlayers(t, db, 7)
 	_, err := db.Exec(`
 		INSERT INTO songs (id, display_id, title, artist, genre_id, official_idx, jacket, is_worldsend, is_deleted)
 		VALUES (100, 'normal', '通常曲', 'artist', 1, 'normal', 'jacket-1', 0, 0),
@@ -154,11 +113,7 @@ func TestFindPlayHistory_譜面とランプを解決して受信順で返す(t *
 	require.NoError(t, err)
 	_, err = db.Exec(`INSERT INTO worldsend_charts (id, song_id) VALUES (2001, 200)`)
 	require.NoError(t, err)
-	_, err = db.Exec(`INSERT INTO clear_lamp_types VALUES (1, 'NONE'), (2, 'CLEAR')`)
-	require.NoError(t, err)
-	_, err = db.Exec(`INSERT INTO combo_lamp_types VALUES (1, 'NONE'), (2, 'FULL COMBO')`)
-	require.NoError(t, err)
-	_, err = db.Exec(`INSERT INTO full_chain_types VALUES (1, 'NONE'), (2, 'FULL CHAIN')`)
+	_, err = db.Exec(`INSERT INTO clear_lamp_types (id, name, sort_order) VALUES (7, 'NONE', 6)`)
 	require.NoError(t, err)
 	firstPlayedAt := time.Date(2026, time.November, 26, 0, 10, 0, 0, time.UTC)
 	secondPlayedAt := firstPlayedAt.Add(-time.Minute)
@@ -166,7 +121,7 @@ func TestFindPlayHistory_譜面とランプを解決して受信順で返す(t *
 		INSERT INTO player_play_logs
 			(player_id, play_order, chart_id, worldsend_chart_id, jacket_img_id, difficulty_id, score, clear_lamp_id, combo_lamp_id, full_chain_id, played_at)
 		VALUES (7, 0, 1001, NULL, 'jacket-1', 4, 1005000, 2, 2, 2, ?),
-		       (7, 1, NULL, 2001, 'jacket-2', NULL, 990000, 1, 1, 1, ?),
+		       (7, 1, NULL, 2001, 'jacket-2', NULL, 990000, 7, 1, 1, ?),
 		       (7, 2, NULL, NULL, 'unknown', 3, 500000, 2, 1, 1, ?)`,
 		firstPlayedAt, secondPlayedAt, secondPlayedAt.Add(-time.Minute))
 	require.NoError(t, err)
@@ -182,7 +137,7 @@ func TestFindPlayHistory_譜面とランプを解決して受信順で返す(t *
 	assert.Equal(t, 1005000, entries[0].Score)
 	assert.Equal(t, "CLEAR", *entries[0].ClearLamp)
 	assert.Equal(t, "FULL COMBO", *entries[0].ComboLamp)
-	assert.Equal(t, "FULL CHAIN", *entries[0].FullChain)
+	assert.Equal(t, "FULL CHAIN GOLD", *entries[0].FullChain)
 	assert.Equal(t, firstPlayedAt, entries[0].PlayedAt)
 	assert.Equal(t, "WORLD'S END曲", *entries[1].Title)
 	assert.Equal(t, "WORLDSEND", *entries[1].Difficulty)

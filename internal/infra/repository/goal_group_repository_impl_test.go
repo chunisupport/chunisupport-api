@@ -11,7 +11,7 @@ import (
 
 func TestGoalGroupRepository_PreservesEmptyGroupsAndOrder(t *testing.T) {
 	// Given
-	db := setupGoalRepositorySQLite(t)
+	db := setupGoalRepositoryDB(t)
 	repo := &goalGroupRepository{}
 	first, err := entity.NewGoalGroup(1, "first")
 	require.NoError(t, err)
@@ -34,7 +34,7 @@ func TestGoalGroupRepository_PreservesEmptyGroupsAndOrder(t *testing.T) {
 
 func TestGoalGroupRepository_SaveOrder(t *testing.T) {
 	// Given
-	db := setupGoalRepositorySQLite(t)
+	db := setupGoalRepositoryDB(t)
 	_, err := db.Exec(`INSERT INTO goal_groups (id, user_id, name, sort_order, created_at) VALUES
 		(10, 1, 'first', 1, '2026-01-01'),
 		(20, 1, 'second', 2, '2026-01-01')`)

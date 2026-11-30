@@ -11,50 +11,26 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func setupScoreHistoryTestDB(t *testing.T) (*scoreHistoryRepository, func()) {
+func setupScoreHistoryTestDB(t *testing.T) *scoreHistoryRepository {
+	t.Helper()
 	db := setupTestDB(t)
-	_, err := db.Exec(`
-		CREATE TABLE player_records (
-			player_id INTEGER NOT NULL, chart_id INTEGER NOT NULL, score INTEGER NOT NULL,
-			clear_lamp_id INTEGER NOT NULL, combo_lamp_id INTEGER NOT NULL,
-			full_chain_id INTEGER NOT NULL, updated_at TIMESTAMP NOT NULL,
-			PRIMARY KEY (player_id, chart_id)
-		);
-		CREATE TABLE player_record_histories (
-			player_id INTEGER NOT NULL, chart_id INTEGER NOT NULL, score INTEGER NOT NULL,
-			clear_lamp_id INTEGER NOT NULL, combo_lamp_id INTEGER NOT NULL,
-			full_chain_id INTEGER NOT NULL, updated_at TIMESTAMP NOT NULL,
-			PRIMARY KEY (player_id, chart_id, updated_at)
-		);
-		CREATE TABLE player_worldsend_records (
-			player_id INTEGER NOT NULL, worldsend_chart_id INTEGER NOT NULL, score INTEGER NOT NULL,
-			clear_lamp_id INTEGER NOT NULL, combo_lamp_id INTEGER NOT NULL,
-			full_chain_id INTEGER NOT NULL, updated_at TIMESTAMP NOT NULL,
-			PRIMARY KEY (player_id, worldsend_chart_id)
-		);
-		CREATE TABLE player_worldsend_record_histories (
-			player_id INTEGER NOT NULL, worldsend_chart_id INTEGER NOT NULL, score INTEGER NOT NULL,
-			clear_lamp_id INTEGER NOT NULL, combo_lamp_id INTEGER NOT NULL,
-			full_chain_id INTEGER NOT NULL, updated_at TIMESTAMP NOT NULL,
-			PRIMARY KEY (player_id, worldsend_chart_id, updated_at)
-		);
-	`)
-	require.NoError(t, err)
-	return &scoreHistoryRepository{db: db}, func() { require.NoError(t, db.Close()) }
+	seedPlayers(t, db, 1)
+	seedCharts(t, db, 10)
+	seedWorldsendCharts(t, db, 20)
+	return &scoreHistoryRepository{db: db}
 }
 
 func TestScoreHistoryRepository_FindStandardTimeline(t *testing.T) {
 	// Given: 現行値は履歴のどれよりも古い日時を持つ。
-	repo, cleanup := setupScoreHistoryTestDB(t)
-	defer cleanup()
+	repo := setupScoreHistoryTestDB(t)
 	base := time.Date(2026, 6, 28, 12, 0, 0, 0, time.UTC)
-	_, err := repo.db.Exec(`INSERT INTO player_records VALUES (?, ?, ?, ?, ?, ?, ?)`,
+	_, err := repo.db.Exec(`INSERT INTO player_records (player_id, chart_id, score, clear_lamp_id, combo_lamp_id, full_chain_id, updated_at, slot_id) VALUES (?, ?, ?, ?, ?, ?, ?, 1)`,
 		1, 10, 990000, 5, 3, 2, base)
 	require.NoError(t, err)
-	_, err = repo.db.Exec(`INSERT INTO player_record_histories VALUES (?, ?, ?, ?, ?, ?, ?)`,
+	_, err = repo.db.Exec(`INSERT INTO player_record_histories (player_id, chart_id, score, clear_lamp_id, combo_lamp_id, full_chain_id, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		1, 10, 980000, 4, 2, 1, base.Add(time.Hour))
 	require.NoError(t, err)
-	_, err = repo.db.Exec(`INSERT INTO player_record_histories VALUES (?, ?, ?, ?, ?, ?, ?)`,
+	_, err = repo.db.Exec(`INSERT INTO player_record_histories (player_id, chart_id, score, clear_lamp_id, combo_lamp_id, full_chain_id, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		1, 10, 970000, 3, 1, 1, base.Add(2*time.Hour))
 	require.NoError(t, err)
 
@@ -83,14 +59,13 @@ func TestScoreHistoryRepository_FindStandardTimeline(t *testing.T) {
 
 func TestScoreHistoryRepository_FindStandardTimeline_上限を超えたら最も古い履歴を切り捨てる(t *testing.T) {
 	// Given: 上限51件より1件多い52件（現行値1件と履歴51件）を用意する。現行値が最も古い。
-	repo, cleanup := setupScoreHistoryTestDB(t)
-	defer cleanup()
+	repo := setupScoreHistoryTestDB(t)
 	base := time.Date(2026, 6, 28, 12, 0, 0, 0, time.UTC)
-	_, err := repo.db.Exec(`INSERT INTO player_records VALUES (?, ?, ?, ?, ?, ?, ?)`,
+	_, err := repo.db.Exec(`INSERT INTO player_records (player_id, chart_id, score, clear_lamp_id, combo_lamp_id, full_chain_id, updated_at, slot_id) VALUES (?, ?, ?, ?, ?, ?, ?, 1)`,
 		1, 10, 990000, 5, 3, 2, base)
 	require.NoError(t, err)
 	for i := range 51 {
-		_, err := repo.db.Exec(`INSERT INTO player_record_histories VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		_, err := repo.db.Exec(`INSERT INTO player_record_histories (player_id, chart_id, score, clear_lamp_id, combo_lamp_id, full_chain_id, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 			1, 10, 900000+i, 4, 2, 1, base.Add(time.Duration(i+1)*time.Second))
 		require.NoError(t, err, fmt.Sprintf("履歴%d件目", i+1))
 	}
@@ -121,14 +96,13 @@ func TestScoreHistoryRepository_FindStandardTimeline_上限を超えたら最も
 
 func TestScoreHistoryRepository_FindWorldsendTimeline_現行値を先頭に返す(t *testing.T) {
 	// Given: 上限51件より1件多い52件（現行値1件と履歴51件）を用意する。現行値が最も古い。
-	repo, cleanup := setupScoreHistoryTestDB(t)
-	defer cleanup()
+	repo := setupScoreHistoryTestDB(t)
 	base := time.Date(2026, 6, 28, 12, 0, 0, 0, time.UTC)
-	_, err := repo.db.Exec(`INSERT INTO player_worldsend_records VALUES (?, ?, ?, ?, ?, ?, ?)`,
+	_, err := repo.db.Exec(`INSERT INTO player_worldsend_records (player_id, worldsend_chart_id, score, clear_lamp_id, combo_lamp_id, full_chain_id, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		1, 20, 880000, 5, 3, 2, base)
 	require.NoError(t, err)
 	for i := range 51 {
-		_, err := repo.db.Exec(`INSERT INTO player_worldsend_record_histories VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		_, err := repo.db.Exec(`INSERT INTO player_worldsend_record_histories (player_id, worldsend_chart_id, score, clear_lamp_id, combo_lamp_id, full_chain_id, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 			1, 20, 800000+i, 4, 2, 1, base.Add(time.Duration(i+1)*time.Second))
 		require.NoError(t, err, fmt.Sprintf("履歴%d件目", i+1))
 	}
@@ -158,9 +132,8 @@ func TestScoreHistoryRepository_FindWorldsendTimeline_現行値を先頭に返�
 }
 
 func TestScoreHistoryRepository_FindStandardTimeline_現行値がなければ履歴を返さない(t *testing.T) {
-	repo, cleanup := setupScoreHistoryTestDB(t)
-	defer cleanup()
-	_, err := repo.db.Exec(`INSERT INTO player_record_histories VALUES (?, ?, ?, ?, ?, ?, ?)`,
+	repo := setupScoreHistoryTestDB(t)
+	_, err := repo.db.Exec(`INSERT INTO player_record_histories (player_id, chart_id, score, clear_lamp_id, combo_lamp_id, full_chain_id, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 		1, 10, 900000, 3, 1, 1, time.Now().UTC())
 	require.NoError(t, err)
 
@@ -171,11 +144,10 @@ func TestScoreHistoryRepository_FindStandardTimeline_現行値がなければ履
 }
 
 func TestScoreHistoryRepository_PruneStandardOverLimit(t *testing.T) {
-	repo, cleanup := setupScoreHistoryTestDB(t)
-	defer cleanup()
+	repo := setupScoreHistoryTestDB(t)
 	now := time.Date(2026, 6, 28, 12, 0, 0, 0, time.UTC)
 	for i := range info.MaxScoreHistoryEntriesPerChart + 2 {
-		_, err := repo.db.Exec(`INSERT INTO player_record_histories VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		_, err := repo.db.Exec(`INSERT INTO player_record_histories (player_id, chart_id, score, clear_lamp_id, combo_lamp_id, full_chain_id, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
 			1, 10, 900000+i, 1, 1, 1, now.Add(time.Duration(i)*time.Second))
 		require.NoError(t, err, fmt.Sprintf("履歴%d件目", i+1))
 	}

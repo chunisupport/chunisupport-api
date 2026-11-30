@@ -7,42 +7,18 @@ import (
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	domainrepo "github.com/chunisupport/chunisupport-api/internal/domain/repository"
-	"github.com/jmoiron/sqlx"
+	"github.com/chunisupport/chunisupport-api/internal/testutil/mysqltest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
 )
-
-func setupSystemMaintenanceRepositorySQLite(t *testing.T) *sqlx.DB {
-	t.Helper()
-
-	db, err := sqlx.Open("sqlite", ":memory:")
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		require.NoError(t, db.Close())
-	})
-
-	_, err = db.Exec(`
-		CREATE TABLE system_maintenance (
-			id INTEGER NOT NULL PRIMARY KEY CHECK (id = 1),
-			enabled BOOLEAN NOT NULL,
-			comment TEXT NOT NULL,
-			updated_by_user_id INTEGER NULL,
-			updated_at DATETIME NOT NULL
-		)
-	`)
-	require.NoError(t, err)
-
-	return db
-}
 
 func TestSystemMaintenanceRepository_Find(t *testing.T) {
 	// Given
-	db := setupSystemMaintenanceRepositorySQLite(t)
+	db := mysqltest.NewDatabase(t, "")
+	seedUsers(t, db, 10)
 	updatedAt := time.Date(2026, 7, 26, 12, 0, 0, 123000000, time.UTC)
 	_, err := db.Exec(
-		`INSERT INTO system_maintenance (id, enabled, comment, updated_by_user_id, updated_at) VALUES (?, ?, ?, ?, ?)`,
-		entity.SystemMaintenanceID,
+		`UPDATE system_maintenance SET enabled = ?, comment = ?, updated_by_user_id = ?, updated_at = ? WHERE id = 1`,
 		true,
 		"更新中です",
 		10,
@@ -66,11 +42,13 @@ func TestSystemMaintenanceRepository_Find(t *testing.T) {
 
 func TestSystemMaintenanceRepository_Find_行が存在しない場合は専用エラーを返す(t *testing.T) {
 	// Given
-	db := setupSystemMaintenanceRepositorySQLite(t)
+	db := mysqltest.NewDatabase(t, "")
+	_, err := db.Exec(`DELETE FROM system_maintenance`)
+	require.NoError(t, err)
 	repo := NewSystemMaintenanceRepository(db)
 
 	// When
-	_, err := repo.Find(context.Background())
+	_, err = repo.Find(context.Background())
 
 	// Then
 	assert.ErrorIs(t, err, domainrepo.ErrSystemMaintenanceNotFound)
@@ -78,15 +56,11 @@ func TestSystemMaintenanceRepository_Find_行が存在しない場合は専用�
 
 func TestSystemMaintenanceRepository_Find_DBエラーと行不在を区別する(t *testing.T) {
 	// Given
-	db, err := sqlx.Open("sqlite", ":memory:")
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		require.NoError(t, db.Close())
-	})
+	db := closedDatabaseExecutor(t)
 	repo := NewSystemMaintenanceRepository(db)
 
 	// When
-	_, err = repo.Find(context.Background())
+	_, err := repo.Find(context.Background())
 
 	// Then
 	require.Error(t, err)
@@ -95,10 +69,9 @@ func TestSystemMaintenanceRepository_Find_DBエラーと行不在を区別する
 
 func TestSystemMaintenanceRepository_Find_不正な永続状態を拒否する(t *testing.T) {
 	// Given
-	db := setupSystemMaintenanceRepositorySQLite(t)
+	db := mysqltest.NewDatabase(t, "")
 	_, err := db.Exec(
-		`INSERT INTO system_maintenance (id, enabled, comment, updated_by_user_id, updated_at) VALUES (?, ?, ?, ?, ?)`,
-		entity.SystemMaintenanceID,
+		`UPDATE system_maintenance SET enabled = ?, comment = ?, updated_by_user_id = ?, updated_at = ? WHERE id = 1`,
 		true,
 		"",
 		nil,
@@ -116,11 +89,11 @@ func TestSystemMaintenanceRepository_Find_不正な永続状態を拒否する(t
 
 func TestSystemMaintenanceRepository_Save(t *testing.T) {
 	// Given
-	db := setupSystemMaintenanceRepositorySQLite(t)
+	db := mysqltest.NewDatabase(t, "")
+	seedUsers(t, db, 10)
 	previousAt := time.Date(2026, 7, 26, 11, 0, 0, 0, time.UTC)
 	_, err := db.Exec(
-		`INSERT INTO system_maintenance (id, enabled, comment, updated_by_user_id, updated_at) VALUES (?, ?, ?, ?, ?)`,
-		entity.SystemMaintenanceID,
+		`UPDATE system_maintenance SET enabled = ?, comment = ?, updated_by_user_id = ?, updated_at = ? WHERE id = 1`,
 		false,
 		"",
 		nil,
@@ -166,7 +139,9 @@ func TestSystemMaintenanceRepository_Save(t *testing.T) {
 
 func TestSystemMaintenanceRepository_Save_行が存在しない場合は専用エラーを返す(t *testing.T) {
 	// Given
-	db := setupSystemMaintenanceRepositorySQLite(t)
+	db := mysqltest.NewDatabase(t, "")
+	_, err := db.Exec(`DELETE FROM system_maintenance`)
+	require.NoError(t, err)
 	maintenance, err := entity.RestoreSystemMaintenance(
 		entity.SystemMaintenanceID,
 		false,
@@ -186,11 +161,7 @@ func TestSystemMaintenanceRepository_Save_行が存在しない場合は専用�
 
 func TestSystemMaintenanceRepository_Save_DBエラーと行不在を区別する(t *testing.T) {
 	// Given
-	db, err := sqlx.Open("sqlite", ":memory:")
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		require.NoError(t, db.Close())
-	})
+	db := closedDatabaseExecutor(t)
 	maintenance, err := entity.RestoreSystemMaintenance(
 		entity.SystemMaintenanceID,
 		false,

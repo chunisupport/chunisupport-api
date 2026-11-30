@@ -8,10 +8,9 @@ import (
 	domainrepo "github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/chunisupport/chunisupport-api/internal/domain/songcatalog"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/chartconstant"
-	"github.com/jmoiron/sqlx"
+	"github.com/chunisupport/chunisupport-api/internal/testutil/mysqltest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
 )
 
 // fixedSongCatalogProvider は固定の楽曲カタログを返す SongCatalogProvider です。
@@ -29,9 +28,8 @@ func (p fixedSongCatalogProvider) Refresh(context.Context) error {
 
 func TestBestSlotRankingQueryService_List_割合順で楽曲情報を一括結合する(t *testing.T) {
 	// Given
-	db, err := sqlx.Open("sqlite", ":memory:")
-	require.NoError(t, err)
-	defer db.Close()
+	db := mysqltest.NewDatabase(t, "")
+	seedCharts(t, db, 101, 102, 103, 104, 105)
 
 	newSong := func(id int, displayID, title string, chartID int, value float64, isConstUnknown, isDeleted bool) *entity.Song {
 		constant, err := chartconstant.NewChartConstant(value)
@@ -47,21 +45,16 @@ func TestBestSlotRankingQueryService_List_割合順で楽曲情報を一括結�
 		newSong(3, "0000000000000003", "楽曲C", 103, 14.9, false, false),
 		newSong(4, "0000000000000004", "削除済み", 104, 15.0, false, true),
 	}, nil, nil)
-	_, err = db.Exec(`
-		CREATE TABLE chart_best_slot_stats_by_rating_band (
-			chart_id INTEGER, rating_band_id INTEGER, best_player_count INTEGER,
-			eligible_player_count INTEGER, best_player_percentage REAL
-		);
-		CREATE TABLE chart_stats_by_rating_band (
-			chart_id INTEGER, rating_band_id INTEGER, average_score REAL
-		);
-		INSERT INTO chart_best_slot_stats_by_rating_band VALUES
+	_, err := db.Exec(`
+		UPDATE songs SET is_deleted = id = 104, is_worldsend = id = 105;
+		INSERT INTO chart_best_slot_stats_by_rating_band
+			(chart_id, rating_band_id, best_player_count, eligible_player_count, best_player_percentage) VALUES
 			(104, 22, 20, 40, 50.0),
 			(105, 22, 20, 40, 50.0),
 			(101, 22, 10, 40, 25.0),
 			(103, 22, 10, 40, 25.0),
 			(102, 22, 8, 40, 20.0);
-		INSERT INTO chart_stats_by_rating_band VALUES
+		INSERT INTO chart_stats_by_rating_band (chart_id, rating_band_id, average_score) VALUES
 			(101, 22, 1007500.5),
 			(103, 21, 999999.0),
 			(102, 22, 1005000.0);

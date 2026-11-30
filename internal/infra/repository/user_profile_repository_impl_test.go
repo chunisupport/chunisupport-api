@@ -5,13 +5,11 @@ import (
 	"testing"
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
-	"github.com/jmoiron/sqlx"
+	"github.com/chunisupport/chunisupport-api/internal/testutil/mysqltest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
 )
 
-// UPSERTはMySQL固有のため、X連携と同様にSQLiteで取得を検証し、削除も検証します。
 func TestUserProfileRepository_FindAndDelete(t *testing.T) {
 	tests := []struct {
 		name    string
@@ -27,10 +25,9 @@ func TestUserProfileRepository_FindAndDelete(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Given
-			db, err := sqlx.Open("sqlite", ":memory:")
-			require.NoError(t, err)
-			t.Cleanup(func() { require.NoError(t, db.Close()) })
-			_, err = db.Exec(`CREATE TABLE user_profiles (user_id INTEGER PRIMARY KEY, comment TEXT NOT NULL);
+			db := mysqltest.NewDatabase(t, "")
+			seedUsers(t, db, 7, 8, 10)
+			_, err := db.Exec(`
 INSERT INTO user_profiles (user_id,comment) VALUES (7,'よろしく'),(8,'別ユーザー'),(10,'');`)
 			require.NoError(t, err)
 			repo := NewUserProfileRepository()

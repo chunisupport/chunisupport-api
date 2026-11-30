@@ -10,35 +10,18 @@ import (
 	domainrepo "github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/username/usernametest"
 	"github.com/chunisupport/chunisupport-api/internal/info"
+	"github.com/chunisupport/chunisupport-api/internal/testutil/mysqltest"
 	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
 )
 
-func setupChartStatsBatchJobRepositorySQLite(t *testing.T) *sqlx.DB {
+func setupChartStatsBatchJobRepositoryDB(t *testing.T) *sqlx.DB {
 	t.Helper()
 
-	db, err := sqlx.Open("sqlite", ":memory:")
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		require.NoError(t, db.Close())
-	})
+	db := mysqltest.NewDatabase(t, "")
 
-	_, err = db.Exec(`
-		CREATE TABLE users (
-			id INTEGER NOT NULL PRIMARY KEY,
-			username TEXT NOT NULL
-		);
-		CREATE TABLE chart_stats_batch_jobs (
-			id BLOB NOT NULL PRIMARY KEY,
-			trigger_type TEXT NOT NULL,
-			status TEXT NOT NULL,
-			requested_by_user_id INTEGER NULL,
-			started_at DATETIME NOT NULL,
-			finished_at DATETIME NULL,
-			error_message TEXT NULL
-		);
+	_, err := db.Exec(`
 		INSERT INTO users (id, username) VALUES (10, 'adminuser');
 	`)
 	require.NoError(t, err)
@@ -75,7 +58,7 @@ func TestChartStatsBatchJobRepository_SaveAndFindByID(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Given
-			db := setupChartStatsBatchJobRepositorySQLite(t)
+			db := setupChartStatsBatchJobRepositoryDB(t)
 			repo := NewChartStatsBatchJobRepository(db)
 			job := tt.newJob()
 
@@ -92,7 +75,7 @@ func TestChartStatsBatchJobRepository_SaveAndFindByID(t *testing.T) {
 
 func TestChartStatsBatchJobRepository_Save_既存ジョブを更新する(t *testing.T) {
 	// Given
-	db := setupChartStatsBatchJobRepositorySQLite(t)
+	db := setupChartStatsBatchJobRepositoryDB(t)
 	repo := NewChartStatsBatchJobRepository(db)
 	job := entity.StartChartStatsBatchJobFromCLI(uuid.NewV4(), chartStatsBatchJobRepoStartedAt)
 	require.NoError(t, repo.Save(context.Background(), job))
@@ -113,7 +96,7 @@ func TestChartStatsBatchJobRepository_Save_既存ジョブを更新する(t *tes
 
 func TestChartStatsBatchJobRepository_Save_終了済みのジョブは上書きしない(t *testing.T) {
 	// Given: 取り残されたジョブとして中断扱いにした行
-	db := setupChartStatsBatchJobRepositorySQLite(t)
+	db := setupChartStatsBatchJobRepositoryDB(t)
 	repo := NewChartStatsBatchJobRepository(db)
 	id := uuid.NewV4()
 	orphan := entity.StartChartStatsBatchJobFromCLI(id, chartStatsBatchJobRepoStartedAt)
@@ -135,7 +118,7 @@ func TestChartStatsBatchJobRepository_Save_終了済みのジョブは上書き�
 
 func TestChartStatsBatchJobRepository_Save_上限を超えた古いジョブを削除する(t *testing.T) {
 	// Given: 上限件数まで保存済み
-	db := setupChartStatsBatchJobRepositorySQLite(t)
+	db := setupChartStatsBatchJobRepositoryDB(t)
 	repo := NewChartStatsBatchJobRepository(db)
 	var oldestID uuid.UUID
 	for i := range info.ChartStatsBatchJobHistoryLimit {
@@ -165,7 +148,7 @@ func TestChartStatsBatchJobRepository_Save_上限を超えた古いジョブを�
 
 func TestChartStatsBatchJobRepository_FindByID_存在しない場合は専用エラーを返す(t *testing.T) {
 	// Given
-	db := setupChartStatsBatchJobRepositorySQLite(t)
+	db := setupChartStatsBatchJobRepositoryDB(t)
 	repo := NewChartStatsBatchJobRepository(db)
 
 	// When
@@ -177,7 +160,7 @@ func TestChartStatsBatchJobRepository_FindByID_存在しない場合は専用エ
 
 func TestChartStatsBatchJobRepository_FindRunning(t *testing.T) {
 	// Given
-	db := setupChartStatsBatchJobRepositorySQLite(t)
+	db := setupChartStatsBatchJobRepositoryDB(t)
 	repo := NewChartStatsBatchJobRepository(db)
 	running := entity.StartChartStatsBatchJobFromCLI(uuid.NewV4(), chartStatsBatchJobRepoStartedAt)
 	finished := entity.StartChartStatsBatchJobFromCLI(uuid.NewV4(), chartStatsBatchJobRepoStartedAt)
@@ -196,7 +179,7 @@ func TestChartStatsBatchJobRepository_FindRunning(t *testing.T) {
 
 func TestChartStatsBatchJobRepository_ListRecent_開始日時の新しい順に件数を制限して返す(t *testing.T) {
 	// Given
-	db := setupChartStatsBatchJobRepositorySQLite(t)
+	db := setupChartStatsBatchJobRepositoryDB(t)
 	repo := NewChartStatsBatchJobRepository(db)
 	var ids []uuid.UUID
 	for i := range 3 {
@@ -217,7 +200,7 @@ func TestChartStatsBatchJobRepository_ListRecent_開始日時の新しい順に�
 
 func TestChartStatsBatchJobRepository_要求者が削除された場合は要求者なしで復元する(t *testing.T) {
 	// Given
-	db := setupChartStatsBatchJobRepositorySQLite(t)
+	db := setupChartStatsBatchJobRepositoryDB(t)
 	repo := NewChartStatsBatchJobRepository(db)
 	requester := entity.ChartStatsBatchJobRequester{UserID: 10, Username: usernametest.New(t, "adminuser")}
 	job := entity.StartChartStatsBatchJobFromAdmin(uuid.NewV4(), requester, chartStatsBatchJobRepoStartedAt)
