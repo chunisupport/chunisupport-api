@@ -52,7 +52,8 @@ type SongRepository interface {
 
 	// UpdateSongs は楽曲および譜面情報を一括更新します。
 	// トランザクション管理はUseCase層（TransactionManager経由）で行います。
-	// 存在しない楽曲・譜面がある場合はエラーを返します。
+	// 存在しない楽曲がある場合は ErrSongNotFound、存在しない譜面がある場合は entity.ErrChartNotFound、
+	// display_id が重複している場合は ErrDuplicateDisplayID を返します。
 	UpdateSongs(ctx context.Context, exec Executor, updates []*SongUpdate) error
 
 	// FindByDisplayIDForChange は指定されたDisplayIDの通常楽曲を変更用に排他的に取得します。

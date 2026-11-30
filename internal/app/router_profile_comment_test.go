@@ -12,6 +12,7 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/config"
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	"github.com/chunisupport/chunisupport-api/internal/domain/featureflag"
+	"github.com/chunisupport/chunisupport-api/internal/info"
 	"github.com/chunisupport/chunisupport-api/internal/usecase"
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
@@ -97,4 +98,32 @@ func TestRegisterRoutes_プロフィールコメントはフラグが有効な�
 			assert.Zero(t, commentUsecase.gets)
 		})
 	}
+}
+
+func TestRegisterRoutes_プロフィールコメント保存はユーザー単位で回数を制限する(t *testing.T) {
+	// Given: 保存のたびに外部APIを呼ぶコメント保存を、同じユーザーが上限を超えて呼び出す
+	commentUsecase := &recordingProfileCommentUsecase{}
+	handlers := newAuthorizationTestHandlers()
+	handlers.UserProfileComment = internalhandler.NewUserProfileCommentHandler(commentUsecase)
+	e := echo.New()
+	e.HTTPErrorHandler = appmiddleware.CustomHTTPErrorHandler
+	registerRoutes(e, handlers, stubFirebaseAuthenticator{}, stubFirebaseAuthenticator{}, nil, stubMaintenanceUsecase{}, config.Config{FeatureFlags: featureflag.New(featureflag.ProfileComment)})
+
+	for i := range info.ProfileCommentUpdateRateLimitRequests + 1 {
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodPut, "/internal/me/comment", strings.NewReader(`{"comment":"よろしく"}`))
+		req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+		req.Header.Set(echo.HeaderAuthorization, "Bearer player-token")
+		rec := httptest.NewRecorder()
+
+		// When
+		e.ServeHTTP(rec, req)
+
+		// Then: 上限までは成功し、超過したリクエストは usecase を呼ばず429になる
+		if i < info.ProfileCommentUpdateRateLimitRequests {
+			assert.Equal(t, http.StatusOK, rec.Code)
+		} else {
+			assert.Equal(t, http.StatusTooManyRequests, rec.Code)
+		}
+	}
+	assert.Equal(t, info.ProfileCommentUpdateRateLimitRequests, commentUsecase.updates)
 }

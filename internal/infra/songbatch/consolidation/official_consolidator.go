@@ -37,16 +37,11 @@ type OfficialConsolidator struct {
 }
 
 // NewOfficialConsolidator は新しいOfficialConsolidatorのインスタンスを生成します。
-func NewOfficialConsolidator(ctx context.Context, db apirepo.Executor, difficultyRepo songbatch.DifficultyRepository, genreRepo songbatch.GenreRepository, workspace *songchart.SongChartWorkspace, data *importer.OfficialData) *OfficialConsolidator {
-	difficultyMap, err := loadDifficultyMap(ctx, difficultyRepo)
+// マスタ取得に失敗したまま続行すると全楽曲がスキップされ欠損したまま成功扱いになるため、エラーを返します。
+func NewOfficialConsolidator(ctx context.Context, db apirepo.Executor, difficultyRepo songbatch.DifficultyRepository, genreRepo songbatch.GenreRepository, workspace *songchart.SongChartWorkspace, data *importer.OfficialData) (*OfficialConsolidator, error) {
+	difficultyMap, genreMap, err := loadMasterMaps(ctx, difficultyRepo, genreRepo)
 	if err != nil {
-		slog.Warn("Failed to load chart difficulties; falling back to defaults", "error", err)
-		difficultyMap = defaultDifficultyMap()
-	}
-	genreMap, err := loadGenreMap(ctx, genreRepo)
-	if err != nil {
-		slog.Warn("Failed to load genres; official genre assignment may be incomplete", "error", err)
-		genreMap = make(map[string]int)
+		return nil, err
 	}
 
 	return &OfficialConsolidator{
@@ -55,7 +50,7 @@ func NewOfficialConsolidator(ctx context.Context, db apirepo.Executor, difficult
 		data:          data,
 		difficultyMap: difficultyMap,
 		genreIDByKey:  genreMap,
-	}
+	}, nil
 }
 
 // Consolidate は公式データをワークスペースへ反映します。
@@ -75,9 +70,9 @@ func (c *OfficialConsolidator) Consolidate(ctx context.Context) error {
 	}
 
 	songsToUpsert, seenOfficialIdx := c.prepareSongsForUpsert()
+	// 公式データが空でないのに有効楽曲が 0 件なら、マスタ不整合などの異常として失敗させる
 	if len(songsToUpsert) == 0 {
-		slog.Warn("No valid songs to process from official data")
-		return nil
+		return fmt.Errorf("no valid songs to process from official data (input=%d)", len(*c.data))
 	}
 
 	if err := c.bulkUpsertSongs(ctx, songsToUpsert); err != nil {
@@ -435,14 +430,17 @@ func loadDifficultyMap(ctx context.Context, repo songbatch.DifficultyRepository)
 	return result, nil
 }
 
-func defaultDifficultyMap() map[string]int {
-	return map[string]int{
-		"BASIC":    1,
-		"ADVANCED": 2,
-		"EXPERT":   3,
-		"MASTER":   4,
-		"ULTIMA":   5,
+// loadMasterMaps は難易度とジャンルのマスタを読み込みます。
+func loadMasterMaps(ctx context.Context, difficultyRepo songbatch.DifficultyRepository, genreRepo songbatch.GenreRepository) (map[string]int, map[string]int, error) {
+	difficultyMap, err := loadDifficultyMap(ctx, difficultyRepo)
+	if err != nil {
+		return nil, nil, err
 	}
+	genreMap, err := loadGenreMap(ctx, genreRepo)
+	if err != nil {
+		return nil, nil, err
+	}
+	return difficultyMap, genreMap, nil
 }
 
 func loadGenreMap(ctx context.Context, repo songbatch.GenreRepository) (map[string]int, error) {

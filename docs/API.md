@@ -51,6 +51,7 @@
 - `/internal/me/register-data`: **30秒あたり1回/ユーザー**
 - `/internal/me/data-transfer/*`: **1分あたり5回/ユーザー**
 - `PUT /internal/me/x-account`: **1分あたり10回/ユーザー**
+- `PUT /internal/me/comment`: **1分あたり10回/ユーザー**
 - `/internal/player-data/temp`: **1分あたり30回/IP**
 - `/internal/player-data/commit`: **30秒あたり1回/ユーザー**
 - `/internal/users/*`、`/internal/songs/*`、`/internal/worldsend-songs/*`、`/internal/courses` の公開参照系、および `/internal/best-slot-rankings`（Firebase Bearer任意）: **未認証時のみ1分あたり60回/IP**
@@ -61,9 +62,11 @@
 
 IP単位の制限では、IPv4はアドレスごと、IPv6は `/64` ごとに1つの送信元として数えます。
 
-重い参照処理には、回数制限に加えて同時実行数の上限があります。対象は `/internal/friend-rankings/*`、`/internal/friend-comparisons/*`、`GET /internal/users/:username`、`GET /internal/users/:username/record`、`GET /internal/best-slot-rankings` です。処理中のリクエストが **1送信元あたり2本**（認証済みはユーザー単位、未認証はIP単位）または **全体で12本** に達している間は、待機せずに `429 too_many_requests` を返します。
+重い参照処理には、回数制限に加えて同時実行数の上限があります。対象は `/internal/friend-rankings/*`、`/internal/friend-comparisons/*`、`GET /internal/users/:username`、`GET /internal/users/:username/record`、`GET /internal/best-slot-rankings`、`GET /v1/users/:username`、`GET /compat/chunirec/2.0/records/showall` です。上限は内部API・外部APIを合わせた共通の枠です。処理中のリクエストが **1送信元あたり2本**（認証済みはユーザー単位、未認証はIP単位）または **全体で12本** に達している間は、待機せずに `429 too_many_requests` を返します。
 
-`/internal/me/data-transfer/validate` と `/internal/me/data-transfer/import` は、2つのルートを合わせて同時に **全体で2本** まで処理します。枠が埋まっている間は `429 too_many_requests` を返します。
+`/internal/me/data-transfer/export`、`/internal/me/data-transfer/validate`、`/internal/me/data-transfer/import` は、3つのルートを合わせて同時に **全体で2本** まで処理します。枠が埋まっている間は `429 too_many_requests` を返します。
+
+回数制限と同時実行数の上限は、どちらもAPIプロセスのメモリ上で数えます。「全体」「共通の枠」は1つのAPIプロセス内での上限です。APIを複数プロセスで起動すると、サービス全体の上限はプロセス数に比例して増えます。
 
 実際の制限値を変更した場合は、`internal/info/info.go` と本ドキュメントの両方を更新してください。
 
@@ -1295,7 +1298,7 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 }
 ```
 
-削除時は `{"comment": null}` です。プレイヤー連携解除では消えず、ユーザー物理削除時は削除されます。このPUT固有のレート制限はありません。
+削除時は `{"comment": null}` です。プレイヤー連携解除では消えず、ユーザー物理削除時は削除されます。レート制限は1分あたり10回/ユーザーです。
 
 - **主なエラー**:
   - 400 Bad Request (`bad_request`): リクエスト形式不正
@@ -1303,6 +1306,7 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
   - 400 Bad Request (`comment_invalid_char`): 不正な文字を含む
   - 400 Bad Request (`comment_inappropriate`): 内容判定で不適切とされた
   - 401 Unauthorized (`missing_token` / `invalid_token`): 認証が必要
+  - 429 Too Many Requests (`too_many_requests`): レート制限超過
   - 500 Internal Server Error (`internal_error`): 保存・削除失敗
   - 502 Bad Gateway (`comment_moderation_unavailable`): OpenAI Moderation API の障害などで内容を判定できない
 
@@ -4737,8 +4741,10 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
   - 400 Bad Request (`bad_request`): リクエスト形式不正（JSONパースエラー）
   - 401 Unauthorized (`unauthorized`): 認証が必要
   - 403 Forbidden (`forbidden`): 権限不足（PLAYER権限ではアクセス不可）
-  - 422 Unprocessable Entity (`validation_failed`): バリデーションエラー
-  - 500 Internal Server Error (`internal_error`): 楽曲・譜面・マスタ不整合などのサーバー内部エラー
+  - 404 Not Found (`song_not_found`): 指定した `id` の通常楽曲が存在しない
+  - 404 Not Found (`chart_not_found`): 指定した難易度の譜面が存在しない
+  - 422 Unprocessable Entity (`validation_failed`): バリデーションエラー（`id` の重複、存在しないジャンル名・難易度名を含む）
+  - 500 Internal Server Error (`internal_error`): サーバー内部エラー
 
 ### DELETE `/internal/songs/:id`
 - **認証**: Firebase Bearer 必須
@@ -5666,7 +5672,10 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
   - 401 Unauthorized (`missing_token`): APIトークン未指定
   - 401 Unauthorized (`invalid_token`): 無効なAPIトークン
   - 403 Forbidden (`forbidden`): 権限不足（`read`トークンまたはPLAYER権限ではアクセス不可）
-  - 500 Internal Server Error (`internal_error`): 楽曲・譜面・マスタ不整合などのサーバー内部エラー
+  - 404 Not Found (`song_not_found`): 指定した `id` の通常楽曲が存在しない
+  - 404 Not Found (`chart_not_found`): 指定した難易度の譜面が存在しない
+  - 422 Unprocessable Entity (`validation_failed`): `id` の重複、存在しないジャンル名・難易度名
+  - 500 Internal Server Error (`internal_error`): サーバー内部エラー
 
 ### PATCH `/v1/songs/chart-constant`
 - **認証**: APIトークン必須
@@ -6086,6 +6095,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
   - 401 Unauthorized (`missing_token`): APIトークン未指定
   - 401 Unauthorized (`invalid_token`): 無効なAPIトークン
   - 404 Not Found (`user_not_found`): ユーザーが見つからない（非公開ユーザー含む）
+  - 429 Too Many Requests (`too_many_requests`): レート制限超過、または重い参照処理の同時実行数の上限超過
   - 500 Internal Server Error (`internal_error`): サーバー内部エラー
 
 ### GET `/v1/courses`
@@ -6425,6 +6435,7 @@ chunirec互換APIはchunirec APIとの互換性を持つエンドポイントで
 
 - **主なエラー**:
   - 404 Not Found: ユーザーが見つからない（非公開ユーザー含む）
+  - 429 Too Many Requests: レート制限超過、または重い参照処理の同時実行数の上限超過
   - 503 Service Unavailable: APIトークン未指定・無効、またはサーバー内部エラー（互換仕様により503へ変換）
 
 ### GET `/compat/chunirec/2.0/records/profile`
@@ -7010,7 +7021,7 @@ interface SkippedRecord {
 
 ### POST /internal/me/data-transfer/export
 
-認証ユーザーの移行対象データを、HMAC-SHA256署名付きJSONファイルとして返します。成功時のContent-Typeはapplication/json、Content-Dispositionは`attachment; filename="chunisupport-transfer.json"`です。現在のスキーマバージョンは4で、プレイヤー現在値と公式指標履歴に`official_overpower_percent`（記録開始前は`null`）、プレイヤーに`possession_name`、コース記録の履歴`course_record_histories`を含みます。移行元にプレイヤーがない場合は400を返します。
+認証ユーザーの移行対象データを、HMAC-SHA256署名付きJSONファイルとして返します。成功時のContent-Typeはapplication/json、Content-Dispositionは`attachment; filename="chunisupport-transfer.json"`です。現在のスキーマバージョンは4で、プレイヤー現在値と公式指標履歴に`official_overpower_percent`（記録開始前は`null`）、プレイヤーに`possession_name`、コース記録の履歴`course_record_histories`を含みます。移行元にプレイヤーがない場合は400を返します。レート制限超過時と、移行処理（export・validate・import 合計）の同時実行数が上限に達している間は429を返します。
 
 ### POST /internal/me/data-transfer/validate
 
