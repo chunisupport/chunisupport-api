@@ -23,8 +23,8 @@ func TestUserDataTransferRepository_移行先の非空条件を独立に拒否�
 		{"他人のデータだけなら空", "SELECT 1", true},
 		{"player_idの関連付け", "UPDATE users SET player_id = 77 WHERE id = 1", false},
 		{"関連付け前の所有プレイヤー", "INSERT INTO players (id, user_id, player_name, player_level, official_player_rating) VALUES (88, 1, '既存プレイヤー', 1, 0)", false},
-		{"目標だけが存在", "INSERT INTO goals (id, user_id, title, achievement_type_id, achievement_params, attributes) VALUES (88, 1, '既存目標', 1, '{}', '{}')", false},
-		{"目標グループだけが存在", "INSERT INTO goal_groups (id, user_id, name) VALUES (88, 1, '既存グループ')", false},
+		{"目標だけが存在", "INSERT INTO goals (id, user_id, title, achievement_type_id, achievement_params, attributes, sort_order) VALUES (88, 1, '既存目標', 1, '{}', '{}', 1)", false},
+		{"目標グループだけが存在", "INSERT INTO goal_groups (id, user_id, name, sort_order) VALUES (88, 1, '既存グループ', 1)", false},
 		{"フィルタだけが存在", "INSERT INTO record_filters (id, user_id, name, filter_value_gzip) VALUES (x'88', 1, '既存フィルタ', x'00')", false},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
@@ -33,8 +33,8 @@ func TestUserDataTransferRepository_移行先の非空条件を独立に拒否�
 			seedUsers(t, db, 1, 2)
 			_, err := db.Exec(`
 				INSERT INTO players (id, user_id, player_name, player_level, official_player_rating) VALUES (77, 2, '他人のプレイヤー', 1, 0);
-				INSERT INTO goals (id, user_id, title, achievement_type_id, achievement_params, attributes) VALUES (77, 2, '他人の目標', 1, '{}', '{}');
-				INSERT INTO goal_groups (id, user_id, name) VALUES (77, 2, '他人のグループ');
+				INSERT INTO goals (id, user_id, title, achievement_type_id, achievement_params, attributes, sort_order) VALUES (77, 2, '他人の目標', 1, '{}', '{}', 1);
+				INSERT INTO goal_groups (id, user_id, name, sort_order) VALUES (77, 2, '他人のグループ', 1);
 				INSERT INTO record_filters (id, user_id, name, filter_value_gzip) VALUES (x'77', 2, '他人のフィルタ', x'00');`)
 			require.NoError(t, err)
 			_, err = db.Exec(tt.seed)

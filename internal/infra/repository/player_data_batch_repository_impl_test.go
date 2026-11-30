@@ -214,9 +214,9 @@ func TestPlayerDataBatchRepository_ProcessPlayer_フィンガープリントを�
 
 func TestPlayerDataBatchRepository_ProcessPlayer_枠の差分だけを更新する(t *testing.T) {
 	type recordRow struct {
-		ChartID   int    `db:"chart_id"`
-		SlotID    int    `db:"slot_id"`
-		SlotOrder *int   `db:"slot_order"`
+		ChartID   int       `db:"chart_id"`
+		SlotID    int       `db:"slot_id"`
+		SlotOrder *int      `db:"slot_order"`
 		UpdatedAt time.Time `db:"updated_at"`
 	}
 	updatedAt := time.Date(2026, 9, 1, 10, 0, 0, 0, time.UTC)

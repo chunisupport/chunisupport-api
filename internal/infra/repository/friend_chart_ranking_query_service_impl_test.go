@@ -101,10 +101,10 @@ func insertFriendChartRankingFixtures(t *testing.T, db *sqlx.DB) {
 			(104, 4, 'ONEWAY', 1, 0),
 			(105, 5, 'UNPLAYED', 1, 0);
 		UPDATE users u JOIN players p ON p.user_id = u.id SET u.player_id = p.id;
-		INSERT INTO friendships (user_id, friend_user_id, status_id) VALUES
-			(1, 2, 2), (2, 1, 2),
-			(1, 3, 2), (3, 1, 2),
-			(1, 4, 2);
+		INSERT INTO friendships (user_id, friend_user_id, status_id, accepted_at) VALUES
+			(1, 2, 2, CURRENT_TIMESTAMP), (2, 1, 2, CURRENT_TIMESTAMP),
+			(1, 3, 2, CURRENT_TIMESTAMP), (3, 1, 2, CURRENT_TIMESTAMP),
+			(1, 4, 2, CURRENT_TIMESTAMP);
 	`)
 	require.NoError(t, err)
 	_, err = db.Exec(`
@@ -182,7 +182,7 @@ func TestFriendChartRankingQueryService_相互承認と同点時のユーザー�
 				"UPDATE player_records SET updated_at = '2026-07-09 12:00:00';" +
 					"UPDATE player_worldsend_records SET updated_at = '2026-07-09 12:00:00';" +
 					"UPDATE users SET username = 'z_friend' WHERE id = 2;" +
-					"INSERT INTO friendships (user_id, friend_user_id, status_id) VALUES (4, 1, 1), (1, 5, 2), (5, 1, 2);")
+					"INSERT INTO friendships (user_id, friend_user_id, status_id, accepted_at) VALUES (4, 1, 1, NULL), (1, 5, 2, CURRENT_TIMESTAMP), (5, 1, 2, CURRENT_TIMESTAMP);")
 			require.NoError(t, err)
 			query := NewFriendChartRankingQueryService()
 			list := query.ListRecords
@@ -196,7 +196,7 @@ func TestFriendChartRankingQueryService_相互承認と同点時のユーザー�
 			require.Len(t, records, 3)
 			assert.Equal(t, []int{3, 2, 1}, []int{records[0].UserID, records[1].UserID, records[2].UserID})
 
-			_, err = db.Exec("UPDATE friendships SET status_id = 1 WHERE user_id = 1 AND friend_user_id = 3")
+			_, err = db.Exec("UPDATE friendships SET status_id = 1, accepted_at = NULL WHERE user_id = 1 AND friend_user_id = 3")
 			require.NoError(t, err)
 			records, err = list(context.Background(), db, 1, chartID)
 			require.NoError(t, err)

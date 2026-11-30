@@ -10,6 +10,7 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/chunisupport/chunisupport-api/internal/info"
+	"github.com/jmoiron/sqlx"
 )
 
 // honorRepository は HonorRepository の実装です。

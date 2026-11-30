@@ -309,10 +309,10 @@ func TestSavePlayerData_対象プレイヤーの指定枠だけを解除する(t
 	// Then
 	require.NoError(t, err)
 	var rows []struct {
-		PlayerID  int    `db:"player_id"`
-		ChartID   int    `db:"chart_id"`
-		SlotID    int    `db:"slot_id"`
-		SlotOrder *int   `db:"slot_order"`
+		PlayerID  int       `db:"player_id"`
+		ChartID   int       `db:"chart_id"`
+		SlotID    int       `db:"slot_id"`
+		SlotOrder *int      `db:"slot_order"`
 		UpdatedAt time.Time `db:"updated_at"`
 	}
 	require.NoError(t, tx.Select(&rows, `SELECT player_id, chart_id, slot_id, slot_order, updated_at FROM player_records ORDER BY player_id, chart_id`))

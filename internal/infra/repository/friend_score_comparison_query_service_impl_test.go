@@ -221,11 +221,11 @@ func insertFriendScoreComparisonUsers(t *testing.T, db *sqlx.DB) {
 			(103, 3, 'ONEWAY', 1, 0),
 			(104, 4, 'PENDING', 1, 0);
 		UPDATE users u JOIN players p ON p.user_id = u.id SET u.player_id = p.id;
-		INSERT INTO friendships (user_id, friend_user_id, status_id) VALUES
-			(1, 2, 2), (2, 1, 2),
-			(1, 3, 2),
-			(1, 4, 1), (4, 1, 1),
-			(1, 5, 2), (5, 1, 2);
+		INSERT INTO friendships (user_id, friend_user_id, status_id, accepted_at) VALUES
+			(1, 2, 2, CURRENT_TIMESTAMP), (2, 1, 2, CURRENT_TIMESTAMP),
+			(1, 3, 2, CURRENT_TIMESTAMP),
+			(1, 4, 1, NULL), (4, 1, 1, NULL),
+			(1, 5, 2, CURRENT_TIMESTAMP), (5, 1, 2, CURRENT_TIMESTAMP);
 	`)
 	require.NoError(t, err)
 }
