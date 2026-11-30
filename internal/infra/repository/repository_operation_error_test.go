@@ -38,13 +38,6 @@ func TestRepositoryOperationError_原因エラーを保持する(t *testing.T) {
 			},
 		},
 		{
-			name: "ベスト枠ランキングの譜面取得",
-			run: func(ctx context.Context) error {
-				_, err := findBestSlotRankingCharts(ctx, db)
-				return err
-			},
-		},
-		{
 			name: "譜面統計エクスポートのトランザクション開始",
 			run: func(ctx context.Context) error {
 				_, err := NewChartStatsExportQueryService(db).Get(ctx)

@@ -22,7 +22,7 @@ func NewFriendScoreComparisonHandler(u usecase.FriendScoreComparisonUsecase) *Fr
 }
 
 func (h *FriendScoreComparisonHandler) Get(c *echo.Context) error {
-	user, err := getUserEntityFromContext(c)
+	user, err := getUser(c)
 	if err != nil {
 		return err
 	}
@@ -44,7 +44,7 @@ func (h *FriendScoreComparisonHandler) Get(c *echo.Context) error {
 }
 
 func (h *FriendScoreComparisonHandler) GetWorldsend(c *echo.Context) error {
-	user, err := getUserEntityFromContext(c)
+	user, err := getUser(c)
 	if err != nil {
 		return err
 	}

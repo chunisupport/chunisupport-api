@@ -5,26 +5,10 @@ CREATE TABLE IF NOT EXISTS genres (
     name TEXT NOT NULL UNIQUE
 );
 
-INSERT OR IGNORE INTO genres (id, name) VALUES
-    (1, 'POPS & ANIME'),
-    (2, 'niconico'),
-    (3, '東方Project'),
-    (4, 'VARIETY'),
-    (5, 'イロドリミドリ'),
-    (6, 'ゲキマイ'),
-    (7, 'ORIGINAL');
-
 CREATE TABLE IF NOT EXISTS difficulties (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     name TEXT NOT NULL UNIQUE
 );
-
-INSERT OR IGNORE INTO difficulties (id, name) VALUES
-    (1, 'BASIC'),
-    (2, 'ADVANCED'),
-    (3, 'EXPERT'),
-    (4, 'MASTER'),
-    (5, 'ULTIMA');
 
 CREATE TABLE IF NOT EXISTS songs (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

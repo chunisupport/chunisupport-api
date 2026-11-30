@@ -104,11 +104,9 @@ func (q *ChunirecQueryService) ListRecordsByPlayerID(ctx context.Context, player
 			fc.name AS full_chain,
 			pr.updated_at AS updated_at
 		FROM player_records pr
-		INNER JOIN players p ON p.id = pr.player_id
 		INNER JOIN charts c ON c.id = pr.chart_id
 		INNER JOIN songs s ON s.id = c.song_id
 		INNER JOIN difficulties d ON d.id = c.difficulty_id
-		INNER JOIN slots sl ON sl.id = pr.slot_id
 		LEFT JOIN genres g ON g.id = s.genre_id
 		LEFT JOIN clear_lamp_types cl ON cl.id = pr.clear_lamp_id
 		LEFT JOIN combo_lamp_types co ON co.id = pr.combo_lamp_id

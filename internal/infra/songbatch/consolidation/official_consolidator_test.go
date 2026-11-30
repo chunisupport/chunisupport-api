@@ -8,6 +8,7 @@ import (
 
 	"github.com/chunisupport/chunisupport-api/internal/infra/songbatch/importer"
 	"github.com/chunisupport/chunisupport-api/internal/infra/songbatch/songchart"
+	"github.com/chunisupport/chunisupport-api/internal/infra/songbatch/songchart/songcharttest"
 
 	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/assert"
@@ -86,7 +87,7 @@ func TestLoadActiveOfficialSongsFromMySQL(t *testing.T) {
 		t.Fatalf("failed to insert test songs: %v", err)
 	}
 
-	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{})
+	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{Genres: songcharttest.Genres(), Difficulties: songcharttest.Difficulties()})
 	if err != nil {
 		t.Fatalf("failed to create workspace: %v", err)
 	}
@@ -167,7 +168,7 @@ func TestDetectMassiveIdxChange(t *testing.T) {
 		}
 	}
 
-	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{})
+	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{Genres: songcharttest.Genres(), Difficulties: songcharttest.Difficulties()})
 	if err != nil {
 		t.Fatalf("failed to create workspace: %v", err)
 	}
@@ -246,7 +247,7 @@ func TestDetectMassiveIdxChange_NoChange(t *testing.T) {
 		}
 	}
 
-	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{})
+	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{Genres: songcharttest.Genres(), Difficulties: songcharttest.Difficulties()})
 	if err != nil {
 		t.Fatalf("failed to create workspace: %v", err)
 	}
@@ -299,7 +300,9 @@ func TestOfficialConsolidator_Consolidate_EmptyData(t *testing.T) {
 
 	ctx := context.Background()
 	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{
-		DSN: "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
+		Genres:       songcharttest.Genres(),
+		Difficulties: songcharttest.Difficulties(),
+		DSN:          "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
 	})
 	if err != nil {
 		t.Fatalf("failed to create workspace: %v", err)
@@ -331,7 +334,9 @@ func TestOfficialConsolidator_Consolidate_NilData(t *testing.T) {
 
 	ctx := context.Background()
 	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{
-		DSN: "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
+		Genres:       songcharttest.Genres(),
+		Difficulties: songcharttest.Difficulties(),
+		DSN:          "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
 	})
 	if err != nil {
 		t.Fatalf("failed to create workspace: %v", err)
@@ -359,7 +364,9 @@ func TestOfficialConsolidator_Consolidate_InsertsSongs(t *testing.T) {
 
 	ctx := context.Background()
 	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{
-		DSN: "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
+		Genres:       songcharttest.Genres(),
+		Difficulties: songcharttest.Difficulties(),
+		DSN:          "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
 	})
 	if err != nil {
 		t.Fatalf("failed to create workspace: %v", err)
@@ -496,7 +503,9 @@ func TestOfficialConsolidator_Consolidate_SkipsInvalidData(t *testing.T) {
 
 	ctx := context.Background()
 	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{
-		DSN: "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
+		Genres:       songcharttest.Genres(),
+		Difficulties: songcharttest.Difficulties(),
+		DSN:          "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
 	})
 	if err != nil {
 		t.Fatalf("failed to create workspace: %v", err)
@@ -590,7 +599,9 @@ func TestPrepareSongsForUpsert(t *testing.T) {
 
 	ctx := context.Background()
 	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{
-		DSN: "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
+		Genres:       songcharttest.Genres(),
+		Difficulties: songcharttest.Difficulties(),
+		DSN:          "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
 	})
 	if err != nil {
 		t.Fatalf("failed to create workspace: %v", err)
@@ -738,7 +749,7 @@ func TestDetectMassiveIdxChange_IgnoreWorldsend(t *testing.T) {
 		require.NoError(t, err)
 	}
 
-	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{})
+	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{Genres: songcharttest.Genres(), Difficulties: songcharttest.Difficulties()})
 	require.NoError(t, err)
 	defer ws.Close()
 
@@ -785,7 +796,9 @@ func TestOfficialConsolidator_Consolidate_SavesChartsAndWorldsendCharts(t *testi
 	// Given: 通常曲1曲と WORLD'S END 曲1曲の公式データ
 	ctx := context.Background()
 	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{
-		DSN: "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
+		Genres:       songcharttest.Genres(),
+		Difficulties: songcharttest.Difficulties(),
+		DSN:          "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
 	})
 	require.NoError(t, err)
 	defer ws.Close()
@@ -947,7 +960,7 @@ func TestDetectMassiveIdxChange_Boundaries(t *testing.T) {
 			db := setupIdxChangeBoundaryDB(t, ctx, tt.existingCount)
 			newData := buildIdxChangeBoundaryData(tt.existingCount, tt.changedCount)
 
-			ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{})
+			ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{Genres: songcharttest.Genres(), Difficulties: songcharttest.Difficulties()})
 			require.NoError(t, err)
 			defer ws.Close()
 
@@ -1079,7 +1092,9 @@ func TestOfficialConsolidator_Consolidate_AllInvalidSongs(t *testing.T) {
 	// Given: 正常なマスタと、official_idx が空の公式楽曲1件
 	ctx := context.Background()
 	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{
-		DSN: "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
+		Genres:       songcharttest.Genres(),
+		Difficulties: songcharttest.Difficulties(),
+		DSN:          "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
 	})
 	require.NoError(t, err)
 	defer ws.Close()

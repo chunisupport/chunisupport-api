@@ -33,25 +33,22 @@ type SongBatchJobUsecase struct {
 	*batchJobLifecycle[*entity.SongBatchJob, SongBatchResult]
 
 	runner      SongBatchRunner
-	denominator repository.OverpowerDenominatorProvider
 	songCatalog repository.SongCatalogProvider
 }
 
 // NewSongBatchJobUsecase は SongBatchJobUsecase を生成します。
 // backgroundCtx は管理画面から起動したジョブの寿命で、サーバー停止時にキャンセルされるものを渡します。
-// denominator と songCatalog は同期後に更新するプロセス内キャッシュで、キャッシュを持たない CLI では nil を渡します。
+// songCatalog は同期後に更新するプロセス内キャッシュで、キャッシュを持たない CLI では nil を渡します。
 // CLI からの同期は、API プロセスの songCatalog が変更世代の定期確認で検知します。
 func NewSongBatchJobUsecase(
 	backgroundCtx context.Context,
 	lockProvider repository.BatchLockProvider,
 	jobRepo repository.SongBatchJobRepository,
 	runner SongBatchRunner,
-	denominator repository.OverpowerDenominatorProvider,
 	songCatalog repository.SongCatalogProvider,
 ) *SongBatchJobUsecase {
 	u := &SongBatchJobUsecase{
 		runner:      runner,
-		denominator: denominator,
 		songCatalog: songCatalog,
 	}
 	u.batchJobLifecycle = newBatchJobLifecycle(backgroundCtx, lockProvider, jobRepo, batchJobSpec[*entity.SongBatchJob, SongBatchResult]{
@@ -117,9 +114,6 @@ func (u *SongBatchJobUsecase) execute(ctx context.Context, job *entity.SongBatch
 	// 管理画面がジョブの完了を検知した時点で楽曲データが反映済みになるよう、完了の記録より先にキャッシュを更新する。
 	// 再構築に失敗してもDB同期は成功しているため、ジョブは成功として記録し、失敗はログと定期確認での再試行に任せる。
 	if err == nil {
-		if u.denominator != nil {
-			u.denominator.Invalidate(ctx)
-		}
 		refreshSongCatalog(ctx, u.songCatalog)
 	}
 	return result, err

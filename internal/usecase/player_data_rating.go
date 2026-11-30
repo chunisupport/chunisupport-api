@@ -55,19 +55,9 @@ func calculateOverpowerSummaryFromPlayerRecords(ctx context.Context, records []*
 	return calculatedOverpowerSummary{Value: &value, Percent: &percent, MaxOverpowerTotal: maxOverpowerTotal}, nil
 }
 
-// calculateAndUpdateRatings はプレイヤーのレーティングを再計算してDBに保存します。
-// ベスト枠30曲 + 新曲枠20曲から計算したレーティングを保存します。
-func (us *playerDataUsecase) calculateAndUpdateRatings(ctx context.Context, tx repository.Executor, playerID int) (service.RatingStats, error) {
-	player, err := us.playerRepo.FindByIDForUpdate(ctx, tx, playerID)
-	if err != nil {
-		return service.RatingStats{}, err
-	}
-
-	records, err := us.playerRecRepo.FindByPlayerIDForRating(ctx, tx, playerID)
-	if err != nil {
-		return service.RatingStats{}, fmt.Errorf("failed to fetch player records: %w", err)
-	}
-
+// calculateRatingStats は保存後のレコードのうちベスト枠・新曲枠のものからレーティングを計算します。
+// レコードは削除済み楽曲を除いて関連（譜面・枠）を復元済みである前提です。
+func calculateRatingStats(records []*entity.PlayerRecord) (service.RatingStats, error) {
 	bestRecords := make([]service.RatingSlotRecord, 0, 30)
 	newRecords := make([]service.RatingSlotRecord, 0, 20)
 	for _, rec := range records {
@@ -83,12 +73,5 @@ func (us *playerDataUsecase) calculateAndUpdateRatings(ctx context.Context, tx r
 		}
 	}
 
-	stats := service.AggregateOfficialRating(bestRecords, newRecords)
-
-	player.ChangeCalculatedRatings(stats.PlayerRating, stats.BestAverage, stats.NewAverage)
-	if err := us.playerRepo.Save(ctx, tx, player); err != nil {
-		return service.RatingStats{}, err
-	}
-
-	return stats, nil
+	return service.AggregateOfficialRating(bestRecords, newRecords), nil
 }

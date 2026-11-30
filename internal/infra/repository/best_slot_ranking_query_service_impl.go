@@ -9,20 +9,23 @@ import (
 	"slices"
 
 	domainrepo "github.com/chunisupport/chunisupport-api/internal/domain/repository"
-	"github.com/chunisupport/chunisupport-api/internal/domain/vo/chartconstant"
+	"github.com/chunisupport/chunisupport-api/internal/domain/service"
+	"github.com/chunisupport/chunisupport-api/internal/domain/songcatalog"
 	"github.com/jmoiron/sqlx"
 )
 
 var _ domainrepo.BestSlotRankingQueryService = (*BestSlotRankingQueryService)(nil)
 
 // BestSlotRankingQueryService は統計行と通常譜面マスターを一括結合します。
+// 譜面マスターはページ送りのたびに読み直さないよう、プロセス内の楽曲カタログから引きます。
 type BestSlotRankingQueryService struct {
-	db *sqlx.DB
+	db          *sqlx.DB
+	songCatalog domainrepo.SongCatalogProvider
 }
 
 // NewBestSlotRankingQueryService はランキング読み取りサービスを生成します。
-func NewBestSlotRankingQueryService(db *sqlx.DB) *BestSlotRankingQueryService {
-	return &BestSlotRankingQueryService{db: db}
+func NewBestSlotRankingQueryService(db *sqlx.DB, songCatalog domainrepo.SongCatalogProvider) *BestSlotRankingQueryService {
+	return &BestSlotRankingQueryService{db: db, songCatalog: songCatalog}
 }
 
 type bestSlotRankingStatsRow struct {
@@ -30,15 +33,6 @@ type bestSlotRankingStatsRow struct {
 	BestPlayerCount      int      `db:"best_player_count"`
 	BestPlayerPercentage float64  `db:"best_player_percentage"`
 	AverageScore         *float64 `db:"average_score"`
-}
-
-type bestSlotRankingChartRow struct {
-	ChartID       int                         `db:"chart_id"`
-	SongDisplayID string                      `db:"song_display_id"`
-	SongTitle     string                      `db:"song_title"`
-	Difficulty    string                      `db:"difficulty"`
-	ChartConst    chartconstant.ChartConstant `db:"chart_const"`
-	IsUnknown     bool                        `db:"is_const_unknown"`
 }
 
 func (q *BestSlotRankingQueryService) List(ctx context.Context, ratingBandID int, cursor *domainrepo.BestSlotRankingCursor, limit int) (*domainrepo.BestSlotRankingPage, error) {
@@ -52,31 +46,23 @@ func (q *BestSlotRankingQueryService) List(ctx context.Context, ratingBandID int
 		return nil, err
 	}
 
-	charts, err := findBestSlotRankingCharts(ctx, q.db)
+	catalog, err := q.songCatalog.Snapshot(ctx)
 	if err != nil {
 		return nil, err
 	}
-	chartByID := make(map[int]bestSlotRankingChartRow, len(charts))
-	for _, chart := range charts {
-		chartByID[chart.ChartID] = chart
-	}
+	itemByChartID := bestSlotRankingChartItems(catalog)
 
 	items := make([]domainrepo.BestSlotRankingItem, 0, len(rows))
 	for _, row := range rows {
-		chart, ok := chartByID[row.ChartID]
+		// 削除済み・WORLD'S END の譜面はカタログの有効な通常譜面に含まれないため除外される
+		item, ok := itemByChartID[row.ChartID]
 		if !ok {
 			continue
 		}
-		items = append(items, domainrepo.BestSlotRankingItem{
-			SongDisplayID:        chart.SongDisplayID,
-			SongTitle:            chart.SongTitle,
-			Difficulty:           chart.Difficulty,
-			ChartConst:           chart.ChartConst,
-			IsConstUnknown:       chart.IsUnknown,
-			BestPlayerCount:      row.BestPlayerCount,
-			BestPlayerPercentage: row.BestPlayerPercentage,
-			AverageScore:         row.AverageScore,
-		})
+		item.BestPlayerCount = row.BestPlayerCount
+		item.BestPlayerPercentage = row.BestPlayerPercentage
+		item.AverageScore = row.AverageScore
+		items = append(items, item)
 	}
 	slices.SortFunc(items, compareBestSlotRankingItems)
 	for i := range items {
@@ -145,26 +131,26 @@ func findBestSlotRankingRows(ctx context.Context, exec domainrepo.Executor, rati
 	return rows, nil
 }
 
-func findBestSlotRankingCharts(ctx context.Context, exec domainrepo.Executor) ([]bestSlotRankingChartRow, error) {
-	const query = `
-		SELECT
-			c.id AS chart_id,
-			s.display_id AS song_display_id,
-			s.title AS song_title,
-			d.name AS difficulty,
-			c.const AS chart_const,
-			c.is_const_unknown AS is_const_unknown
-		FROM charts c
-		INNER JOIN songs s ON s.id = c.song_id
-		INNER JOIN difficulties d ON d.id = c.difficulty_id
-		WHERE s.is_worldsend = 0
-		  AND s.is_deleted = 0
-	`
-	var rows []bestSlotRankingChartRow
-	if err := exec.SelectContext(ctx, &rows, query); err != nil {
-		return nil, fmt.Errorf("%w: list best-slot ranking charts: %w", domainrepo.ErrRepositoryOperationFailed, err)
+// bestSlotRankingChartItems は有効な通常譜面ごとに、楽曲情報だけを埋めたランキング項目を作ります。
+func bestSlotRankingChartItems(catalog *songcatalog.Catalog) map[int]domainrepo.BestSlotRankingItem {
+	songs := catalog.Songs(false)
+	items := make(map[int]domainrepo.BestSlotRankingItem, len(songs)*5)
+	for _, song := range songs {
+		for _, chart := range song.Charts {
+			difficulty, ok := service.DifficultyNameByID(chart.DifficultyID)
+			if !ok {
+				continue
+			}
+			items[chart.ID] = domainrepo.BestSlotRankingItem{
+				SongDisplayID:  song.DisplayID,
+				SongTitle:      song.Title,
+				Difficulty:     difficulty,
+				ChartConst:     chart.Const,
+				IsConstUnknown: chart.IsConstUnknown,
+			}
+		}
 	}
-	return rows, nil
+	return items
 }
 
 func compareBestSlotRankingItems(a, b domainrepo.BestSlotRankingItem) int {

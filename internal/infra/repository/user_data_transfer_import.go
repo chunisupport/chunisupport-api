@@ -1,8 +1,6 @@
 package repository
 
 import (
-	"bytes"
-	"compress/gzip"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -20,6 +18,7 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/info"
 	"github.com/chunisupport/chunisupport-api/internal/infra/transaction"
 	"github.com/chunisupport/chunisupport-api/internal/usecase"
+	"github.com/chunisupport/chunisupport-api/internal/utils"
 )
 
 func (r *userDataTransferRepository) FindUnresolvedReferences(ctx context.Context, snapshot *entity.UserDataTransferSnapshot) ([]string, error) {
@@ -517,7 +516,7 @@ func saveTransferRecordFilters(ctx context.Context, exec domainrepo.Executor, us
 		if err != nil {
 			return err
 		}
-		compressed, err := gzipTransferFilter(payload)
+		compressed, err := utils.GzipBytes(payload)
 		if err != nil {
 			return err
 		}
@@ -552,17 +551,6 @@ func transferPossessionID(name *string, values map[string]int) (int, error) {
 		return 0, err
 	}
 	return *id, nil
-}
-func gzipTransferFilter(value []byte) ([]byte, error) {
-	var buffer bytes.Buffer
-	writer := gzip.NewWriter(&buffer)
-	if _, err := writer.Write(value); err != nil {
-		return nil, err
-	}
-	if err := writer.Close(); err != nil {
-		return nil, err
-	}
-	return buffer.Bytes(), nil
 }
 func newTransferScore(value uint32) (score.Score, error) {
 	parsed, err := score.NewScore(value)
