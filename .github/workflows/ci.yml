@@ -21,6 +21,7 @@ jobs:
         ports:
           - 3306:3306
         options: >-
+          --tmpfs /var/lib/mysql
           --health-cmd="mysqladmin ping -h localhost -ptest-only-password"
           --health-interval=10s
           --health-timeout=5s

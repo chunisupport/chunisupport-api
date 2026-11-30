@@ -16,7 +16,6 @@ func TestAdminChartRankingQueryService_ListRecords_全ユーザーから指定�
 	// Given
 	db := setupTestDB(t)
 	defer db.Close()
-	setupFriendChartRankingDB(t, db)
 	insertFriendChartRankingFixtures(t, db)
 
 	query := NewAdminChartRankingQueryService(db)
@@ -37,7 +36,6 @@ func TestAdminChartRankingQueryService_ListWorldsendRecords_全ユーザーか�
 	// Given
 	db := setupTestDB(t)
 	defer db.Close()
-	setupFriendChartRankingDB(t, db)
 	insertFriendChartRankingFixtures(t, db)
 	insertFriendWorldsendRankingFixtures(t, db)
 
@@ -61,7 +59,6 @@ func TestAdminChartRankingQueryService_GetStandard_100件目と同点でも100�
 	// Given
 	db := setupTestDB(t)
 	defer db.Close()
-	setupFriendChartRankingDB(t, db)
 	insertFriendChartRankingFixtures(t, db)
 	insertAdminChartRankingBoundaryFixtures(t, db)
 	query := NewAdminChartRankingQueryService(db)

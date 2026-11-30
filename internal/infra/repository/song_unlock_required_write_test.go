@@ -102,7 +102,7 @@ func TestWorldsendChartRepository_UpdateSongs_UnlockRequired(t *testing.T) {
 	for _, tt := range unlockRequiredBulkUpdateCases {
 		t.Run(tt.name, func(t *testing.T) {
 			// Given
-			db := setupWorldsendUpdateDB(t)
+			db := setupTestDB(t)
 			defer db.Close()
 			insertSongsForUnlockRequiredTest(t, db, true)
 			repo := &worldsendChartRepository{db: db}
@@ -140,7 +140,7 @@ func TestSongRepository_Create_WritesUnlockRequired(t *testing.T) {
 
 func TestWorldsendChartRepository_CreateSong_WritesUnlockRequired(t *testing.T) {
 	// Given
-	db := setupWorldsendUpdateDB(t)
+	db := setupTestDB(t)
 	defer db.Close()
 	repo := &worldsendChartRepository{db: db}
 	song := newSongForUnlockRequiredTest("DISPLAY001")

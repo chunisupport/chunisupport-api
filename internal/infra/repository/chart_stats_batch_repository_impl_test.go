@@ -314,7 +314,7 @@ func TestChartStatsBatchRepository_ReplaceAll_失敗した場合は既存のコ�
 			require.NoError(t, err)
 
 			// When
-			err := NewChartStatsBatchRepository(db).ReplaceAll(context.Background(), tt.snapshot())
+			err = NewChartStatsBatchRepository(db).ReplaceAll(context.Background(), tt.snapshot())
 
 			// Then: どの統計テーブルも前回の内容のまま
 			assert.Error(t, err)

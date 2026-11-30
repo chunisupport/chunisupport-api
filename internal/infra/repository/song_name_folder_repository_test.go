@@ -90,7 +90,7 @@ func TestSongRepositoryPersistsAndRestoresNameFolderCode(t *testing.T) {
 
 func TestWorldsendRepositoryPersistsAndRestoresNameFolderCode(t *testing.T) {
 	t.Run("CreateSong derives and returns the name folder", func(t *testing.T) {
-		db := setupWorldsendUpdateDB(t)
+		db := setupTestDB(t)
 		defer db.Close()
 
 		repo := &worldsendChartRepository{db: db}
@@ -112,7 +112,7 @@ func TestWorldsendRepositoryPersistsAndRestoresNameFolderCode(t *testing.T) {
 	})
 
 	t.Run("SaveSong updates the name folder from current reading", func(t *testing.T) {
-		db := setupWorldsendUpdateDB(t)
+		db := setupTestDB(t)
 		defer db.Close()
 		_, err := db.Exec(`
 			INSERT INTO songs (id, display_id, title, reading, artist, genre_id, official_idx, is_worldsend)
@@ -145,7 +145,7 @@ func TestWorldsendRepositoryPersistsAndRestoresNameFolderCode(t *testing.T) {
 	})
 
 	t.Run("UpdateSongs updates multiple name folders in one bulk operation", func(t *testing.T) {
-		db := setupWorldsendUpdateDB(t)
+		db := setupTestDB(t)
 		defer db.Close()
 		_, err := db.Exec(`
 			INSERT INTO songs (id, display_id, title, reading, artist, genre_id, official_idx, is_worldsend)

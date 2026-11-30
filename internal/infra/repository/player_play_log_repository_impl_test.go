@@ -17,9 +17,9 @@ func TestFindPlayLogChartCandidates_ジャケットで通常譜面とWORLD_END�
 		INSERT INTO songs (id, display_id, title, artist, genre_id, official_idx, jacket, is_worldsend, is_deleted)
 		VALUES
 			(1, 'normal-song', '通常曲', 'artist', 1, 'normal-idx', 'shared-jacket', 0, 0),
-			(2, 'worldsend-song', 'WORLD''S END曲', 'artist', 1, 'worldsend-idx', 'shared-jacket', 1, 0),
-            (3, 'deleted-song', '削除済み曲', 'artist', 1, 'deleted-idx', 'shared-jacket', 0, 1),
-            (4, 'deleted-worldsend', '削除済みWE曲', 'artist', 1, 'deleted-we-idx', 'shared-jacket', 1, 1)
+			(2, 'worldsend-song', 'WORLD''S END曲', 'artist', 1, 'we-idx', 'shared-jacket', 1, 0),
+            (3, 'deleted-song', '削除済み曲', 'artist', 1, 'del-idx', 'shared-jacket', 0, 1),
+            (4, 'deleted-we', '削除済みWE曲', 'artist', 1, 'del-we-idx', 'shared-jacket', 1, 1)
 	`)
 	require.NoError(t, err)
 	_, err = db.Exec(`
