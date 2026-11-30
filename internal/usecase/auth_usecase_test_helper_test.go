@@ -101,6 +101,11 @@ func (m *MockUserRepository) DeleteByID(ctx context.Context, exec repository.Exe
 	return args.Error(0)
 }
 
+func (m *MockUserRepository) CountAdminsForUpdate(ctx context.Context, exec repository.Executor) (int, error) {
+	args := m.Called(ctx, exec)
+	return args.Int(0), args.Error(1)
+}
+
 func (m *mockRecentSignInVerifier) VerifyRecentSignIn(ctx context.Context, idToken string) (*RecentSignInInfo, error) {
 	args := m.Called(ctx, idToken)
 	if args.Get(0) == nil {

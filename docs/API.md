@@ -125,6 +125,7 @@ JSONボディを受け取るエンドポイントは、原則として `BindStri
 | `invalid_credentials` | 認証情報不正 |
 | `firebase_uid_already_linked` | Firebase UID が他ユーザーまたは削除済みユーザーに連携済み |
 | `firebase_account_unchanged` | ログイン用アカウントの変更先が現在と同じ |
+| `last_admin_cannot_delete_account` | 最後の ADMIN は退会できない |
 | `invalid_api_token_permission` | APIトークン権限が不正 |
 | `username_empty` | ユーザー名が空 |
 | `username_too_short` | ユーザー名が短すぎる |
@@ -1256,11 +1257,14 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 
 このエンドポイントでは通常の Bearer 認証に加えて、退会直前に取得した recent sign-in 済み Firebase ID トークンを `X-Reauth-Token` ヘッダで送る必要があります。バックエンドは `X-Reauth-Token` の `auth_time` が 5 分以内であること、およびトークンの UID が削除対象ユーザーに連携された Firebase UID と一致することを検証します。
 
+管理者が不在にならないよう、ADMIN が自分以外にいない場合は退会できません（409 `last_admin_cannot_delete_account`）。この場合は DB も Firebase ユーザーも変更しません。ADMIN が退会するときは、先に別のユーザーを ADMIN にしてから退会してください（ADMIN は自分自身を降格できないため、降格が必要なら別の ADMIN が行います）。
+
 - **主なエラー**:
   - 401 Unauthorized (`missing_token` / `invalid_token`): 通常認証が必要
   - 401 Unauthorized (`recent_sign_in_required`): 再認証トークン未指定・不正・期限切れ
   - 401 Unauthorized (`invalid_credentials`): 削除対象アカウントと再認証情報の整合性が取れない認証失敗。詳細理由はレスポンスに含めず、サーバーログで監視します
   - 404 Not Found (`user_not_found`): ユーザーが見つからない
+  - 409 Conflict (`last_admin_cannot_delete_account`): 最後の ADMIN による退会
   - 500 Internal Server Error (`internal_error`): サーバー内部エラー（DB削除失敗など）
 
 ### PUT `/internal/me/comment`

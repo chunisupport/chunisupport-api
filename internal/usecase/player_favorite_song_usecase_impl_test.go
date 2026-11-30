@@ -50,6 +50,10 @@ func (s *stubUserRepoForFav) DeleteByID(ctx context.Context, exec repository.Exe
 	return errors.New("not implemented")
 }
 
+func (s *stubUserRepoForFav) CountAdminsForUpdate(ctx context.Context, exec repository.Executor) (int, error) {
+	return 0, errors.New("not implemented")
+}
+
 func (s *stubUserRepoForFav) Save(ctx context.Context, exec repository.Executor, user *entity.User) error {
 	return errors.New("not implemented")
 }

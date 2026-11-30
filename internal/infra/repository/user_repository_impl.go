@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/chunisupport/chunisupport-api/internal/domain/constants"
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/chunisupport/chunisupport-api/internal/infra/models"
@@ -200,6 +201,17 @@ func (r *userRepository) DeleteByID(ctx context.Context, exec repository.Executo
 	}
 
 	return nil
+}
+
+// CountAdminsForUpdate はADMINのユーザー行を更新用にロックし、その人数を返します。
+// account_type_id のインデックスで対象行だけをロックするため、ADMIN以外のユーザー操作は待たせません。
+func (r *userRepository) CountAdminsForUpdate(ctx context.Context, exec repository.Executor) (int, error) {
+	var count int
+	query := `SELECT COUNT(*) FROM users WHERE account_type_id = ? FOR UPDATE`
+	if err := exec.GetContext(ctx, &count, query, constants.AccountTypeAdmin); err != nil {
+		return 0, err
+	}
+	return count, nil
 }
 
 func userFirebaseUIDWhereClause(firebaseUID *string) (string, []any) {

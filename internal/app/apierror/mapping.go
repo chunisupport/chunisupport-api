@@ -90,6 +90,8 @@ func FromUsecaseError(err error) *APIError {
 		return ErrInternalError.WithInternal(err)
 	case errors.Is(err, usecase.ErrAdminRequired), errors.Is(err, usecase.ErrCannotDeleteSelf):
 		return ErrForbidden.WithInternal(err)
+	case errors.Is(err, usecase.ErrLastAdminCannotDeleteAccount):
+		return ErrLastAdminCannotDeleteAccount.WithInternal(err)
 	case errors.Is(err, usecase.ErrInvalidAPIToken):
 		return ErrInvalidToken.WithInternal(err)
 	case errors.Is(err, usecase.ErrInvalidAPITokenName):

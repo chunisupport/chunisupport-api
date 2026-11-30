@@ -115,6 +115,9 @@ func (s *courseUserRepositoryStub) LinkFirebaseUID(context.Context, repository.E
 func (s *courseUserRepositoryStub) DeleteByID(context.Context, repository.Executor, int) error {
 	return nil
 }
+func (s *courseUserRepositoryStub) CountAdminsForUpdate(context.Context, repository.Executor) (int, error) {
+	return 0, nil
+}
 func (s *courseUserRepositoryStub) Save(context.Context, repository.Executor, *entity.User) error {
 	return nil
 }

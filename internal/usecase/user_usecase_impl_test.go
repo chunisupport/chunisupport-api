@@ -97,6 +97,10 @@ func (s *stubUserRepository) DeleteByID(ctx context.Context, exec repository.Exe
 	return nil
 }
 
+func (s *stubUserRepository) CountAdminsForUpdate(ctx context.Context, exec repository.Executor) (int, error) {
+	return 0, errors.New("not implemented")
+}
+
 type userDeletionTransactionManagerStub struct {
 	exec          repository.Executor
 	transactional bool
