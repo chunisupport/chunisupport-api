@@ -131,14 +131,20 @@ func (s *ConsolidationService) consolidateSource(ctx context.Context, workspace 
 			slog.Warn("Skipping official consolidation due to missing data")
 			return nil
 		}
-		consolidator := NewOfficialConsolidator(ctx, s.db, s.difficultyRepo, s.genreRepo, workspace, s.sources.Official)
+		consolidator, err := NewOfficialConsolidator(ctx, s.db, s.difficultyRepo, s.genreRepo, workspace, s.sources.Official)
+		if err != nil {
+			return err
+		}
 		return consolidator.Consolidate(ctx)
 	case songbatch.DataSourceAdditionalSongs:
 		if s.sources.AdditionalSongs == nil {
 			slog.Warn("Skipping additional_songs consolidation due to missing data")
 			return nil
 		}
-		consolidator := NewAdditionalSongsConsolidator(ctx, s.db, s.difficultyRepo, s.genreRepo, workspace, s.sources.AdditionalSongs)
+		consolidator, err := NewAdditionalSongsConsolidator(ctx, s.db, s.difficultyRepo, s.genreRepo, workspace, s.sources.AdditionalSongs)
+		if err != nil {
+			return err
+		}
 		return consolidator.Consolidate(ctx)
 	case songbatch.DataSourceSt1027:
 		if s.sources.St1027 == nil {

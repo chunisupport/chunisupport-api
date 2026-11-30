@@ -22,7 +22,7 @@ type sqliteLockExecutor struct {
 
 func (e *sqliteLockExecutor) GetContext(ctx context.Context, dest any, query string, args ...any) error {
 	e.songQuery, e.songArgs = query, args
-	return e.Executor.GetContext(ctx, dest, strings.ReplaceAll(query, "FOR UPDATE", ""), args...)
+	return e.Executor.GetContext(ctx, dest, strings.ReplaceAll(query, "FOR UPDATE OF songs", ""), args...)
 }
 
 func (e *sqliteLockExecutor) SelectContext(ctx context.Context, dest any, query string, args ...any) error {
@@ -61,7 +61,7 @@ func TestSongRepositoryFindByOfficialIdxForChange_楽曲と譜面を排他ロッ
 	require.NoError(t, err)
 	require.NotNil(t, song)
 	assert.Contains(t, exec.songQuery, "WHERE official_idx = ?")
-	assert.Contains(t, exec.songQuery, "FOR UPDATE")
+	assert.Contains(t, exec.songQuery, "FOR UPDATE OF songs")
 	assert.Equal(t, []any{"IDX001"}, exec.songArgs)
 
 	// Then: 譜面は取得した楽曲の ID で絞り込み、行ロック句を検証する。

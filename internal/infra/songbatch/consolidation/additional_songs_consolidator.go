@@ -54,16 +54,11 @@ type AdditionalSongsConsolidator struct {
 }
 
 // NewAdditionalSongsConsolidator は新しいAdditionalSongsConsolidatorのインスタンスを生成します。
-func NewAdditionalSongsConsolidator(ctx context.Context, db apirepo.Executor, difficultyRepo songbatch.DifficultyRepository, genreRepo songbatch.GenreRepository, workspace *songchart.SongChartWorkspace, data *importer.AdditionalSongsData) *AdditionalSongsConsolidator {
-	difficultyMap, err := loadDifficultyMap(ctx, difficultyRepo)
+// マスタ取得に失敗したまま続行すると追加楽曲が欠損したまま成功扱いになるため、エラーを返します。
+func NewAdditionalSongsConsolidator(ctx context.Context, db apirepo.Executor, difficultyRepo songbatch.DifficultyRepository, genreRepo songbatch.GenreRepository, workspace *songchart.SongChartWorkspace, data *importer.AdditionalSongsData) (*AdditionalSongsConsolidator, error) {
+	difficultyMap, genreMap, err := loadMasterMaps(ctx, difficultyRepo, genreRepo)
 	if err != nil {
-		slog.Warn("Failed to load chart difficulties; falling back to defaults", "error", err)
-		difficultyMap = defaultDifficultyMap()
-	}
-	genreMap, err := loadGenreMap(ctx, genreRepo)
-	if err != nil {
-		slog.Warn("Failed to load genres; additional_songs genre assignment may be incomplete", "error", err)
-		genreMap = make(map[string]int)
+		return nil, err
 	}
 
 	return &AdditionalSongsConsolidator{
@@ -72,7 +67,7 @@ func NewAdditionalSongsConsolidator(ctx context.Context, db apirepo.Executor, di
 		data:          data,
 		difficultyMap: difficultyMap,
 		genreIDByKey:  genreMap,
-	}
+	}, nil
 }
 
 // Consolidate は追加楽曲データをワークスペースへ反映します。

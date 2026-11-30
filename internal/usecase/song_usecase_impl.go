@@ -200,12 +200,16 @@ func (s *songUsecaseImpl) UpdateSongs(ctx context.Context, requests []*UpdateSon
 
 	updates, err := s.convertRequestsToUpdates(requests, masters)
 	if err != nil {
-		return fmt.Errorf("failed to convert requests to entities: %w", err)
+		return fmt.Errorf("%w: %w", ErrInvalidSongInput, err)
 	}
 
 	if err := s.tm.Transactional(ctx, func(tx repository.Executor) error {
 		return s.songRepo.UpdateSongs(ctx, tx, updates)
 	}); err != nil {
+		// リクエスト内の display_id 重複は入力ミスなので 400 として扱えるよう包みます。
+		if errors.Is(err, repository.ErrDuplicateDisplayID) {
+			return fmt.Errorf("%w: %w", ErrInvalidSongInput, err)
+		}
 		return err
 	}
 	s.afterSongDataSaved(ctx)

@@ -231,6 +231,10 @@ const (
 	// ログインや連携の直後にだけ呼ばれるため、X 側の回数制限に触れない程度に絞ります。
 	XAccountSyncRateLimitRequests = 10
 	XAccountSyncRateLimitWindow   = time.Minute
+	// ProfileCommentUpdateRateLimitRequests はプロフィールコメント保存を許す回数です。
+	// 保存のたびに OpenAI Moderation API を呼ぶため、通常の編集では届かない程度に絞ります。
+	ProfileCommentUpdateRateLimitRequests = 10
+	ProfileCommentUpdateRateLimitWindow   = time.Minute
 
 	// バッチの排他ロックが専用接続を保持しても、SQLを実行する接続を1本残します。
 	MinAPIDBOpenConns   = 3 // 楽曲バッチと譜面統計バッチを同時実行できます。

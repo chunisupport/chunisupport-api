@@ -342,6 +342,7 @@ func TestPlayerFavoriteSongUsecase_Add(t *testing.T) {
 			db:         &MockExecutor{},
 			tm:         &spyTransactionManager{executor: &MockExecutor{}},
 			playerRepo: &stubPlayerRepoForFav{player: &entity.Player{ID: 10, UserID: 1}},
+			locker:     &stubFavoriteLocker{},
 			songRepo:   &stubSongRepoForFavAdd{err: repository.ErrSongNotFound},
 		}
 
@@ -354,6 +355,7 @@ func TestPlayerFavoriteSongUsecase_Add(t *testing.T) {
 			db:         &MockExecutor{},
 			tm:         &spyTransactionManager{executor: &MockExecutor{}},
 			playerRepo: &stubPlayerRepoForFav{player: &entity.Player{ID: 10, UserID: 1}},
+			locker:     &stubFavoriteLocker{},
 			songRepo:   &stubSongRepoForFavAdd{song: &entity.Song{ID: 100, IsDeleted: true}},
 		}
 
@@ -366,6 +368,7 @@ func TestPlayerFavoriteSongUsecase_Add(t *testing.T) {
 			db:         &MockExecutor{},
 			tm:         &spyTransactionManager{executor: &MockExecutor{}},
 			playerRepo: &stubPlayerRepoForFav{player: &entity.Player{ID: 10, UserID: 1}},
+			locker:     &stubFavoriteLocker{},
 			songRepo:   &stubSongRepoForFavAdd{song: &entity.Song{ID: 100, IsWorldsend: true}},
 		}
 
