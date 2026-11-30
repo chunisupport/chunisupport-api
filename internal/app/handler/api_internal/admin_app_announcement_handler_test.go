@@ -71,7 +71,7 @@ func TestAdminAppAnnouncementHandler_Create(t *testing.T) {
 	handler := NewAdminAppAnnouncementHandler(stub)
 	c, rec := newAdminAppAnnouncementContext(http.MethodPost, `{
 		"kind": "message", "title": "お知らせ", "body": "本文", "target_url": null,
-		"starts_at": "2026-12-01T09:00:00+09:00", "expires_at": "2026-12-01T10:00:00+09:00"
+		"starts_at": "2026-12-01T09:00:00+09:00", "expires_at": "2026-12-01T10:00:00+09:00", "pinned": true
 	}`, "")
 
 	// When
@@ -82,10 +82,12 @@ func TestAdminAppAnnouncementHandler_Create(t *testing.T) {
 	assert.Equal(t, http.StatusCreated, rec.Code)
 	assert.Equal(t, "message", stub.gotInput.Kind)
 	assert.Nil(t, stub.gotInput.TargetURL)
+	assert.True(t, stub.gotInput.Pinned)
 	assert.True(t, time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC).Equal(stub.gotInput.StartsAt))
 	assert.JSONEq(t, `{
 		"id": "000000000000000a", "kind": "message", "title": "お知らせ", "body": "本文", "target_url": null,
-		"starts_at": "2026-12-01T00:00:00Z", "expires_at": "2026-12-01T01:00:00Z", "revision": 2
+		"starts_at": "2026-12-01T00:00:00Z", "expires_at": "2026-12-01T01:00:00Z", "revision": 2,
+		"pinned": false
 	}`, rec.Body.String())
 }
 
@@ -107,7 +109,7 @@ func TestAdminAppAnnouncementHandler_Update(t *testing.T) {
 	handler := NewAdminAppAnnouncementHandler(stub)
 	c, rec := newAdminAppAnnouncementContext(http.MethodPut, `{
 		"kind": "link", "title": "新ツール", "body": null, "target_url": "/tools/dashboard",
-		"starts_at": "2026-12-01T00:00:00Z", "expires_at": "2026-12-02T00:00:00Z", "bump_revision": true
+		"starts_at": "2026-12-01T00:00:00Z", "expires_at": "2026-12-02T00:00:00Z", "pinned": false, "bump_revision": true
 	}`, "000000000000000a")
 
 	// When
