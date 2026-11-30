@@ -66,6 +66,8 @@ IP単位の制限では、IPv4はアドレスごと、IPv6は `/64` ごとに1�
 
 `/internal/me/data-transfer/export`、`/internal/me/data-transfer/validate`、`/internal/me/data-transfer/import` は、3つのルートを合わせて同時に **全体で2本** まで処理します。枠が埋まっている間は `429 too_many_requests` を返します。
 
+回数制限と同時実行数の上限は、どちらもAPIプロセスのメモリ上で数えます。「全体」「共通の枠」は1つのAPIプロセス内での上限です。APIを複数プロセスで起動すると、サービス全体の上限はプロセス数に比例して増えます。
+
 実際の制限値を変更した場合は、`internal/info/info.go` と本ドキュメントの両方を更新してください。
 
 ## 共通リクエスト仕様

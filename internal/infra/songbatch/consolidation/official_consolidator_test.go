@@ -1071,3 +1071,41 @@ func TestConsolidators_MasterLoadFailure(t *testing.T) {
 		})
 	}
 }
+
+// TestOfficialConsolidator_Consolidate_AllInvalidSongs は非空入力の全件が無効なら失敗し、何も書き込まないことを確認
+func TestOfficialConsolidator_Consolidate_AllInvalidSongs(t *testing.T) {
+	t.Parallel()
+
+	// Given: 正常なマスタと、official_idx が空の公式楽曲1件
+	ctx := context.Background()
+	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{
+		DSN: "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
+	})
+	require.NoError(t, err)
+	defer ws.Close()
+	db, err := sqlx.Open("sqlite", ":memory:")
+	require.NoError(t, err)
+	defer db.Close()
+	_, err = db.ExecContext(ctx, `CREATE TABLE songs (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		official_idx TEXT,
+		title TEXT,
+		artist TEXT,
+		is_deleted INTEGER DEFAULT 0
+	)`)
+	require.NoError(t, err)
+	officialData := importer.OfficialData{
+		{ID: "", Title: "No Idx Song", Artist: "Artist", Catname: "ORIGINAL"},
+	}
+	consolidator, err := NewOfficialConsolidator(ctx, db, &mockDifficultyRepo{}, &mockGenreRepo{}, ws, &officialData)
+	require.NoError(t, err)
+
+	// When
+	err = consolidator.Consolidate(ctx)
+
+	// Then
+	require.ErrorContains(t, err, "no valid songs to process from official data")
+	var count int
+	require.NoError(t, ws.DB().GetContext(ctx, &count, `SELECT COUNT(*) FROM songs`))
+	assert.Zero(t, count)
+}
