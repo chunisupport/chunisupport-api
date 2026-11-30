@@ -3,7 +3,6 @@ package repository
 import (
 	"context"
 	"testing"
-	"time"
 
 	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/assert"
@@ -114,7 +113,7 @@ func TestWorldsendRecordRepository_FindByPlayerIDAndSongDisplayID_他プレイ�
 
 func TestFindByPlayerID_ScansLevelStarValueObject(t *testing.T) {
 	db := setupTestDB(t)
-	seedPlayers(t, db, 1)
+	seedPlayers(t, db, 10)
 
 	_, err := db.Exec(`
 		INSERT INTO songs (id, display_id, title, artist, genre_id, bpm, released_at, official_idx, jacket, is_worldsend, is_new, is_deleted)
@@ -122,8 +121,8 @@ func TestFindByPlayerID_ScansLevelStarValueObject(t *testing.T) {
 		INSERT INTO worldsend_charts (id, song_id, level_star, attribute, notes)
 		VALUES (101, 1, 4, '狂', 1200);
 		INSERT INTO player_worldsend_records (player_id, worldsend_chart_id, score, clear_lamp_id, combo_lamp_id, full_chain_id, updated_at)
-		VALUES (10, 101, 900000, 1, 1, 1, ?);
-	`, time.Now().UTC())
+		VALUES (10, 101, 900000, 1, 1, 1, CURRENT_TIMESTAMP);
+	`)
 	require.NoError(t, err)
 
 	repo := &worldsendRecordRepository{db: db}
@@ -137,7 +136,7 @@ func TestFindByPlayerID_ScansLevelStarValueObject(t *testing.T) {
 
 func TestFindByPlayerID_ScansNilLevelStarAsNil(t *testing.T) {
 	db := setupTestDB(t)
-	seedPlayers(t, db, 1)
+	seedPlayers(t, db, 10)
 
 	_, err := db.Exec(`
 		INSERT INTO songs (id, display_id, title, artist, genre_id, bpm, released_at, official_idx, jacket, is_worldsend, is_new, is_deleted)
@@ -145,8 +144,8 @@ func TestFindByPlayerID_ScansNilLevelStarAsNil(t *testing.T) {
 		INSERT INTO worldsend_charts (id, song_id, level_star, attribute, notes)
 		VALUES (101, 1, NULL, '狂', 1200);
 		INSERT INTO player_worldsend_records (player_id, worldsend_chart_id, score, clear_lamp_id, combo_lamp_id, full_chain_id, updated_at)
-		VALUES (10, 101, 900000, 1, 1, 1, ?);
-	`, time.Now().UTC())
+		VALUES (10, 101, 900000, 1, 1, 1, CURRENT_TIMESTAMP);
+	`)
 	require.NoError(t, err)
 
 	repo := &worldsendRecordRepository{db: db}

@@ -533,12 +533,12 @@ func TestUpdateSongs_UpdatesMultipleRecordsWithMixedChartPresence(t *testing.T) 
 	`)
 	require.NoError(t, err)
 
-	genreID1 := 10
+	genreID1 := 3
 	bpm1 := 200
 	releasedAt1 := time.Date(2025, time.January, 10, 0, 0, 0, 0, time.UTC)
 	jacket1 := "new1.png"
 
-	genreID2 := 20
+	genreID2 := 4
 	bpm2 := 210
 	releasedAt2 := time.Date(2025, time.February, 10, 0, 0, 0, 0, time.UTC)
 	jacket2 := "new2.png"
