@@ -29,8 +29,8 @@ jobs:
       - uses: actions/setup-go@v6
         with:
           go-version: '1.27.4'
-      - name: 本番マイグレーション上でMySQL結合テストを実行
-        run: go test -count=1 -v ./internal/infra/repository -run MySQL
+      - name: MySQL 付きで全テストを実行
+        run: go test -count=1 ./...
   test:
     runs-on: ubuntu-latest
     steps:

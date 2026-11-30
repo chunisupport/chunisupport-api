@@ -1,0 +1,28 @@
+version: '3'
+
+tasks:
+  test:mysql:
+    desc: MySQL 8.4 を使って全テストを実行する
+    cmds:
+      - |
+        set -eu
+        if [ -n "${TEST_MYSQL_DSN:-}" ]; then
+          go test -count=1 ./...
+          exit
+        fi
+        container=$(docker run --rm -d \
+          -e MYSQL_ROOT_PASSWORD=test-only-password \
+          -e MYSQL_ROOT_HOST=% \
+          -p 127.0.0.1::3306 mysql:8.4)
+        trap 'docker rm -f "$container" >/dev/null' EXIT
+        attempts=0
+        until docker exec "$container" mysqladmin ping -h 127.0.0.1 --silent >/dev/null 2>&1; do
+          attempts=$((attempts + 1))
+          if [ "$attempts" -ge 60 ]; then
+            docker logs "$container"
+            exit 1
+          fi
+          sleep 2
+        done
+        address=$(docker port "$container" 3306/tcp)
+        TEST_MYSQL_DSN="root:test-only-password@tcp($address)/" go test -count=1 ./...
