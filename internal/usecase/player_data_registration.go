@@ -372,7 +372,6 @@ func (us *playerDataUsecase) preparePlayer(ctx context.Context, tx repository.Ex
 		previousPlayer = &previous
 	}
 	player.ChangeProfileWithPossession(playerName, summary.Level, summary.ClassEmblemID, summary.ClassBaseID, summary.PossessionID, summary.LastPlayedAt)
-	player.ChangeOverpower(summary.OverpowerValue, summary.OverpowerPercent)
 	if summary.TeamResolved {
 		player.ChangeTeam(summary.Team)
 	}
