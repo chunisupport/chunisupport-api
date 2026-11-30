@@ -5,6 +5,7 @@ import (
 	stderrors "errors"
 	"fmt"
 	"net"
+	"net/url"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -231,6 +232,10 @@ func loadConfig(loadApplicationSecrets bool, minOpenConns int) (Config, error) {
 		errors = append(errors, err.Error())
 	}
 
+	if err := normalizeAndValidateCORSConfig(&config.CORS); err != nil {
+		errors = append(errors, err.Error())
+	}
+
 	if err := normalizeAndValidateLoggingConfig(&config.Logging, config.loggingSet); err != nil {
 		errMsg := strings.TrimPrefix(err.Error(), "configuration validation failed: ")
 		for msg := range strings.SplitSeq(errMsg, "; ") {
@@ -373,6 +378,47 @@ func normalizeAndValidateClientIPConfig(clientIP *ClientIP) error {
 		clientIP.TrustedProxyCIDRs[index] = cidr
 	}
 	return nil
+}
+
+// normalizeAndValidateCORSConfig は起動時にCORSオリジンの書式と危険な許可範囲を検証します。
+func normalizeAndValidateCORSConfig(cors *CORS) error {
+	var errors []string
+	for index, origin := range cors.AllowOrigins {
+		origin = strings.TrimSpace(origin)
+		cors.AllowOrigins[index] = origin
+		if origin == "*" {
+			if cors.AllowCredentials {
+				errors = append(errors, "cors.allow_origins[*] cannot be used when cors.allow_credentials is true")
+			}
+			continue
+		}
+
+		parsed, err := url.Parse(origin)
+		if err != nil {
+			errors = append(errors, fmt.Sprintf("cors.allow_origins[%d] must be a valid origin: %v", index, err))
+			continue
+		}
+		if parsed.Scheme == "" || parsed.Host == "" {
+			errors = append(errors, fmt.Sprintf("cors.allow_origins[%d] must include scheme and host", index))
+			continue
+		}
+		if parsed.Path != "" || parsed.RawQuery != "" || parsed.ForceQuery || parsed.Fragment != "" {
+			errors = append(errors, fmt.Sprintf("cors.allow_origins[%d] must not include a path, query, or fragment", index))
+			continue
+		}
+		if cors.AllowCredentials && isWildcardOnlyCORSHost(parsed.Hostname()) {
+			errors = append(errors, fmt.Sprintf("cors.allow_origins[%d] cannot use a wildcard-only host when cors.allow_credentials is true", index))
+		}
+	}
+
+	if len(errors) > 0 {
+		return fmt.Errorf("configuration validation failed: %s", strings.Join(errors, "; "))
+	}
+	return nil
+}
+
+func isWildcardOnlyCORSHost(hostname string) bool {
+	return strings.Contains(hostname, "*") && strings.Trim(hostname, "*.") == ""
 }
 
 // normalizeAndValidateTimezone はAPI出力用のIANAタイムゾーンを起動時に解決します。

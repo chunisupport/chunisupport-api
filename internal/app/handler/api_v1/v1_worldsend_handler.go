@@ -48,8 +48,7 @@ func (h *V1WorldsendHandler) GetWorldsendSong(c *echo.Context) error {
 	if apiErr != nil {
 		return apiErr
 	}
-	requesterAccountTypeID := handler.GetRequesterAccountTypeID(c)
-	songWithChart, err := h.worldsendUsecase.GetWorldsendSongByDisplayID(c.Request().Context(), displayID, requesterAccountTypeID)
+	songWithChart, err := h.worldsendUsecase.GetWorldsendSongByDisplayID(c.Request().Context(), displayID, nil)
 	if err != nil {
 		return apierror.FromUsecaseError(err)
 	}

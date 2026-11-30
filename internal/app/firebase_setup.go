@@ -18,21 +18,3 @@ func SetupFirebaseAuthServices(ctx context.Context, cfg config.Config) (usecase.
 
 	return firebaseauth.NewTokenVerifier(client), firebaseauth.NewFirebaseUserDeleter(client), firebaseauth.NewProviderAccountFinder(client), nil
 }
-
-// SetupFirebaseTokenVerifier は Firebase TokenVerifier を初期化します。
-func SetupFirebaseTokenVerifier(ctx context.Context, cfg config.Config) (usecase.TokenVerifier, error) {
-	verifier, _, _, err := SetupFirebaseAuthServices(ctx, cfg)
-	if err != nil {
-		return nil, fmt.Errorf("failed to initialize firebase token verifier: %w", err)
-	}
-	return verifier, nil
-}
-
-// SetupFirebaseUserDeleter は FirebaseUserDeleter を初期化します。
-func SetupFirebaseUserDeleter(ctx context.Context, cfg config.Config) (usecase.FirebaseUserDeleter, error) {
-	_, deleter, _, err := SetupFirebaseAuthServices(ctx, cfg)
-	if err != nil {
-		return nil, fmt.Errorf("failed to initialize firebase user deleter: %w", err)
-	}
-	return deleter, nil
-}

@@ -315,12 +315,6 @@ func (r *songRepository) FindByDisplayID(ctx context.Context, exec repository.Ex
 	return r.findByIdentifier(ctx, exec, "display_id", displayID)
 }
 
-// FindByOfficialIdx は指定された公式IDの通常楽曲を取得します。
-// 削除済み楽曲も取得します。
-func (r *songRepository) FindByOfficialIdx(ctx context.Context, exec repository.Executor, officialIdx string) (*entity.Song, error) {
-	return r.findByIdentifier(ctx, exec, "official_idx", officialIdx)
-}
-
 // FindByOfficialIdxForChange は指定された公式IDの通常楽曲を変更用にロックして取得します。
 func (r *songRepository) FindByOfficialIdxForChange(ctx context.Context, exec repository.Executor, officialIdx string) (*entity.Song, error) {
 	return r.findByIdentifierForUpdate(ctx, exec, "official_idx", officialIdx)

@@ -562,6 +562,86 @@ func TestUserSecurityUsecase_DeleteUser_Firebase削除連携(t *testing.T) {
 	})
 }
 
+func TestUserCredentialUsecase_DeleteOwnAccount_管理者不在の防止(t *testing.T) {
+	un := usernametest.New(t, "testuser")
+	currentTime := time.Date(2026, 4, 13, 12, 0, 0, 0, time.UTC)
+	recentAuthTime := currentTime.Add(-1 * time.Minute)
+
+	tests := []struct {
+		name string
+		// Given
+		accountTypeID int
+		adminCount    int
+		// Then
+		wantErr     error
+		wantDeleted bool
+	}{
+		{
+			name:          "最後の管理者は退会できない",
+			accountTypeID: info.AccountTypeAdmin,
+			adminCount:    1,
+			wantErr:       ErrLastAdminCannotDeleteAccount,
+		},
+		{
+			name:          "ほかに管理者がいれば管理者も退会できる",
+			accountTypeID: info.AccountTypeAdmin,
+			adminCount:    2,
+			wantDeleted:   true,
+		},
+		{
+			name:          "一般ユーザーは管理者数を確認せずに退会できる",
+			accountTypeID: info.AccountTypePlayer,
+			wantDeleted:   true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Given
+			mockUserRepo := new(MockUserRepository)
+			verifier := new(mockRecentSignInVerifier)
+			deleter := &recordingFirebaseUserDeleter{}
+			goalDeleted := false
+			goalRepo := &stubGoalRepo{deleteByUserID: func(context.Context, repository.Executor, int) error {
+				goalDeleted = true
+				return nil
+			}}
+			uc := NewUserCredentialUsecaseWithFirebaseServices(&MockExecutor{}, &mockTransactionManager{}, mockUserRepo, &stubPlayerRecordRepository{}, goalRepo, verifier, deleter, newMockMasterCache())
+			uc.(*userCredentialUsecaseImpl).clock = fixedClock{now: currentTime}
+
+			user := &entity.User{ID: 1, Username: un, FirebaseUID: new("firebase-uid"), AccountTypeID: tt.accountTypeID}
+			verifier.On("VerifyRecentSignIn", mock.Anything, "reauth-token").Return(&RecentSignInInfo{UID: "firebase-uid", AuthTime: recentAuthTime}, nil).Once()
+			mockUserRepo.On("FindByIDForUpdate", mock.Anything, mock.Anything, 1).Return(user, nil).Once()
+			if tt.accountTypeID == info.AccountTypeAdmin {
+				mockUserRepo.On("CountAdminsForUpdate", mock.Anything, mock.Anything).Return(tt.adminCount, nil).Once()
+			}
+			if tt.wantDeleted {
+				mockUserRepo.On("DeleteByID", mock.Anything, mock.Anything, 1).Return(nil).Once()
+			}
+
+			// When
+			err := uc.DeleteOwnAccount(context.Background(), 1, reauthtokentest.New(t, "reauth-token"))
+
+			// Then
+			if tt.wantErr != nil {
+				assert.ErrorIs(t, err, tt.wantErr)
+				assert.False(t, goalDeleted)
+				assert.Empty(t, deleter.deletedUIDs)
+				mockUserRepo.AssertNotCalled(t, "DeleteByID", mock.Anything, mock.Anything, mock.Anything)
+			} else {
+				assert.NoError(t, err)
+				assert.True(t, goalDeleted)
+				assert.Equal(t, []string{"firebase-uid"}, deleter.deletedUIDs)
+			}
+			if tt.accountTypeID != info.AccountTypeAdmin {
+				mockUserRepo.AssertNotCalled(t, "CountAdminsForUpdate", mock.Anything, mock.Anything)
+			}
+			mockUserRepo.AssertExpectations(t)
+			verifier.AssertExpectations(t)
+		})
+	}
+}
+
 func captureDefaultSlog(t *testing.T) *strings.Builder {
 	t.Helper()
 

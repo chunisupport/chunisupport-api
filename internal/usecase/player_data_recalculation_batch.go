@@ -21,7 +21,11 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/info"
 )
 
-const playerDataBatchPageSize = 100
+const (
+	playerDataBatchPageSize = 100
+	// official_idx は最大10桁なので、不正値の代替順序はその範囲の外に置けます。
+	fallbackOfficialIndexBase = 10_000_000_000
+)
 
 // playerDataBatchLockedSongs はバッチ取得した未解禁設定をドメインの判定用エンティティへ変換します。
 // バッチは楽曲IDだけを取得しており、判定にもPlayerIDを使わないため設定しません。
@@ -178,7 +182,13 @@ func prepareBatchSnapshot(snapshot repository.PlayerDataMasterSnapshot, operatio
 		}
 		index, err := strconv.ParseUint(song.OfficialIndex, 10, 64)
 		if err != nil {
-			return preparedBatchSnapshot{}, fmt.Errorf("official_idxが10進数ではありません: song_id=%d: %w", song.ID, err)
+			songID := song.ID
+			if songID < 0 {
+				return preparedBatchSnapshot{}, fmt.Errorf("楽曲IDが負数です: %d", songID)
+			}
+			slog.Warn("数値化できない公式IDをレーティング枠の同順位判定では末尾として扱います", "song_id", song.ID)
+			prepared.officialIndex[songID] = fallbackOfficialIndexBase + uint64(songID)
+			continue
 		}
 		if duplicateSongID, exists := usedIndexes[index]; exists {
 			return preparedBatchSnapshot{}, fmt.Errorf("official_idxが数値として重複しています: song_id=%d, duplicate_song_id=%d", song.ID, duplicateSongID)

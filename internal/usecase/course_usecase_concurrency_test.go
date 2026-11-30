@@ -218,3 +218,11 @@ func TestCourseUsecase_TransactionFailureDoesNotReturnSuccess(t *testing.T) {
 		})
 	}
 }
+
+func (r *courseMutationRepository) ReadOnly(ctx context.Context, f func(repository.Executor) error) error {
+	return r.Transactional(ctx, f)
+}
+
+func (m courseFailingTransactionManager) ReadOnly(ctx context.Context, f func(repository.Executor) error) error {
+	return m.Transactional(ctx, f)
+}

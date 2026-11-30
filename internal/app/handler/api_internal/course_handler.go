@@ -115,8 +115,12 @@ func (h *CourseHandler) Restore(c *echo.Context) error {
 	return c.NoContent(http.StatusNoContent)
 }
 func (h *CourseHandler) GetUserRecords(c *echo.Context) error {
+	username, apiErr := handler.ValidateUsername(c.Param("username"))
+	if apiErr != nil {
+		return apiErr
+	}
 	requester := handler.Requester(c)
-	result, err := h.usecase.GetUserRecords(c.Request().Context(), c.Param("username"), requester)
+	result, err := h.usecase.GetUserRecords(c.Request().Context(), username, requester)
 	if err != nil {
 		return apierror.FromUsecaseError(err)
 	}
@@ -124,12 +128,16 @@ func (h *CourseHandler) GetUserRecords(c *echo.Context) error {
 }
 
 func (h *CourseHandler) GetUserRecord(c *echo.Context) error {
+	username, apiErr := handler.ValidateUsername(c.Param("username"))
+	if apiErr != nil {
+		return apiErr
+	}
 	displayID, apiErr := handler.ValidateDisplayID(c.Param("id"))
 	if apiErr != nil {
 		return apiErr
 	}
 	requester := handler.Requester(c)
-	result, err := h.usecase.GetUserRecord(c.Request().Context(), c.Param("username"), requester, displayID)
+	result, err := h.usecase.GetUserRecord(c.Request().Context(), username, requester, displayID)
 	if err != nil {
 		return apierror.FromUsecaseError(err)
 	}

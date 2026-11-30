@@ -122,7 +122,7 @@ func (h *MeHandler) RegisterData(c *echo.Context) error {
 	hashText := hex.EncodeToString(hash[:])
 
 	// 公式エクスポートJSONの前方互換性を保つため、未知フィールドは警告ログへ記録して登録を継続します。
-	unknownFields, err := unknownPlayerDataFields(jsonData)
+	request, unknownFields, err := decodePlayerDataRequest(jsonData)
 	if err != nil {
 		return apierror.ErrBadRequest.WithInternal(err)
 	}
@@ -130,11 +130,6 @@ func (h *MeHandler) RegisterData(c *echo.Context) error {
 		slog.WarnContext(c.Request().Context(), "unknown fields in player data payload", "unknown_fields", unknownFields, "user_id", user.ID)
 	}
 
-	// 正式な構造体にデコード（未知フィールドは無視される）
-	var request playerDataRequest
-	if err := json.Unmarshal(jsonData, &request); err != nil {
-		return apierror.ErrBadRequest.WithInternal(err)
-	}
 	payload := request.toUsecase()
 
 	result, err := h.playerDataUsecase.Register(c.Request().Context(), user, &payload, hashText)

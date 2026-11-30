@@ -60,13 +60,6 @@ func (s *stubUserRepository) FindByUsername(ctx context.Context, exec repository
 	return s.user, nil
 }
 
-func (s *stubUserRepository) FindAllWithPlayer(ctx context.Context, exec repository.Executor, limit int, offset int, searchName string) ([]entity.UserWithPlayer, error) {
-	if s.err != nil {
-		return nil, s.err
-	}
-	return s.usersWithPlayer, nil
-}
-
 func (s *stubUserRepository) FindAllWithPlayerForAdmin(ctx context.Context, exec repository.Executor, limit int, offset int, searchName string) ([]entity.UserWithPlayer, error) {
 	s.adminListCalls++
 	s.adminListLimit = limit
@@ -102,6 +95,10 @@ func (s *stubUserRepository) DeleteByID(ctx context.Context, exec repository.Exe
 	}
 	s.deletedUserID = id
 	return nil
+}
+
+func (s *stubUserRepository) CountAdminsForUpdate(ctx context.Context, exec repository.Executor) (int, error) {
+	return 0, errors.New("not implemented")
 }
 
 type userDeletionTransactionManagerStub struct {

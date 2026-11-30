@@ -31,7 +31,6 @@ type FriendshipWithUserSummary struct {
 type FriendshipRepository interface {
 	Find(ctx context.Context, exec Executor, userID int, friendUserID int) (*entity.Friendship, error)
 	Save(ctx context.Context, exec Executor, friendship *entity.Friendship) error
-	Delete(ctx context.Context, exec Executor, userID int, friendUserID int) error
 	DeletePending(ctx context.Context, exec Executor, userID int, friendUserID int) error
 	DeletePair(ctx context.Context, exec Executor, userID int, friendUserID int) error
 	CountOutgoingActive(ctx context.Context, exec Executor, userID int) (int, error)

@@ -747,3 +747,43 @@ func TestTemporaryPlayerDataHandler_CommitTemporaryData_処理中のトークン
 	assert.Equal(t, http.StatusConflict, apiErr.HTTPStatus)
 	mockUC.AssertExpectations(t)
 }
+
+func TestTemporaryPlayerDataHandler_CreateTemporaryData_ラップされた上限エラーも判定する(t *testing.T) {
+	tests := []struct {
+		name       string
+		usecaseErr error
+		wantStatus int
+	}{
+		{
+			name:       "送信元ごとの上限超過は409",
+			usecaseErr: fmt.Errorf("create: %w", usecase.ErrTempDataPerIPLimitExceeded),
+			wantStatus: http.StatusConflict,
+		},
+		{
+			name:       "全体の容量超過は503",
+			usecaseErr: fmt.Errorf("create: %w", usecase.ErrTempDataCapacityExceeded),
+			wantStatus: http.StatusServiceUnavailable,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Given
+			e := echo.New()
+			mockUC := new(mockTemporaryPlayerDataUsecase)
+			h := NewTemporaryPlayerDataHandler(mockUC)
+			req := newTemporaryDataRequest(gzipJSON(t, map[string]any{"name": "TEST"}), "192.0.2.1:12345")
+			c := e.NewContext(req, httptest.NewRecorder())
+			mockUC.On("Create", mock.Anything, mock.Anything).Return(nil, tt.usecaseErr).Once()
+
+			// When
+			err := h.CreateTemporaryData(c)
+
+			// Then
+			var apiErr *apierror.APIError
+			require.ErrorAs(t, err, &apiErr)
+			assert.Equal(t, tt.wantStatus, apiErr.HTTPStatus)
+			mockUC.AssertExpectations(t)
+		})
+	}
+}

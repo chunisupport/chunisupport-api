@@ -160,9 +160,6 @@ func (s *tokenStubUserRepository) FindByIDForUpdate(ctx context.Context, exec re
 func (s *tokenStubUserRepository) FindByUsername(context.Context, repository.Executor, string) (*entity.User, error) {
 	return nil, errors.New("not implemented")
 }
-func (s *tokenStubUserRepository) FindAllWithPlayer(context.Context, repository.Executor, int, int, string) ([]entity.UserWithPlayer, error) {
-	return nil, errors.New("not implemented")
-}
 func (s *tokenStubUserRepository) FindAllWithPlayerForAdmin(context.Context, repository.Executor, int, int, string) ([]entity.UserWithPlayer, error) {
 	return nil, errors.New("not implemented")
 }
@@ -177,6 +174,10 @@ func (s *tokenStubUserRepository) FindByFirebaseUID(context.Context, repository.
 }
 func (s *tokenStubUserRepository) DeleteByID(context.Context, repository.Executor, int) error {
 	return errors.New("not implemented")
+}
+
+func (s *tokenStubUserRepository) CountAdminsForUpdate(context.Context, repository.Executor) (int, error) {
+	return 0, errors.New("not implemented")
 }
 
 func TestAPITokenUsecase_Generate_ExistingTokenRemainsAvailable(t *testing.T) {

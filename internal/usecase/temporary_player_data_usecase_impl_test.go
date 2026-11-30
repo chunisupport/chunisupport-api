@@ -236,3 +236,19 @@ func TestTemporaryPlayerDataUsecase_Commit_壊れたJSONはBadRequest相当エ�
 	require.Error(t, err)
 	assert.ErrorIs(t, err, ErrTempDataPayloadInvalidJSON)
 }
+
+func TestTemporaryPlayerDataUsecase_Commit_壊れたJSONは再試行させずに破棄する(t *testing.T) {
+	// Given: 保存本文がJSONとして読めない一時データ
+	repo := &stubTemporaryPlayerDataRepository{found: &entity.TemporaryPlayerData{Token: "token-1", Payload: []byte(`{"name":"TEST"`)}}
+	uc := NewTemporaryPlayerDataUsecase(nil, repo, &stubPlayerDataUsecase{}, 5*time.Minute, decodeTestTemporaryPayload)
+	input := CommitTemporaryPlayerDataInput{User: &entity.User{ID: 1}, UploadToken: "token-1"}
+
+	// When
+	_, firstErr := uc.Commit(context.Background(), input)
+	_, retryErr := uc.Commit(context.Background(), input)
+
+	// Then: 何度送っても同じ失敗になるため、初回で破棄して再送は未発見として扱う
+	assert.ErrorIs(t, firstErr, ErrTempDataPayloadInvalidJSON)
+	assert.Nil(t, repo.found)
+	assert.ErrorIs(t, retryErr, ErrTemporaryPlayerDataNotFound)
+}

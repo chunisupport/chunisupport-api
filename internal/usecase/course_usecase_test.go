@@ -7,18 +7,23 @@ import (
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
+	"github.com/chunisupport/chunisupport-api/internal/domain/scorepercentile"
+	"github.com/chunisupport/chunisupport-api/internal/domain/vo/coursescore"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/displayid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 type courseRepositoryStub struct {
-	created           *entity.Course
-	displayIDCourse   *entity.Course
-	searchedDisplayID string
-	saved             *entity.Course
-	records           []*entity.PlayerCourseRecord
-	latestUpdatedAt   *time.Time
+	created                  *entity.Course
+	displayIDCourse          *entity.Course
+	searchedDisplayID        string
+	saved                    *entity.Course
+	records                  []*entity.PlayerCourseRecord
+	latestUpdatedAt          *time.Time
+	listRecordCalls          int
+	recordPlayerID           int
+	findTracksIncludeDeleted []bool
 }
 
 func (s *courseRepositoryStub) FindAll(context.Context, repository.Executor, bool) ([]*entity.Course, error) {
@@ -59,10 +64,23 @@ func (s *courseRepositoryStub) Save(_ context.Context, _ repository.Executor, co
 	return nil
 }
 func (s *courseRepositoryStub) FindRecordsByPlayerID(context.Context, repository.Executor, int, bool) ([]*entity.PlayerCourseRecord, error) {
+	s.listRecordCalls++
 	return s.records, nil
 }
 
-func (s *courseRepositoryStub) FindTracks(context.Context, repository.Executor, []int) (map[int][]entity.CourseTrack, error) {
+func (s *courseRepositoryStub) FindRecordByPlayerIDAndDisplayID(_ context.Context, _ repository.Executor, playerID int, displayID string) (*entity.PlayerCourseRecord, error) {
+	s.searchedDisplayID = displayID
+	s.recordPlayerID = playerID
+	for _, record := range s.records {
+		if record.Course.DisplayID.String() == displayID {
+			return record, nil
+		}
+	}
+	return nil, repository.ErrCourseNotFound
+}
+
+func (s *courseRepositoryStub) FindTracks(_ context.Context, _ repository.Executor, _ []int, includeDeleted bool) (map[int][]entity.CourseTrack, error) {
+	s.findTracksIncludeDeleted = append(s.findTracksIncludeDeleted, includeDeleted)
 	return nil, nil
 }
 
@@ -85,9 +103,6 @@ func (s *courseUserRepositoryStub) FindByIDForUpdate(context.Context, repository
 func (s *courseUserRepositoryStub) FindByUsername(context.Context, repository.Executor, string) (*entity.User, error) {
 	return s.user, nil
 }
-func (s *courseUserRepositoryStub) FindAllWithPlayer(context.Context, repository.Executor, int, int, string) ([]entity.UserWithPlayer, error) {
-	return nil, nil
-}
 func (s *courseUserRepositoryStub) FindAllWithPlayerForAdmin(context.Context, repository.Executor, int, int, string) ([]entity.UserWithPlayer, error) {
 	return nil, nil
 }
@@ -99,6 +114,9 @@ func (s *courseUserRepositoryStub) LinkFirebaseUID(context.Context, repository.E
 }
 func (s *courseUserRepositoryStub) DeleteByID(context.Context, repository.Executor, int) error {
 	return nil
+}
+func (s *courseUserRepositoryStub) CountAdminsForUpdate(context.Context, repository.Executor) (int, error) {
+	return 0, nil
 }
 func (s *courseUserRepositoryStub) Save(context.Context, repository.Executor, *entity.User) error {
 	return nil
@@ -136,6 +154,7 @@ func TestCourseUsecase_Get_DisplayIDで検索する(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, displayID.String(), repo.searchedDisplayID)
 	assert.Equal(t, displayID.String(), output.DisplayID)
+	assert.Equal(t, []bool{false}, repo.findTracksIncludeDeleted)
 }
 
 func TestCourseUsecase_Update_DisplayIDで検索して保存する(t *testing.T) {
@@ -199,6 +218,61 @@ func TestCourseUsecase_GetUserRecord_DisplayIDで対象レコードを選ぶ(t *
 	require.NoError(t, err)
 	assert.Equal(t, displayID.String(), output.DisplayID)
 	assert.Equal(t, "対象コース", output.Name)
+	assert.False(t, output.IsPlayed)
+	assert.Nil(t, output.TopPercent)
+	assert.Equal(t, displayID.String(), repo.searchedDisplayID)
+	assert.Equal(t, playerID, repo.recordPlayerID)
+	assert.Zero(t, repo.listRecordCalls)
+}
+
+func TestCourseUsecase_GetUserRecord_プレイ済みの上位パーセントを返す(t *testing.T) {
+	id, err := displayid.NewDisplayID("0123456789abcdef")
+	require.NoError(t, err)
+	score, err := coursescore.New(2000000)
+	require.NoError(t, err)
+	playerID := 10
+	repo := &courseRepositoryStub{records: []*entity.PlayerCourseRecord{{
+		CourseID: 30, Course: &entity.Course{DisplayID: id}, Score: score, UpdatedAt: time.Now(),
+	}}}
+	userRepo := &courseUserRepositoryStub{user: &entity.User{PlayerID: &playerID}}
+	provider := &fakeScorePercentileProvider{snapshot: scorepercentile.NewSnapshot(1, nil, nil,
+		[]scorepercentile.Entry{{TargetID: 30, Thresholds: scorepercentile.BuildThresholds([]int{3030000, 2000000})}},
+	)}
+	uc := NewCourseUsecase(nil, nil, repo, userRepo, nil, provider)
+
+	output, err := uc.GetUserRecord(context.Background(), "player", nil, id.String())
+
+	require.NoError(t, err)
+	assert.True(t, output.IsPlayed)
+	require.NotNil(t, output.TopPercent)
+	assert.Equal(t, 100.0, *output.TopPercent)
+}
+
+func TestCourseUsecase_GetUserRecord_取得できない場合のエラー(t *testing.T) {
+	playerID := 10
+	tests := []struct {
+		name       string
+		user       *entity.User
+		wantErr    error
+		searchedID string
+	}{
+		{name: "連携済みで対象コースが見つからない", user: &entity.User{PlayerID: &playerID}, wantErr: ErrCourseNotFound, searchedID: "0123456789abcdef"},
+		{name: "プレイヤー未連携", user: &entity.User{}, wantErr: ErrCourseNotFound},
+		{name: "非公開ユーザーを未認証で参照", user: &entity.User{PlayerID: &playerID, IsPrivate: true}, wantErr: ErrUserPrivate},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			repo := &courseRepositoryStub{}
+			userRepo := &courseUserRepositoryStub{user: tt.user}
+			uc := NewCourseUsecase(nil, nil, repo, userRepo, nil, nil)
+
+			_, err := uc.GetUserRecord(context.Background(), "player", nil, "0123456789abcdef")
+
+			assert.ErrorIs(t, err, tt.wantErr)
+			assert.Equal(t, tt.searchedID, repo.searchedDisplayID)
+			assert.Zero(t, repo.listRecordCalls)
+		})
+	}
 }
 
 func TestCourseUsecase_GetUserRecords_metaUpdatedAtがマスタとレコードの新しい方になる(t *testing.T) {
@@ -340,4 +414,8 @@ func TestCourseUsecase_GetCoursesUpdatedAt_コースが無い場合はnil(t *tes
 	// Then
 	require.NoError(t, err)
 	assert.Nil(t, result)
+}
+
+func (m *passthroughTransactionManager) ReadOnly(ctx context.Context, f func(repository.Executor) error) error {
+	return m.Transactional(ctx, f)
 }

@@ -27,27 +27,27 @@ type courseTrackFilterJSON struct {
 	Genres   []string `json:"genres,omitempty"`
 }
 
-func (r *courseRepository) FindTracks(ctx context.Context, exec domainrepo.Executor, courseIDs []int) (map[int][]entity.CourseTrack, error) {
-	const query = `SELECT t.course_id, t.track_no, t.selection_type, t.filter,
+func (r *courseRepository) FindTracks(ctx context.Context, exec domainrepo.Executor, courseIDs []int, includeDeletedSongs bool) (map[int][]entity.CourseTrack, error) {
+	const query = `SELECT t.course_id AS course_id, t.track_no AS track_no, t.selection_type, t.filter,
 		s.display_id AS song_id, d.name AS difficulty
 		FROM course_tracks t
 		LEFT JOIN course_track_charts tc ON tc.course_id = t.course_id AND tc.track_no = t.track_no
 		LEFT JOIN charts ch ON ch.id = tc.chart_id
-		LEFT JOIN songs s ON s.id = ch.song_id
+		LEFT JOIN songs s ON s.id = ch.song_id AND (? OR s.is_deleted = FALSE)
 		LEFT JOIN difficulties d ON d.id = ch.difficulty_id
 		WHERE t.course_id IN (?)
 		UNION ALL
-		SELECT t.course_id, t.track_no, t.selection_type, t.filter,
+		SELECT t.course_id AS course_id, t.track_no AS track_no, t.selection_type, t.filter,
 			s.display_id AS song_id, 'WORLDSEND' AS difficulty
 		FROM course_tracks t
 		INNER JOIN course_track_worldsend_charts twc
 			ON twc.course_id = t.course_id AND twc.track_no = t.track_no
 		INNER JOIN worldsend_charts wch ON wch.id = twc.worldsend_chart_id
-		INNER JOIN songs s ON s.id = wch.song_id
+		INNER JOIN songs s ON s.id = wch.song_id AND (? OR s.is_deleted = FALSE)
 		WHERE t.course_id IN (?)
 		ORDER BY course_id, track_no, song_id, difficulty`
 	rows, err := selectModelsInChunks[int, courseTrackRow](ctx, exec, courseIDs, query, "course tracks", func(ids []int) []any {
-		return []any{ids, ids}
+		return []any{includeDeletedSongs, ids, includeDeletedSongs, ids}
 	})
 	if err != nil {
 		return nil, err

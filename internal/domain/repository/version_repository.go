@@ -12,7 +12,6 @@ type VersionRepository interface {
 	FindAll(ctx context.Context, exec Executor) ([]*entity.Version, error)
 	FindByID(ctx context.Context, exec Executor, id int) (*entity.Version, error)
 	FindByIDForUpdate(ctx context.Context, exec Executor, id int) (*entity.Version, error)
-	FindByName(ctx context.Context, exec Executor, name string) (*entity.Version, error)
 	FindLatest(ctx context.Context, exec Executor) (*entity.Version, error)
 	ExistsSongInRange(ctx context.Context, exec Executor, from time.Time, to *time.Time) (bool, error)
 	Create(ctx context.Context, exec Executor, version *entity.Version) (*entity.Version, error)

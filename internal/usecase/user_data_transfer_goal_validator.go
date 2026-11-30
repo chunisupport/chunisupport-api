@@ -82,53 +82,12 @@ func (u *goalUsecase) ValidateTransferredGoals(ctx context.Context, goals entity
 	return nil
 }
 func internalizeTransferredGoalAttributes(raw json.RawMessage, masters *domainmasterdata.GoalMasters) ([]byte, error) {
-	var attrs map[string]json.RawMessage
-	if err := json.Unmarshal(raw, &attrs); err != nil {
-		return nil, err
-	}
-	reverse := map[string]map[string]int{
+	namesToIDs := map[string]map[string]int{
 		"diff":  reverseTransferredNames(masters.DifficultyNamesByID),
 		"genre": reverseTransferredNames(masters.GenreNamesByID),
 		"ver":   reverseTransferredVersions(masters.VersionsByID),
 	}
-	for _, key := range []string{"diff", "genre", "ver"} {
-		value, ok := attrs[key]
-		if !ok {
-			continue
-		}
-		var decoded any
-		if err := json.Unmarshal(value, &decoded); err != nil {
-			return nil, err
-		}
-		isArray := false
-		items := []any{decoded}
-		if array, ok := decoded.([]any); ok {
-			items = array
-			isArray = true
-		}
-		ids := make([]any, 0, len(items))
-		for _, item := range items {
-			name, ok := item.(string)
-			if !ok {
-				return nil, fmt.Errorf("%s must contain master names", key)
-			}
-			id, ok := reverse[key][name]
-			if !ok {
-				return nil, fmt.Errorf("%s contains an unknown master name", key)
-			}
-			ids = append(ids, id)
-		}
-		var normalized any = ids
-		if !isArray && len(ids) == 1 {
-			normalized = ids[0]
-		}
-		encoded, err := json.Marshal(normalized)
-		if err != nil {
-			return nil, err
-		}
-		attrs[key] = encoded
-	}
-	return json.Marshal(attrs)
+	return domainmasterdata.TransformGoalAttributes(raw, namesToIDs, nil, false)
 }
 
 func reverseTransferredNames(values map[int]string) map[string]int {

@@ -53,8 +53,7 @@ func (h *V1SongHandler) GetSong(c *echo.Context) error {
 	if apiErr != nil {
 		return apiErr
 	}
-	requesterAccountTypeID := handler.GetRequesterAccountTypeID(c)
-	song, err := h.songUsecase.GetSongByDisplayID(c.Request().Context(), displayID, requesterAccountTypeID)
+	song, err := h.songUsecase.GetSongByDisplayID(c.Request().Context(), displayID, nil)
 	if err != nil {
 		return apierror.FromUsecaseError(err)
 	}
@@ -77,8 +76,7 @@ func (h *V1SongHandler) GetChartStatsByDifficulty(c *echo.Context) error {
 		return apierror.ErrInvalidDifficulty
 	}
 
-	requesterAccountTypeID := handler.GetRequesterAccountTypeID(c)
-	stats, err := h.statsUsecase.GetChartStatsByDisplayIDAndDifficulty(c.Request().Context(), displayID, difficultyName, requesterAccountTypeID)
+	stats, err := h.statsUsecase.GetChartStatsByDisplayIDAndDifficulty(c.Request().Context(), displayID, difficultyName, nil)
 	if err != nil {
 		return apierror.FromUsecaseError(err)
 	}

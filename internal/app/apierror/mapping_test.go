@@ -466,12 +466,14 @@ func TestFromUsecaseError_エラーコードとステータスの対応(t *testi
 		{name: "再認証要求自体もrecent_sign_in_requiredの401", err: usecase.ErrRecentSignInRequired, wantStatus: 401, wantCode: "recent_sign_in_required"},
 		{name: "管理者権限不足はforbiddenの403へ丸める", err: usecase.ErrAdminRequired, wantStatus: 403, wantCode: "forbidden"},
 		{name: "自分自身の削除もforbiddenの403へ丸める", err: usecase.ErrCannotDeleteSelf, wantStatus: 403, wantCode: "forbidden"},
+		{name: "最後の管理者の退会はlast_admin_cannot_delete_accountの409", err: usecase.ErrLastAdminCannotDeleteAccount, wantStatus: 409, wantCode: "last_admin_cannot_delete_account"},
 		// ユーザー・プレイヤー系
 		{name: "ユーザー未検出はuser_not_foundの404", err: usecase.ErrUserNotFound, wantStatus: 404, wantCode: "user_not_found"},
 		{name: "プレイヤー未連携はplayer_not_linkedの404", err: usecase.ErrPlayerNotLinked, wantStatus: 404, wantCode: "player_not_linked"},
 		{name: "操作失敗はoperation_failedの400", err: usecase.ErrOperationFailed, wantStatus: 400, wantCode: "operation_failed"},
 		{name: "内部エラーはinternal_errorの500", err: usecase.ErrInternalError, wantStatus: 500, wantCode: "internal_error"},
 		// 楽曲・譜面系
+		{name: "楽曲入力不正はvalidation_failedの422", err: usecase.ErrInvalidSongInput, wantStatus: 422, wantCode: "validation_failed"},
 		{name: "難易度不正はinvalid_difficultyの400", err: usecase.ErrInvalidDifficulty, wantStatus: 400, wantCode: "invalid_difficulty"},
 		{name: "譜面未検出はchart_not_foundの404", err: usecase.ErrChartNotFound, wantStatus: 404, wantCode: "chart_not_found"},
 		{name: "スコア履歴なしはscore_history_not_foundの404", err: usecase.ErrScoreHistoryNotFound, wantStatus: 404, wantCode: "score_history_not_found"},

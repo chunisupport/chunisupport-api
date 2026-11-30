@@ -627,6 +627,7 @@ CREATE TABLE `songs` (
   KEY `genre_id` (`genre_id`),
   KEY `idx_songs_worldsend_deleted` (`is_worldsend`,`is_deleted`),
   KEY `idx_songs_name_folder_id` (`name_folder_id`),
+  KEY `idx_songs_released_at` (`released_at`),
   CONSTRAINT `fk_songs_name_folder` FOREIGN KEY (`name_folder_id`) REFERENCES `name_folders` (`id`),
   CONSTRAINT `songs_ibfk_1` FOREIGN KEY (`genre_id`) REFERENCES `genres` (`id`),
   CONSTRAINT `songs_chk_1` CHECK (((`bpm` is null) or (`bpm` > 0)))

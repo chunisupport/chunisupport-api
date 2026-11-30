@@ -315,9 +315,11 @@ func TestV1SongHandler_GetSongはidパスパラメータを使用する(t *testi
 	// Given
 	const id = "0123456789abcdef"
 	var actualID string
+	var actualRequester *int
 	handler := NewV1SongHandler(&testutil.MockSongUsecase{
 		GetSongByDisplayIDFunc: func(ctx context.Context, displayID string, requesterAccountTypeID *int) (*entity.Song, error) {
 			actualID = displayID
+			actualRequester = requesterAccountTypeID
 			return &entity.Song{DisplayID: displayID}, nil
 		},
 	}, &testutil.MockChartStatsUsecase{}, &masterdata.Cache{}, &masterdata.StaticCache{})
@@ -331,6 +333,38 @@ func TestV1SongHandler_GetSongはidパスパラメータを使用する(t *testi
 	// Then
 	assert.NoError(t, err)
 	assert.Equal(t, id, actualID)
+	assert.Nil(t, actualRequester)
+}
+
+type captureChartStatsUsecase struct {
+	requester *int
+}
+
+func (u *captureChartStatsUsecase) GetChartStatsByDisplayIDAndDifficulty(_ context.Context, _ string, _ string, requester *int) (*entity.SingleChartStats, error) {
+	u.requester = requester
+	return &entity.SingleChartStats{}, nil
+}
+
+func (u *captureChartStatsUsecase) GetChartBestSlotStatsByDisplayIDAndDifficulty(_ context.Context, _ string, _ string, _ *int) (*entity.SingleChartBestSlotStats, error) {
+	return nil, nil
+}
+
+func TestV1SongHandler_GetChartStatsByDifficulty_公開APIでは削除曲権限を渡さない(t *testing.T) {
+	// Given
+	const id = "0123456789abcdef"
+	stats := &captureChartStatsUsecase{}
+	h := NewV1SongHandler(&testutil.MockSongUsecase{}, stats, &masterdata.Cache{}, &masterdata.StaticCache{})
+	e := echo.New()
+	c := e.NewContext(httptest.NewRequest(http.MethodGet, "/v1/songs/"+id+"/stats/master", nil), httptest.NewRecorder())
+	c.SetPathValues(echo.PathValues{{Name: "id", Value: id}, {Name: "difficulty", Value: "master"}})
+	c.Set("userEntity", &entity.User{AccountTypeID: 2})
+
+	// When
+	err := h.GetChartStatsByDifficulty(c)
+
+	// Then
+	require.NoError(t, err)
+	assert.Nil(t, stats.requester)
 }
 
 func TestV1SongHandler_UpdateSongs_不正JSONは400(t *testing.T) {

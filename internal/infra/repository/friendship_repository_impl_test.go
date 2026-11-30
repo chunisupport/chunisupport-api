@@ -124,7 +124,8 @@ func TestFriendshipRepository_ListFriends_非公開ユーザーでも承認済�
 		);
 		INSERT INTO users (id, username, player_id, is_private) VALUES
 			(1, 'viewer', NULL, 0),
-			(2, 'privateuser', 20, 1);
+			(2, 'privateuser', 20, 1),
+			(3, 'onewayuser', NULL, 0);
 		INSERT INTO players (
 			id, player_level, player_name, calculated_player_rating,
 			overpower_value, possession_id
@@ -134,7 +135,8 @@ func TestFriendshipRepository_ListFriends_非公開ユーザーでも承認済�
 			user_id, friend_user_id, status_id, requested_at, accepted_at, created_at, updated_at
 		) VALUES
 			(1, 2, 2, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
-			(2, 1, 2, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
+			(2, 1, 2, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP),
+			(1, 3, 2, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP, CURRENT_TIMESTAMP);
 	`)
 	require.NoError(t, err)
 	repo := NewFriendshipRepository()
