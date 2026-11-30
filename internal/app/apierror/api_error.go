@@ -81,6 +81,8 @@ var (
 	ErrRegistrationFailed = New(CodeRegistrationFailed, http.StatusBadRequest)
 	ErrUserNotFound       = New(CodeUserNotFound, http.StatusNotFound)
 	ErrOperationFailed    = New(CodeOperationFailed, http.StatusBadRequest)
+	// ErrLastAdminCannotDeleteAccount は最後のADMINの本人退会を、現在の状態と競合する操作として409で返します。
+	ErrLastAdminCannotDeleteAccount = New(CodeLastAdminCannotDeleteAccount, http.StatusConflict)
 
 	// プレイヤー関連エラー
 	ErrPlayerNotLinked             = New(CodePlayerNotLinked, http.StatusNotFound)

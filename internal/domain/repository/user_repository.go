@@ -26,6 +26,9 @@ type UserRepository interface {
 	LinkFirebaseUID(ctx context.Context, exec Executor, userID int, currentUID *string, newUID string, updatedAt time.Time) error
 	// DeleteByID はユーザーを物理削除します。
 	DeleteByID(ctx context.Context, exec Executor, id int) error
+	// CountAdminsForUpdate はADMINのユーザー行を更新用にロックし、その人数を返します。
+	// 退会などで管理者が0人にならないことを、同時実行される削除・権限変更と競合しない状態で判定するために使います。
+	CountAdminsForUpdate(ctx context.Context, exec Executor) (int, error)
 	// Save はユーザーを集約単位で保存します。IDが存在する場合は更新、存在しない場合は作成します。
 	Save(ctx context.Context, exec Executor, user *entity.User) error
 }

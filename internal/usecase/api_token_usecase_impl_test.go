@@ -176,6 +176,10 @@ func (s *tokenStubUserRepository) DeleteByID(context.Context, repository.Executo
 	return errors.New("not implemented")
 }
 
+func (s *tokenStubUserRepository) CountAdminsForUpdate(context.Context, repository.Executor) (int, error) {
+	return 0, errors.New("not implemented")
+}
+
 func TestAPITokenUsecase_Generate_ExistingTokenRemainsAvailable(t *testing.T) {
 	// Given
 	repo := newStubAPITokenRepository()

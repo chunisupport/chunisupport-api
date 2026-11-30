@@ -233,6 +233,9 @@ func (s *userCredentialUsecaseImpl) DeleteOwnAccount(ctx context.Context, userID
 		if err != nil {
 			return err
 		}
+		if err := s.ensureAdminRemainsAfterDeletion(ctx, tx, user); err != nil {
+			return err
+		}
 
 		deletedUserID = user.ID
 		deletedUsername = user.Username.String()
@@ -252,6 +255,25 @@ func (s *userCredentialUsecaseImpl) DeleteOwnAccount(ctx context.Context, userID
 		}
 	}
 
+	return nil
+}
+
+// ensureAdminRemainsAfterDeletion は、本人退会で管理者が0人になる場合に退会を拒否します。
+// 本人の行をロック済みのため権限は判定中に変わりません。さらにADMIN行をロックしてから数えるので、
+// ADMIN同士が同時に退会しても、後続側は先行側の削除後の人数で判定されるか、デッドロック検出で失敗します。
+// どちらの場合も管理者は0人になりません。
+// 引き継ぐときは、別ユーザーをADMINにしてから退会します（ADMINは自分を降格できません）。
+func (s *userCredentialUsecaseImpl) ensureAdminRemainsAfterDeletion(ctx context.Context, tx repository.Executor, user *entity.User) error {
+	if !info.HasRole(user.AccountTypeID, info.AccountTypeAdmin) {
+		return nil
+	}
+	adminCount, err := s.userRepo.CountAdminsForUpdate(ctx, tx)
+	if err != nil {
+		return err
+	}
+	if adminCount <= 1 {
+		return ErrLastAdminCannotDeleteAccount
+	}
 	return nil
 }
 
