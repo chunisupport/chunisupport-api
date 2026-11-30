@@ -100,34 +100,17 @@ func setupUserWithPlayerTestDB(t *testing.T) *sqlx.DB {
 	t.Helper()
 
 	db := setupTestDB(t)
-	t.Cleanup(func() { _ = db.Close() })
 	_, err := db.Exec(`
-		CREATE TABLE users (
-			id INTEGER PRIMARY KEY,
-			username TEXT NOT NULL UNIQUE,
-			firebase_uid TEXT UNIQUE,
-			created_at DATETIME NOT NULL,
-			updated_at DATETIME NOT NULL,
-			account_type_id INTEGER NOT NULL,
-			player_id INTEGER,
-			is_private INTEGER NOT NULL,
-			is_suspicious INTEGER NOT NULL
-		);
-		CREATE TABLE players (
-			id INTEGER PRIMARY KEY,
-			player_name TEXT NOT NULL,
-			calculated_player_rating REAL,
-			overpower_value REAL
-		);
-		INSERT INTO players (id, player_name, calculated_player_rating, overpower_value) VALUES
-			(101, 'こうかい', 16.5, 10000.0),
-			(102, 'ひこうかい', 17.25, 12345.5),
-			(104, 'べつのひと', 15.0, 9000.0);
-		INSERT INTO users (id, username, firebase_uid, created_at, updated_at, account_type_id, player_id, is_private, is_suspicious) VALUES
-			(1, 'publicuser', 'uid-1', '2026-01-01T00:00:00Z', '2026-01-01T00:00:00Z', 1, 101, 0, 0),
-			(2, 'privateuser', 'uid-2', '2026-01-02T03:04:05Z', '2026-01-02T03:04:05Z', 3, 102, 1, 1),
-			(3, 'unlinked', NULL, '2026-01-03T00:00:00Z', '2026-01-03T00:00:00Z', 1, NULL, 0, 0),
-			(4, 'publicuser2', 'uid-4', '2026-01-04T00:00:00Z', '2026-01-04T00:00:00Z', 1, 104, 0, 0);
+		INSERT INTO users (id, username, firebase_uid, created_at, updated_at, account_type_id, is_private, is_suspicious) VALUES
+			(1, 'publicuser', 'uid-1', '2026-01-01 00:00:00', '2026-01-01 00:00:00', 1, 0, 0),
+			(2, 'privateuser', 'uid-2', '2026-01-02 03:04:05', '2026-01-02 03:04:05', 3, 1, 1),
+			(3, 'unlinked', NULL, '2026-01-03 00:00:00', '2026-01-03 00:00:00', 1, 0, 0),
+			(4, 'publicuser2', 'uid-4', '2026-01-04 00:00:00', '2026-01-04 00:00:00', 1, 0, 0);
+		INSERT INTO players (id, user_id, player_name, player_level, official_player_rating, calculated_player_rating, overpower_value) VALUES
+			(101, 1, 'こうかい', 1, 0, 16.5, 10000.0),
+			(102, 2, 'ひこうかい', 1, 0, 17.25, 12345.5),
+			(104, 4, 'べつのひと', 1, 0, 15.0, 9000.0);
+		UPDATE users u JOIN players p ON p.user_id = u.id SET u.player_id = p.id, u.updated_at = u.updated_at;
 	`)
 	require.NoError(t, err)
 	return db

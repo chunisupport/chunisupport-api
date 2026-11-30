@@ -103,7 +103,7 @@ func (r *playerDataBatchRepository) ProcessPlayer(ctx context.Context, key domai
 	}
 	defer tx.Rollback()
 
-	playerRepo := NewPlayerRepository(r.db)
+	playerRepo := NewPlayerRepository()
 	player, err := playerRepo.FindByIDForUpdate(ctx, tx, key.ID)
 	if err != nil {
 		if errors.Is(err, domainrepo.ErrPlayerNotFound) {
@@ -116,7 +116,7 @@ func (r *playerDataBatchRepository) ProcessPlayer(ctx context.Context, key domai
 		return domainrepo.PlayerBatchConflict, nil
 	}
 	var recordRows []playerBatchRecordRow
-	if err = tx.SelectContext(ctx, &recordRows, playerBatchRecordQuery(r.db.DriverName()), key.ID); err != nil {
+	if err = tx.SelectContext(ctx, &recordRows, playerBatchRecordQuery, key.ID); err != nil {
 		return status, err
 	}
 	for _, row := range recordRows {
@@ -157,21 +157,15 @@ func (r *playerDataBatchRepository) ProcessPlayer(ctx context.Context, key domai
 	return domainrepo.PlayerBatchUpdated, nil
 }
 
-// playerBatchRecordQuery は再計算対象プレイヤーの成績行をロックして取得するクエリを返します。
+// playerBatchRecordQuery は再計算対象プレイヤーの成績行をロックして取得するクエリです。
 // JOIN した slots は全プレイヤーが共有するマスタで、データ登録時の外部キー検査やサブクエリが共有ロックを取ります。
 // slots まで排他ロックすると別プレイヤーの登録とデッドロックするため、ロック対象を player_records に限定します。
-func playerBatchRecordQuery(driverName string) string {
-	query := `
+const playerBatchRecordQuery = `
 		SELECT pr.chart_id, pr.score, pr.combo_lamp_id, sl.name AS slot_name, pr.slot_order
 		FROM player_records pr
 		INNER JOIN slots sl ON sl.id = pr.slot_id
 		WHERE pr.player_id = ?
-		ORDER BY pr.chart_id`
-	if driverName != "sqlite" {
-		query += " FOR UPDATE OF pr"
-	}
-	return query
-}
+		ORDER BY pr.chart_id FOR UPDATE OF pr`
 
 type batchVersionRow struct {
 	ID         int       `db:"id"`

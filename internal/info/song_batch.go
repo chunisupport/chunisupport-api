@@ -9,10 +9,10 @@ const (
 	// SongBatchTempDirPrefix は実行専用一時ディレクトリの MkdirTemp パターンです。
 	SongBatchTempDirPrefix = "chunisupport-song-batch-*"
 	// SongBatchBulkInsertChunkSize は楽曲・譜面の一括書き込みで1文に含める行数です。
-	// SQLite ワークスペースと MySQL の双方で使うため、API 本体の BulkInsertChunkSize とは別に小さめに保ちます。
+	// 集約用のワークスペースと MySQL の双方で使うため、API 本体の BulkInsertChunkSize とは別に小さめに保ちます。
 	SongBatchBulkInsertChunkSize = 500
-	// SongBatchSQLiteCompoundSelectLimit は SQLite ワークスペースの一括 UPDATE で1文に含める行数の上限です（プレースホルダー数を抑えるため）。
-	SongBatchSQLiteCompoundSelectLimit = 400
+	// SongBatchBulkUpdateChunkSize は 集約用のワークスペースの一括 UPDATE で1文に含める行数の上限です（プレースホルダー数を抑えるため）。
+	SongBatchBulkUpdateChunkSize = 400
 	// SongBatchJobHistoryLimit は保持し、管理画面へ返す実行履歴の最大件数です。
 	// 新しいジョブを記録した時点で、これを超えた古いジョブを削除します。
 	SongBatchJobHistoryLimit = 50

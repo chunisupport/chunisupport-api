@@ -24,14 +24,8 @@ func TestLoadMasterData_不正な譜面定数値ならエラーを返す(t *test
 		t.Run(tt.name, func(t *testing.T) {
 			// Given
 			db := setupTestDB(t)
-			defer db.Close()
-
-			_, err := db.Exec(`
-				CREATE TABLE IF NOT EXISTS worldsend_charts (
-					id INTEGER PRIMARY KEY,
-					song_id INTEGER NOT NULL
-				)
-			`)
+			// 不正な既存データを読み込む経路を確認するため、この DB だけ制約を外します。
+			_, err := db.Exec(`ALTER TABLE charts DROP CHECK charts_chk_1`)
 			require.NoError(t, err)
 
 			_, err = db.Exec(`
@@ -74,17 +68,9 @@ func TestLoadMasterData_正常な譜面定数値ならマスタを読み込め�
 		t.Run(tt.name, func(t *testing.T) {
 			// Given
 			db := setupTestDB(t)
-			defer db.Close()
+			db.SetMaxOpenConns(1)
 
 			_, err := db.Exec(`
-				CREATE TABLE IF NOT EXISTS worldsend_charts (
-					id INTEGER PRIMARY KEY,
-					song_id INTEGER NOT NULL
-				)
-			`)
-			require.NoError(t, err)
-
-			_, err = db.Exec(`
 				INSERT INTO songs (id, display_id, title, artist, genre_id, bpm, official_idx, is_worldsend, is_new, is_deleted)
 				VALUES (1, 'c1', 'Song 1', 'Artist 1', 1, 180, 'idx-1', 0, 0, 0)
 			`)
@@ -99,7 +85,6 @@ func TestLoadMasterData_正常な譜面定数値ならマスタを読み込め�
 			repo := NewPlayerDataRepository(db)
 
 			// 1接続をトランザクションが使用中でも、マスタを読み取れることを確認します。
-			db.SetMaxOpenConns(1)
 			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			defer cancel()
 			tx, err := db.BeginTxx(ctx, nil)
@@ -178,7 +163,8 @@ func TestGetOverpowerTargetStats_対象楽曲の最大OP合計を取得する(t 
 		t.Run(tt.name, func(t *testing.T) {
 			// Given
 			db := setupTestDB(t)
-			defer db.Close()
+
+			seedPlayers(t, db, 100)
 
 			_, err := db.Exec(`
 				INSERT INTO songs (id, display_id, title, artist, genre_id, bpm, official_idx, is_worldsend, is_new, is_deleted)
@@ -199,15 +185,6 @@ func TestGetOverpowerTargetStats_対象楽曲の最大OP合計を取得する(t 
 					(3, 2, 4, 14.5, 1, 1100),
 					(4, 3, 4, 13.0, 0, 900),
 					(5, 4, 4, 12.0, 0, 800)
-			`)
-			require.NoError(t, err)
-			_, err = db.Exec(`
-				CREATE TABLE IF NOT EXISTS player_locked_songs (
-					player_id INTEGER NOT NULL,
-					song_id INTEGER NOT NULL,
-					is_ultima BOOLEAN NOT NULL,
-					PRIMARY KEY (player_id, song_id, is_ultima)
-				)
 			`)
 			require.NoError(t, err)
 			_, err = db.Exec(`
@@ -235,7 +212,8 @@ func TestGetOverpowerTargetStatsWithExecutor_トランザクション内の未�
 	// Given
 	ctx := context.Background()
 	db := setupTestDB(t)
-	defer db.Close()
+
+	seedPlayers(t, db, 100)
 
 	_, err := db.Exec(`
 		INSERT INTO songs (id, display_id, title, artist, genre_id, bpm, official_idx, is_worldsend, is_new, is_deleted)
@@ -250,16 +228,6 @@ func TestGetOverpowerTargetStatsWithExecutor_トランザクション内の未�
 		VALUES
 			(1, 1, 4, 15.0, 0, 1200),
 			(2, 2, 4, 14.5, 0, 1100)
-	`)
-	require.NoError(t, err)
-
-	_, err = db.Exec(`
-		CREATE TABLE IF NOT EXISTS player_locked_songs (
-			player_id INTEGER NOT NULL,
-			song_id INTEGER NOT NULL,
-			is_ultima BOOLEAN NOT NULL,
-			PRIMARY KEY (player_id, song_id, is_ultima)
-		)
 	`)
 	require.NoError(t, err)
 
@@ -294,7 +262,6 @@ func TestGetOverpowerTargetStatsWithExecutor_トランザクション内の未�
 func TestSavePlayerData_execがnilならエラーを返す(t *testing.T) {
 	// Given
 	db := setupTestDB(t)
-	defer db.Close()
 	repo := NewPlayerDataRepository(db)
 
 	// When
@@ -308,33 +275,16 @@ func TestSavePlayerData_execがnilならエラーを返す(t *testing.T) {
 func TestSavePlayerData_対象プレイヤーの指定枠だけを解除する(t *testing.T) {
 	// Given
 	db := setupTestDB(t)
-	defer db.Close()
+	seedPlayers(t, db, 10, 20)
+	seedCharts(t, db, 101, 102, 103, 104, 201)
+	seedWorldsendCharts(t, db, 301)
 	_, err := db.Exec(`
-		CREATE TABLE slots (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE);
-		INSERT INTO slots (id, name) VALUES
-			(1, 'none'),
-			(2, 'best'),
-			(3, 'new');
-		CREATE TABLE player_records (
-			player_id INTEGER NOT NULL,
-			chart_id INTEGER NOT NULL,
-			slot_id INTEGER NOT NULL,
-			slot_order INTEGER,
-			updated_at TEXT NOT NULL,
-			PRIMARY KEY (player_id, chart_id)
-		);
-		CREATE TABLE player_worldsend_records (
-			player_id INTEGER NOT NULL,
-			worldsend_chart_id INTEGER NOT NULL,
-			score INTEGER NOT NULL,
-			PRIMARY KEY (player_id, worldsend_chart_id)
-		);
-		INSERT INTO player_records (player_id, chart_id, slot_id, slot_order, updated_at) VALUES
-			(10, 101, 2, 1, '2026-09-01 10:00:00'),
-			(10, 102, 3, 2, '2026-09-02 10:00:00'),
-			(10, 103, 1, NULL, '2026-09-03 10:00:00'),
-			(10, 104, 1, 4, '2026-09-04 10:00:00'),
-			(20, 201, 2, 1, '2026-09-05 10:00:00');
+		INSERT INTO player_records (player_id, chart_id, score, slot_id, slot_order, updated_at) VALUES
+			(10, 101, 1000000, 2, 1, '2026-09-01 10:00:00'),
+			(10, 102, 1000000, 4, 2, '2026-09-02 10:00:00'),
+			(10, 103, 1000000, 1, NULL, '2026-09-03 10:00:00'),
+			(10, 104, 1000000, 1, 4, '2026-09-04 10:00:00'),
+			(20, 201, 1000000, 2, 1, '2026-09-05 10:00:00');
 		INSERT INTO player_worldsend_records (player_id, worldsend_chart_id, score) VALUES
 			(10, 301, 1000000);
 	`)
@@ -363,7 +313,7 @@ func TestSavePlayerData_対象プレイヤーの指定枠だけを解除する(t
 		ChartID   int    `db:"chart_id"`
 		SlotID    int    `db:"slot_id"`
 		SlotOrder *int   `db:"slot_order"`
-		UpdatedAt string `db:"updated_at"`
+		UpdatedAt time.Time `db:"updated_at"`
 	}
 	require.NoError(t, tx.Select(&rows, `SELECT player_id, chart_id, slot_id, slot_order, updated_at FROM player_records ORDER BY player_id, chart_id`))
 	require.Len(t, rows, 5)
@@ -378,11 +328,11 @@ func TestSavePlayerData_対象プレイヤーの指定枠だけを解除する(t
 	assert.Equal(t, 2, rows[4].SlotID)
 	assert.Equal(t, 1, *rows[4].SlotOrder)
 	// 枠リセットだけで最終更新日は進まないこと。
-	assert.Equal(t, "2026-09-01 10:00:00", rows[0].UpdatedAt)
-	assert.Equal(t, "2026-09-02 10:00:00", rows[1].UpdatedAt)
-	assert.Equal(t, "2026-09-03 10:00:00", rows[2].UpdatedAt)
-	assert.Equal(t, "2026-09-04 10:00:00", rows[3].UpdatedAt)
-	assert.Equal(t, "2026-09-05 10:00:00", rows[4].UpdatedAt)
+	assert.Equal(t, time.Date(2026, 9, 1, 10, 0, 0, 0, time.UTC), rows[0].UpdatedAt)
+	assert.Equal(t, time.Date(2026, 9, 2, 10, 0, 0, 0, time.UTC), rows[1].UpdatedAt)
+	assert.Equal(t, time.Date(2026, 9, 3, 10, 0, 0, 0, time.UTC), rows[2].UpdatedAt)
+	assert.Equal(t, time.Date(2026, 9, 4, 10, 0, 0, 0, time.UTC), rows[3].UpdatedAt)
+	assert.Equal(t, time.Date(2026, 9, 5, 10, 0, 0, 0, time.UTC), rows[4].UpdatedAt)
 	var worldsendScore int
 	require.NoError(t, tx.Get(&worldsendScore, `SELECT score FROM player_worldsend_records WHERE player_id = ? AND worldsend_chart_id = ?`, 10, 301))
 	assert.Equal(t, 1000000, worldsendScore)
@@ -391,7 +341,6 @@ func TestSavePlayerData_対象プレイヤーの指定枠だけを解除する(t
 func TestFindRankedPlayerRecordChartIDs_execがnilならエラーを返す(t *testing.T) {
 	// Given
 	db := setupTestDB(t)
-	defer db.Close()
 	repo := NewPlayerDataRepository(db)
 
 	// When
@@ -408,9 +357,9 @@ func TestFindRankedPlayerRecordChartIDs_execがnilならエラーを返す(t *te
 func TestFindPlayerRecordStatesByChartIDs_保存前状態を譜面IDキーで返す(t *testing.T) {
 	// Given
 	db := setupTestDB(t)
-	defer db.Close()
-	setupPlayerRecordRepositoryDB(t, db)
-	updatedAt := "2026-04-27T00:00:00Z"
+	seedPlayers(t, db, 10, 20)
+	seedCharts(t, db, 101, 102)
+	updatedAt := time.Date(2026, 4, 27, 0, 0, 0, 0, time.UTC)
 	_, err := db.Exec(`
 		INSERT INTO player_records (player_id, chart_id, score, clear_lamp_id, combo_lamp_id, full_chain_id, slot_id, slot_order, updated_at)
 		VALUES
@@ -440,9 +389,9 @@ func TestFindPlayerRecordStatesByChartIDs_保存前状態を譜面IDキーで返
 func TestFindWorldsendRecordStatesByChartIDs_保存前状態を譜面IDキーで返す(t *testing.T) {
 	// Given
 	db := setupTestDB(t)
-	defer db.Close()
-	setupPlayerRecordRepositoryDB(t, db)
-	updatedAt := "2026-04-27T00:00:00Z"
+	seedPlayers(t, db, 10, 20)
+	seedWorldsendCharts(t, db, 201)
+	updatedAt := time.Date(2026, 4, 27, 0, 0, 0, 0, time.UTC)
 	_, err := db.Exec(`
 		INSERT INTO player_worldsend_records (player_id, worldsend_chart_id, score, clear_lamp_id, combo_lamp_id, full_chain_id, updated_at)
 		VALUES
@@ -468,8 +417,8 @@ func TestFindWorldsendRecordStatesByChartIDs_保存前状態を譜面IDキーで
 func TestFindRecordStatesByChartIDs_トランザクションに束縛したExecutorで保存前状態を取得する(t *testing.T) {
 	// Given
 	db := setupTestDB(t)
-	defer db.Close()
-	setupPlayerRecordRepositoryDB(t, db)
+	seedPlayers(t, db, 10)
+	seedCharts(t, db, 101)
 	ctx := context.Background()
 	tx, err := db.BeginTxx(ctx, nil)
 	require.NoError(t, err)
@@ -480,7 +429,7 @@ func TestFindRecordStatesByChartIDs_トランザクションに束縛したExecu
 	_, err = tx.ExecContext(ctx, `
 		INSERT INTO player_records (player_id, chart_id, score, clear_lamp_id, combo_lamp_id, full_chain_id, slot_id, updated_at)
 		VALUES (10, 101, 1000000, 2, 3, 1, 1, ?)
-	`, "2026-04-27T00:00:00Z")
+	`, time.Date(2026, 4, 27, 0, 0, 0, 0, time.UTC))
 	require.NoError(t, err)
 	repo := NewPlayerDataRepository(db)
 

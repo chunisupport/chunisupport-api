@@ -14,8 +14,6 @@ import (
 func TestFriendChartRankingQueryService_ListRecords_自分と相互承認済みフレンドのプレイ済みだけを返す(t *testing.T) {
 	// Given
 	db := setupTestDB(t)
-	defer db.Close()
-	setupFriendChartRankingDB(t, db)
 	insertFriendChartRankingFixtures(t, db)
 
 	query := NewFriendChartRankingQueryService()
@@ -36,8 +34,6 @@ func TestFriendChartRankingQueryService_ListRecords_自分と相互承認済み�
 func TestFriendChartRankingQueryService_ListWorldsendRecords_自分と相互承認済みフレンドのプレイ済みだけを返す(t *testing.T) {
 	// Given
 	db := setupTestDB(t)
-	defer db.Close()
-	setupFriendChartRankingDB(t, db)
 	insertFriendChartRankingFixtures(t, db)
 	insertFriendWorldsendRankingFixtures(t, db)
 
@@ -62,66 +58,6 @@ func TestFriendChartRankingQueryService_ListWorldsendRecords_自分と相互承�
 	assert.Equal(t, "ALL JUSTICE", records[0].ComboLamp)
 }
 
-func setupFriendChartRankingDB(t *testing.T, db *sqlx.DB) {
-	t.Helper()
-	_, err := db.Exec(`
-		CREATE TABLE users (
-			id INTEGER PRIMARY KEY,
-			username TEXT NOT NULL,
-			player_id INTEGER
-		);
-		CREATE TABLE players (
-			id INTEGER PRIMARY KEY,
-			user_id INTEGER NOT NULL,
-			player_name TEXT NOT NULL
-		);
-		CREATE TABLE friendships (
-			user_id INTEGER NOT NULL,
-			friend_user_id INTEGER NOT NULL,
-			status_id INTEGER NOT NULL,
-			PRIMARY KEY (user_id, friend_user_id)
-		);
-		CREATE TABLE player_records (
-			player_id INTEGER NOT NULL,
-			chart_id INTEGER NOT NULL,
-			score INTEGER NOT NULL,
-			clear_lamp_id INTEGER NOT NULL,
-			combo_lamp_id INTEGER NOT NULL,
-			full_chain_id INTEGER NOT NULL,
-			updated_at DATETIME NOT NULL,
-			PRIMARY KEY (player_id, chart_id)
-		);
-		CREATE INDEX idx_player_records_chart_id ON player_records (chart_id);
-		CREATE TABLE clear_lamp_types (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
-		CREATE TABLE combo_lamp_types (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
-		CREATE TABLE full_chain_types (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
-		CREATE TABLE worldsend_charts (
-			id INTEGER PRIMARY KEY,
-			song_id INTEGER NOT NULL,
-			level_star INTEGER,
-			attribute TEXT,
-			notes INTEGER,
-			notes_designer TEXT,
-			updated_at DATETIME
-		);
-		CREATE TABLE player_worldsend_records (
-			player_id INTEGER NOT NULL,
-			worldsend_chart_id INTEGER NOT NULL,
-			score INTEGER NOT NULL,
-			clear_lamp_id INTEGER NOT NULL,
-			combo_lamp_id INTEGER NOT NULL,
-			full_chain_id INTEGER NOT NULL,
-			updated_at DATETIME NOT NULL,
-			PRIMARY KEY (player_id, worldsend_chart_id)
-		);
-		CREATE INDEX idx_player_worldsend_records_worldsend_chart_id ON player_worldsend_records (worldsend_chart_id);
-		INSERT INTO clear_lamp_types (id, name) VALUES (1, 'CLEAR');
-		INSERT INTO combo_lamp_types (id, name) VALUES (1, 'NONE'), (2, 'FULL COMBO'), (3, 'ALL JUSTICE');
-		INSERT INTO full_chain_types (id, name) VALUES (1, 'NONE');
-	`)
-	require.NoError(t, err)
-}
-
 func insertFriendWorldsendRankingFixtures(t *testing.T, db *sqlx.DB) {
 	t.Helper()
 	updatedAt := time.Date(2026, 7, 9, 12, 0, 0, 0, time.UTC)
@@ -130,13 +66,16 @@ func insertFriendWorldsendRankingFixtures(t *testing.T, db *sqlx.DB) {
 		VALUES (2, '0000000000000002', 'WE楽曲名', 'WE artist', 1, '2', 1, 0);
 		INSERT INTO worldsend_charts (id, song_id, level_star, attribute, notes)
 		VALUES (20, 2, 5, '狂', 2000);
+	`)
+	require.NoError(t, err)
+	_, err = db.Exec(`
 		INSERT INTO player_worldsend_records (
 			player_id, worldsend_chart_id, score, clear_lamp_id, combo_lamp_id, full_chain_id, updated_at
 		) VALUES
-			(101, 20, 1009100, 1, 1, 1, ?),
-			(102, 20, 1009700, 1, 3, 1, ?),
-			(103, 20, 1009700, 1, 2, 1, ?),
-			(104, 20, 1010000, 1, 3, 1, ?)
+			(101, 20, 1009100, 2, 1, 1, ?),
+			(102, 20, 1009700, 2, 3, 1, ?),
+			(103, 20, 1009700, 2, 2, 1, ?),
+			(104, 20, 1010000, 2, 3, 1, ?)
 	`, updatedAt, updatedAt.Add(time.Minute), updatedAt, updatedAt.Add(2*time.Minute))
 	require.NoError(t, err)
 }
@@ -149,29 +88,33 @@ func insertFriendChartRankingFixtures(t *testing.T, db *sqlx.DB) {
 		VALUES (1, '0000000000000001', '楽曲名', 'artist', 1, '1', 0, 0);
 		INSERT INTO charts (id, song_id, difficulty_id, const, is_const_unknown)
 		VALUES (10, 1, 4, 14.5, 0);
-		INSERT INTO users (id, username, player_id) VALUES
-			(1, 'me', 101),
-			(2, 'friend1', 102),
-			(3, 'friend2', 103),
-			(4, 'oneway', 104),
-			(5, 'unplayed', 105);
-		INSERT INTO players (id, user_id, player_name) VALUES
-			(101, 1, 'ME'),
-			(102, 2, 'FRIEND1'),
-			(103, 3, 'FRIEND2'),
-			(104, 4, 'ONEWAY'),
-			(105, 5, 'UNPLAYED');
+		INSERT INTO users (id, username) VALUES
+			(1, 'me'),
+			(2, 'friend1'),
+			(3, 'friend2'),
+			(4, 'oneway'),
+			(5, 'unplayed');
+		INSERT INTO players (id, user_id, player_name, player_level, official_player_rating) VALUES
+			(101, 1, 'ME', 1, 0),
+			(102, 2, 'FRIEND1', 1, 0),
+			(103, 3, 'FRIEND2', 1, 0),
+			(104, 4, 'ONEWAY', 1, 0),
+			(105, 5, 'UNPLAYED', 1, 0);
+		UPDATE users u JOIN players p ON p.user_id = u.id SET u.player_id = p.id;
 		INSERT INTO friendships (user_id, friend_user_id, status_id) VALUES
 			(1, 2, 2), (2, 1, 2),
 			(1, 3, 2), (3, 1, 2),
 			(1, 4, 2);
+	`)
+	require.NoError(t, err)
+	_, err = db.Exec(`
 		INSERT INTO player_records (
-			player_id, chart_id, score, clear_lamp_id, combo_lamp_id, full_chain_id, updated_at
+			player_id, chart_id, score, clear_lamp_id, combo_lamp_id, full_chain_id, slot_id, updated_at
 		) VALUES
-			(101, 10, 1009000, 1, 1, 1, ?),
-			(102, 10, 1009500, 1, 3, 1, ?),
-			(103, 10, 1009500, 1, 2, 1, ?),
-			(104, 10, 1010000, 1, 3, 1, ?)
+			(101, 10, 1009000, 2, 1, 1, 1, ?),
+			(102, 10, 1009500, 2, 3, 1, 1, ?),
+			(103, 10, 1009500, 2, 2, 1, 1, ?),
+			(104, 10, 1010000, 2, 3, 1, 1, ?)
 	`, updatedAt, updatedAt.Add(time.Minute), updatedAt, updatedAt.Add(2*time.Minute))
 	require.NoError(t, err)
 }
@@ -195,8 +138,6 @@ func TestFriendChartRankingQueryService_対象プレイヤーと譜面の複合�
 		}
 		t.Run(name, func(t *testing.T) {
 			db := setupTestDB(t)
-			defer db.Close()
-			setupFriendChartRankingDB(t, db)
 			insertFriendChartRankingFixtures(t, db)
 			insertFriendWorldsendRankingFixtures(t, db)
 			capture := &friendRankingQueryCapture{DB: db}
@@ -235,8 +176,6 @@ func TestFriendChartRankingQueryService_相互承認と同点時のユーザー�
 		}
 		t.Run(name, func(t *testing.T) {
 			db := setupTestDB(t)
-			defer db.Close()
-			setupFriendChartRankingDB(t, db)
 			insertFriendChartRankingFixtures(t, db)
 			insertFriendWorldsendRankingFixtures(t, db)
 			_, err := db.Exec(

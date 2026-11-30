@@ -18,7 +18,7 @@ func TestPlayerTeamMySQL_所属チームを保存して復元する(t *testing.T
 	_, err := db.Exec("INSERT INTO users (id, username) VALUES (20, 'team_member')")
 	require.NoError(t, err)
 	seedPlayerWithHonors(t, db, 1, false)
-	repo := NewPlayerRepository(db)
+	repo := NewPlayerRepository()
 	player, err := repo.FindByID(ctx, db, 1)
 	require.NoError(t, err)
 	team, err := entity.NewPlayerTeam(teamcodetest.New(t, "AB12CD"), "チーム名", "green")

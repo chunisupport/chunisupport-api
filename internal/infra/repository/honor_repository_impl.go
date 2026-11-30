@@ -10,13 +10,10 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/chunisupport/chunisupport-api/internal/info"
-	"github.com/jmoiron/sqlx"
 )
 
 // honorRepository は HonorRepository の実装です。
-type honorRepository struct {
-	db *sqlx.DB
-}
+type honorRepository struct{}
 
 type honorRow struct {
 	ID          int        `db:"id"`
@@ -28,8 +25,8 @@ type honorRow struct {
 }
 
 // NewHonorRepository は HonorRepository の実装を生成します。
-func NewHonorRepository(db *sqlx.DB) repository.HonorRepository {
-	return &honorRepository{db: db}
+func NewHonorRepository() repository.HonorRepository {
+	return &honorRepository{}
 }
 
 // FindAll は称号をID昇順で全件取得します。
@@ -165,7 +162,7 @@ func (r *honorRepository) EnsureHonor(ctx context.Context, exec repository.Execu
 	}
 	// 検索後に並行登録された場合に備え、通常称号は重複時に既存IDを返すUpsertとする。
 	query := `INSERT INTO honors (name, honor_type_id, image_url) VALUES (?, ?, ?)`
-	if storedImageURL == nil && (r.db == nil || r.db.DriverName() != "sqlite") {
+	if storedImageURL == nil {
 		query += ` ON DUPLICATE KEY UPDATE id = LAST_INSERT_ID(id)`
 	}
 	result, err := exec.ExecContext(ctx, query, storedTitle, honorTypeID, storedImageURL)

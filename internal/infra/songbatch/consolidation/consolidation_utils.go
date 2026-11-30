@@ -119,7 +119,7 @@ var (
 
 func bulkUpdateSongUnlockRequiredInBatches(ctx context.Context, db sqlx.ExtContext, records []songUnlockRequiredRecord) (int64, error) {
 	var totalAffected int64
-	for chunk := range slices.Chunk(records, info.SongBatchSQLiteCompoundSelectLimit) {
+	for chunk := range slices.Chunk(records, info.SongBatchBulkUpdateChunkSize) {
 		if err := ctx.Err(); err != nil {
 			return totalAffected, err
 		}
@@ -215,12 +215,12 @@ func BulkUpdateChartNotesInBatches(ctx context.Context, db sqlx.ExtContext, reco
 	}
 
 	var totalAffected int64
-	for i := 0; i < len(records); i += info.SongBatchSQLiteCompoundSelectLimit {
+	for i := 0; i < len(records); i += info.SongBatchBulkUpdateChunkSize {
 		if err := ctx.Err(); err != nil {
 			return totalAffected, err
 		}
 
-		end := min(i+info.SongBatchSQLiteCompoundSelectLimit, len(records))
+		end := min(i+info.SongBatchBulkUpdateChunkSize, len(records))
 		batch := records[i:end]
 
 		affected, err := ExecuteBulkUpdateChartNotes(ctx, db, batch)
@@ -251,12 +251,12 @@ func BulkUpdateChartNotesDesignerInBatches(ctx context.Context, db sqlx.ExtConte
 	}
 
 	var totalAffected int64
-	for i := 0; i < len(records); i += info.SongBatchSQLiteCompoundSelectLimit {
+	for i := 0; i < len(records); i += info.SongBatchBulkUpdateChunkSize {
 		if err := ctx.Err(); err != nil {
 			return totalAffected, err
 		}
 
-		end := min(i+info.SongBatchSQLiteCompoundSelectLimit, len(records))
+		end := min(i+info.SongBatchBulkUpdateChunkSize, len(records))
 		batch := records[i:end]
 
 		affected, err := ExecuteBulkUpdateChartNotesDesigner(ctx, db, batch)
@@ -301,12 +301,12 @@ func BulkUpdateWorldsendChartNotesInBatches(ctx context.Context, db sqlx.ExtCont
 	}
 
 	var totalAffected int64
-	for i := 0; i < len(records); i += info.SongBatchSQLiteCompoundSelectLimit {
+	for i := 0; i < len(records); i += info.SongBatchBulkUpdateChunkSize {
 		if err := ctx.Err(); err != nil {
 			return totalAffected, err
 		}
 
-		end := min(i+info.SongBatchSQLiteCompoundSelectLimit, len(records))
+		end := min(i+info.SongBatchBulkUpdateChunkSize, len(records))
 		batch := records[i:end]
 
 		affected, err := ExecuteBulkUpdateWorldsendChartNotes(ctx, db, batch)
@@ -335,12 +335,12 @@ func BulkUpdateWorldsendChartNotesDesignerInBatches(ctx context.Context, db sqlx
 	}
 
 	var totalAffected int64
-	for i := 0; i < len(records); i += info.SongBatchSQLiteCompoundSelectLimit {
+	for i := 0; i < len(records); i += info.SongBatchBulkUpdateChunkSize {
 		if err := ctx.Err(); err != nil {
 			return totalAffected, err
 		}
 
-		end := min(i+info.SongBatchSQLiteCompoundSelectLimit, len(records))
+		end := min(i+info.SongBatchBulkUpdateChunkSize, len(records))
 		batch := records[i:end]
 
 		affected, err := ExecuteBulkUpdateWorldsendChartNotesDesigner(ctx, db, batch)
@@ -369,12 +369,12 @@ func BulkUpdateSongWikiPageTitlesInBatches(ctx context.Context, db sqlx.ExtConte
 	}
 
 	var totalAffected int64
-	for i := 0; i < len(records); i += info.SongBatchSQLiteCompoundSelectLimit {
+	for i := 0; i < len(records); i += info.SongBatchBulkUpdateChunkSize {
 		if err := ctx.Err(); err != nil {
 			return totalAffected, err
 		}
 
-		end := min(i+info.SongBatchSQLiteCompoundSelectLimit, len(records))
+		end := min(i+info.SongBatchBulkUpdateChunkSize, len(records))
 		batch := records[i:end]
 
 		affected, err := ExecuteBulkUpdateSongWikiPageTitles(ctx, db, batch)

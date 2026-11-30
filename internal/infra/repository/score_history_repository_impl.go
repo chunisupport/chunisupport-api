@@ -82,18 +82,18 @@ func wrapScoreHistoryInsertError(err error) error {
 }
 
 func (r *scoreHistoryRepository) PruneStandardOverLimit(ctx context.Context, exec domainrepo.Executor, playerID int, chartIDs []int) error {
-	return pruneHistories(ctx, exec, r.db.DriverName(), "player_record_histories", "chart_id", playerID, chartIDs)
+	return pruneHistories(ctx, exec, "player_record_histories", "chart_id", playerID, chartIDs)
 }
 
 func (r *scoreHistoryRepository) PruneWorldsendOverLimit(ctx context.Context, exec domainrepo.Executor, playerID int, chartIDs []int) error {
-	return pruneHistories(ctx, exec, r.db.DriverName(), "player_worldsend_record_histories", "worldsend_chart_id", playerID, chartIDs)
+	return pruneHistories(ctx, exec, "player_worldsend_record_histories", "worldsend_chart_id", playerID, chartIDs)
 }
 
 func (r *scoreHistoryRepository) PruneCourseOverLimit(ctx context.Context, exec domainrepo.Executor, playerID int, courseIDs []int) error {
-	return pruneHistories(ctx, exec, r.db.DriverName(), "player_course_record_histories", "course_id", playerID, courseIDs)
+	return pruneHistories(ctx, exec, "player_course_record_histories", "course_id", playerID, courseIDs)
 }
 
-func pruneHistories(ctx context.Context, exec domainrepo.Executor, driverName, table, chartColumn string, playerID int, chartIDs []int) error {
+func pruneHistories(ctx context.Context, exec domainrepo.Executor, table, chartColumn string, playerID int, chartIDs []int) error {
 	if len(chartIDs) == 0 {
 		return nil
 	}
@@ -116,22 +116,6 @@ func pruneHistories(ctx context.Context, exec domainrepo.Executor, driverName, t
 			AND expired.chart_id = history.%s
 			AND expired.updated_at = history.updated_at`,
 		table, chartColumn, chartColumn, table, chartColumn, chartColumn)
-	if driverName == "sqlite" {
-		query = fmt.Sprintf(`DELETE FROM %s
-			WHERE (player_id, %s, updated_at) IN (
-				SELECT player_id, chart_id, updated_at
-				FROM (
-					SELECT player_id, %s AS chart_id, updated_at,
-						ROW_NUMBER() OVER (
-							PARTITION BY player_id, %s
-							ORDER BY updated_at DESC
-						) AS history_rank
-					FROM %s
-					WHERE player_id = ? AND %s IN (?)
-				) AS ranked
-				WHERE history_rank > ?
-			)`, table, chartColumn, chartColumn, chartColumn, table, chartColumn)
-	}
 	query, args, err := sqlx.In(query, playerID, chartIDs, info.MaxScoreHistoryEntriesPerChart)
 	if err != nil {
 		return fmt.Errorf("failed to build score history prune query: %w", err)

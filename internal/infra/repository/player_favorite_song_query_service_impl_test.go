@@ -7,10 +7,10 @@ import (
 	"time"
 
 	domainrepo "github.com/chunisupport/chunisupport-api/internal/domain/repository"
+	"github.com/chunisupport/chunisupport-api/internal/testutil/mysqltest"
 	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
 )
 
 func TestPlayerFavoriteSongQueryServiceWrapsPersistenceErrors(t *testing.T) {
@@ -22,7 +22,7 @@ func TestPlayerFavoriteSongQueryServiceWrapsPersistenceErrors(t *testing.T) {
 			name: "お気に入り一覧取得の永続化エラーはドメイン定義エラーになる",
 			act: func(ctx context.Context) error {
 				qs := &PlayerFavoriteSongQueryService{}
-				_, err := qs.ListWithSongDetailsByPlayerID(ctx, closedSQLiteExecutor(t), 1)
+				_, err := qs.ListWithSongDetailsByPlayerID(ctx, closedDatabaseExecutor(t), 1)
 				return err
 			},
 		},
@@ -39,37 +39,21 @@ func TestPlayerFavoriteSongQueryServiceWrapsPersistenceErrors(t *testing.T) {
 }
 
 func setupFavoriteSongQueryTestDB(t *testing.T) *sqlx.DB {
-	db, err := sqlx.Open("sqlite", ":memory:")
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	db := mysqltest.NewDatabase(t, "")
+	seedPlayers(t, db, 1, 2)
 
-	_, err = db.Exec(`
-		CREATE TABLE player_favorite_songs (
-			player_id INTEGER NOT NULL,
-			song_id INTEGER NOT NULL,
-			created_at TIMESTAMP NOT NULL,
-			PRIMARY KEY (player_id, song_id)
-		);
-		CREATE TABLE songs (
-			id INTEGER PRIMARY KEY,
-			display_id TEXT NOT NULL,
-			title TEXT NOT NULL,
-			artist TEXT NOT NULL DEFAULT '',
-			jacket TEXT,
-			is_worldsend INTEGER NOT NULL DEFAULT 0,
-			is_deleted INTEGER NOT NULL DEFAULT 0
-		);
-		INSERT INTO songs (id, display_id, title, artist, jacket, is_worldsend, is_deleted) VALUES
-			(10, '0000000000000001', '楽曲A', 'Artist1', 'jacket_a.jpg', 0, 0),
-			(20, '0000000000000002', '楽曲B', 'Artist2', 'jacket_b.jpg', 0, 0),
-			(30, '0000000000000003', '削除済み楽曲', 'Artist3', NULL, 0, 1),
-			(40, '0000000000000004', 'WORLDS END', 'Artist4', NULL, 1, 0);
+	_, err := db.Exec(`
+		INSERT INTO songs (id, display_id, title, artist, jacket, is_worldsend, is_deleted, genre_id, official_idx) VALUES
+			(10, '0000000000000001', '楽曲A', 'Artist1', 'jacket_a.jpg', 0, 0, 1, '10'),
+			(20, '0000000000000002', '楽曲B', 'Artist2', 'jacket_b.jpg', 0, 0, 1, '20'),
+			(30, '0000000000000003', '削除済み楽曲', 'Artist3', NULL, 0, 1, 1, '30'),
+			(40, '0000000000000004', 'WORLDS END', 'Artist4', NULL, 1, 0, 1, '40');
 		INSERT INTO player_favorite_songs (player_id, song_id, created_at) VALUES
-			(1, 10, '2026-07-05T12:00:00Z'),
-			(1, 20, '2026-07-04T12:00:00Z'),
-			(1, 30, '2026-07-03T12:00:00Z'),
-			(1, 40, '2026-07-02T12:00:00Z'),
-			(2, 10, '2026-07-01T12:00:00Z');
+			(1, 10, '2026-07-05 12:00:00'),
+			(1, 20, '2026-07-04 12:00:00'),
+			(1, 30, '2026-07-03 12:00:00'),
+			(1, 40, '2026-07-02 12:00:00'),
+			(2, 10, '2026-07-01 12:00:00');
 	`)
 	require.NoError(t, err)
 	return db
@@ -102,34 +86,18 @@ func TestFavoriteSongQuery_EmptyForPlayerWithoutFavorites(t *testing.T) {
 }
 
 func TestFavoriteSongQuery_ExcludesDeletedAndWorldsend(t *testing.T) {
-	db, err := sqlx.Open("sqlite", ":memory:")
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	db := mysqltest.NewDatabase(t, "")
+	seedPlayers(t, db, 1, 2)
 
-	_, err = db.Exec(`
-		CREATE TABLE player_favorite_songs (
-			player_id INTEGER NOT NULL,
-			song_id INTEGER NOT NULL,
-			created_at TIMESTAMP NOT NULL,
-			PRIMARY KEY (player_id, song_id)
-		);
-		CREATE TABLE songs (
-			id INTEGER PRIMARY KEY,
-			display_id TEXT NOT NULL,
-			title TEXT NOT NULL,
-			artist TEXT NOT NULL DEFAULT '',
-			jacket TEXT,
-			is_worldsend INTEGER NOT NULL DEFAULT 0,
-			is_deleted INTEGER NOT NULL DEFAULT 0
-		);
-		INSERT INTO songs (id, display_id, title, artist, jacket, is_worldsend, is_deleted) VALUES
-			(10, 'D001', 'Deleted', '', NULL, 0, 1),
-			(20, 'W001', 'Worldsend', '', NULL, 1, 0),
-			(30, 'N001', 'Normal', '', NULL, 0, 0);
+	_, err := db.Exec(`
+		INSERT INTO songs (id, display_id, title, artist, jacket, is_worldsend, is_deleted, genre_id, official_idx) VALUES
+			(10, 'D001', 'Deleted', '', NULL, 0, 1, 1, '10'),
+			(20, 'W001', 'Worldsend', '', NULL, 1, 0, 1, '20'),
+			(30, 'N001', 'Normal', '', NULL, 0, 0, 1, '30');
 		INSERT INTO player_favorite_songs (player_id, song_id, created_at) VALUES
-			(1, 10, '2026-07-05T12:00:00Z'),
-			(1, 20, '2026-07-04T12:00:00Z'),
-			(1, 30, '2026-07-03T12:00:00Z');
+			(1, 10, '2026-07-05 12:00:00'),
+			(1, 20, '2026-07-04 12:00:00'),
+			(1, 30, '2026-07-03 12:00:00');
 	`)
 	require.NoError(t, err)
 

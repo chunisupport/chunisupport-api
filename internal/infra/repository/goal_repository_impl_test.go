@@ -8,65 +8,21 @@ import (
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	domainrepo "github.com/chunisupport/chunisupport-api/internal/domain/repository"
+	"github.com/chunisupport/chunisupport-api/internal/testutil/mysqltest"
 	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
 )
 
-func setupGoalRepositorySQLite(t *testing.T) *sqlx.DB {
+func setupGoalRepositoryDB(t *testing.T) *sqlx.DB {
 	t.Helper()
 
-	db, err := sqlx.Open("sqlite", ":memory:")
-	require.NoError(t, err)
-	db.SetMaxOpenConns(1)
-	db.SetMaxIdleConns(1)
-	t.Cleanup(func() {
-		require.NoError(t, db.Close())
-	})
+	db := mysqltest.NewDatabase(t, "")
+	seedUsers(t, db, 1, 2, 10, 20)
+	seedSongs(t, db, 1, 2, 3)
 
-	schema := []string{
-		`CREATE TABLE goal_groups (
-			id INTEGER PRIMARY KEY,
-			user_id INTEGER NOT NULL,
-			name TEXT NOT NULL,
-			sort_order INTEGER NOT NULL,
-			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			UNIQUE (user_id, name)
-		)`,
-		`CREATE TABLE goals (
-			id INTEGER PRIMARY KEY,
-			user_id INTEGER NOT NULL,
-			group_id INTEGER NULL,
-			title TEXT NOT NULL,
-			achievement_type_id INTEGER NOT NULL,
-			achievement_params TEXT NOT NULL,
-			attributes TEXT NOT NULL,
-			invert_value INTEGER NOT NULL,
-			invert_percentage INTEGER NOT NULL,
-			gauge_start REAL NOT NULL DEFAULT 0,
-			apply_gauge_start_to_percentage INTEGER NOT NULL DEFAULT 0,
-			sort_order INTEGER NOT NULL,
-			created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
-		)`,
-		`CREATE TABLE songs (
-			id INTEGER PRIMARY KEY,
-			genre_id INTEGER NULL,
-			released_at TEXT NULL,
-			name_folder_id INTEGER NOT NULL DEFAULT 17,
-			is_deleted INTEGER NOT NULL
-		)`,
-		`CREATE TABLE charts (
-			id INTEGER PRIMARY KEY,
-			song_id INTEGER NOT NULL,
-			difficulty_id INTEGER NOT NULL,
-			const REAL NOT NULL,
-			is_const_unknown INTEGER NOT NULL DEFAULT 0
-		)`,
-		`INSERT INTO songs (id, genre_id, released_at, is_deleted) VALUES
-			(1, 10, '2024-01-01', 0),
-			(2, 10, '2024-01-01', 0),
-			(3, 10, '2024-01-01', 1)`,
+	fixtures := []string{
+		`UPDATE songs SET released_at = '2024-01-01', is_deleted = (id = 3)`,
 		`INSERT INTO charts (id, song_id, difficulty_id, const, is_const_unknown) VALUES
 			(97, 1, 1, 3.0, 0),
 			(98, 1, 2, 6.0, 0),
@@ -77,7 +33,7 @@ func setupGoalRepositorySQLite(t *testing.T) *sqlx.DB {
 			(202, 2, 5, 14.5, 0),
 			(301, 3, 5, 16.0, 0)`,
 	}
-	for _, stmt := range schema {
+	for _, stmt := range fixtures {
 		_, err := db.Exec(stmt)
 		require.NoError(t, err)
 	}
@@ -87,7 +43,7 @@ func setupGoalRepositorySQLite(t *testing.T) *sqlx.DB {
 
 func TestGoalRepository_ListByUserIDOrdersByGroupAndPutsUnclassifiedLast(t *testing.T) {
 	// Given
-	db := setupGoalRepositorySQLite(t)
+	db := setupGoalRepositoryDB(t)
 	_, err := db.Exec(`INSERT INTO goal_groups (id, user_id, name, sort_order, created_at) VALUES
 		(10, 1, 'second group', 2, '2026-01-01'),
 		(20, 1, 'first group', 1, '2026-01-01')`)
@@ -112,7 +68,7 @@ func TestGoalRepository_ListByUserIDOrdersByGroupAndPutsUnclassifiedLast(t *test
 
 func TestGoalRepository_DeleteByUserIDDeletesOnlyOwnedGoals(t *testing.T) {
 	// Given
-	db := setupGoalRepositorySQLite(t)
+	db := setupGoalRepositoryDB(t)
 	_, err := db.Exec(`INSERT INTO goals
 		(id, user_id, title, achievement_type_id, achievement_params, attributes, invert_value, invert_percentage, sort_order)
 		VALUES
@@ -133,7 +89,7 @@ func TestGoalRepository_DeleteByUserIDDeletesOnlyOwnedGoals(t *testing.T) {
 
 func TestGoalRepository_ListByUserIDReturnsSortOrder(t *testing.T) {
 	// Given
-	db := setupGoalRepositorySQLite(t)
+	db := setupGoalRepositoryDB(t)
 	_, err := db.Exec(`INSERT INTO goals
 		(id, user_id, title, achievement_type_id, achievement_params, attributes, invert_value, invert_percentage, sort_order, created_at)
 		VALUES
@@ -156,7 +112,7 @@ func TestGoalRepository_ListByUserIDReturnsSortOrder(t *testing.T) {
 
 func TestGoalRepository_PersistsInvertFlagsIndependently(t *testing.T) {
 	// Given
-	db := setupGoalRepositorySQLite(t)
+	db := setupGoalRepositoryDB(t)
 	repo := &goalRepository{db: db}
 	goal := &entity.Goal{
 		UserID:            1,
@@ -194,7 +150,7 @@ func TestGoalRepository_PersistsInvertFlagsIndependently(t *testing.T) {
 
 func TestGoalRepository_PersistsGaugeStart(t *testing.T) {
 	// Given
-	db := setupGoalRepositorySQLite(t)
+	db := setupGoalRepositoryDB(t)
 	repo := &goalRepository{db: db}
 	goal := &entity.Goal{
 		UserID:                      1,
@@ -232,7 +188,7 @@ func TestGoalRepository_PersistsGaugeStart(t *testing.T) {
 }
 
 // jsonArgCapturingExecutor は Executor へ渡す引数を記録します。
-// SQLiteではMySQLのJSON列の制約を再現できないため、引数の型を直接検証します。
+// SQL ドライバーに渡す JSON 引数の型も検証します。
 type jsonArgCapturingExecutor struct {
 	domainrepo.Executor
 	args []any
@@ -305,7 +261,7 @@ func TestGoalPersistence_JSON列へjsonRawMessageとして渡す(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Given
-			db := setupGoalRepositorySQLite(t)
+			db := setupGoalRepositoryDB(t)
 			repo := &goalRepository{db: db}
 			exec := &jsonArgCapturingExecutor{Executor: db}
 
@@ -322,7 +278,7 @@ func TestGoalPersistence_JSON列へjsonRawMessageとして渡す(t *testing.T) {
 
 func TestGoalRepository_SaveGoalOrderAssignsDenseSortOrders(t *testing.T) {
 	// Given
-	db := setupGoalRepositorySQLite(t)
+	db := setupGoalRepositoryDB(t)
 	_, err := db.Exec(`INSERT INTO goals
 		(id, user_id, title, achievement_type_id, achievement_params, attributes, invert_value, invert_percentage, sort_order, created_at)
 		VALUES
@@ -355,7 +311,7 @@ func TestGoalRepository_SaveGoalOrderAssignsDenseSortOrders(t *testing.T) {
 
 func TestGoalRepository_SaveGoalOrderRejectsMismatchedGoalSet(t *testing.T) {
 	// Given
-	db := setupGoalRepositorySQLite(t)
+	db := setupGoalRepositoryDB(t)
 	_, err := db.Exec(`INSERT INTO goals
 		(id, user_id, title, achievement_type_id, achievement_params, attributes, invert_value, invert_percentage, sort_order, created_at)
 		VALUES (10, 1, 'first', 1, '{}', '{}', 0, 0, 1, '2026-01-01')`)
@@ -373,7 +329,7 @@ func TestGoalRepository_SaveGoalOrderRejectsMismatchedGoalSet(t *testing.T) {
 
 func TestGoalRepository_GetTargetStatsOPTargetOnly(t *testing.T) {
 	// Given
-	db := setupGoalRepositorySQLite(t)
+	db := setupGoalRepositoryDB(t)
 	repo := &goalRepository{db: db}
 
 	// When
@@ -390,7 +346,7 @@ func TestGoalRepository_GetTargetStatsOPTargetOnly(t *testing.T) {
 
 func TestGoalRepository_GetTargetStatsFiltersByNameFolder(t *testing.T) {
 	// Given
-	db := setupGoalRepositorySQLite(t)
+	db := setupGoalRepositoryDB(t)
 	repo := &goalRepository{db: db}
 	_, err := db.Exec(`UPDATE songs SET name_folder_id = 1 WHERE id = 2`)
 	require.NoError(t, err)
@@ -409,7 +365,7 @@ func TestGoalRepository_GetTargetStatsFiltersByNameFolder(t *testing.T) {
 
 func TestGoalRepository_GetTargetStatsOPTargetOnlyWithConstFilter(t *testing.T) {
 	// Given
-	db := setupGoalRepositorySQLite(t)
+	db := setupGoalRepositoryDB(t)
 	repo := &goalRepository{db: db}
 	maxConst := 14.9
 
@@ -441,13 +397,10 @@ func TestGoalRepository_GetTargetStatsFiltersChartsByTheoreticalSingleRating(t *
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Given
-			db := setupGoalRepositorySQLite(t)
+			db := setupGoalRepositoryDB(t)
 			repo := &goalRepository{db: db}
-			_, err := db.Exec(`INSERT INTO songs (id, genre_id, released_at, is_deleted) VALUES
-				(10, 99, '2024-01-01', 0),
-				(11, 99, '2024-01-01', 0),
-				(12, 99, '2024-01-01', 0),
-				(13, 99, '2024-01-01', 0)`)
+			seedSongs(t, db, 10, 11, 12, 13)
+			_, err := db.Exec(`UPDATE songs SET genre_id = 2, released_at = '2024-01-01' WHERE id BETWEEN 10 AND 13`)
 			require.NoError(t, err)
 			_, err = db.Exec(`INSERT INTO charts (id, song_id, difficulty_id, const, is_const_unknown) VALUES
 				(1001, 10, 4, 15.8, 0),
@@ -458,7 +411,7 @@ func TestGoalRepository_GetTargetStatsFiltersChartsByTheoreticalSingleRating(t *
 
 			// When
 			stats, err := repo.GetTargetStats(context.Background(), db, domainrepo.GoalTargetFilter{
-				GenreIDs:                       []int{99},
+				GenreIDs:                       []int{2},
 				MinTheoreticalRatingHundredths: &tt.minRatingHundredths,
 			})
 

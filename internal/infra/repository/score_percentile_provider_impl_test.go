@@ -12,7 +12,10 @@ import (
 
 func TestScorePercentileProvider_SnapshotAndRefresh(t *testing.T) {
 	// Given: 初回の境界データを投入
-	db := setupChartStatsBatchRepositorySQLite(t)
+	db := setupTestDB(t)
+	seedCharts(t, db, 10)
+	seedWorldsendCharts(t, db, 20)
+	seedCourses(t, db, 30)
 	batchRepo := NewChartStatsBatchRepository(db)
 	provider := NewScorePercentileProvider(db)
 	ctx := context.Background()

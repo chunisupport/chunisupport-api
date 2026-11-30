@@ -2,7 +2,6 @@ package repository
 
 import (
 	"context"
-	"strings"
 	"testing"
 
 	domainrepo "github.com/chunisupport/chunisupport-api/internal/domain/repository"
@@ -10,9 +9,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// sqliteLockExecutor は受け取った SQL を記録し、行ロック句だけを取り除いて SQLite に委譲します。
-// SQLite は FOR UPDATE に対応しないため、句の有無は記録した原文で検証します。
-type sqliteLockExecutor struct {
+// songLockQueryExecutor は実際に実行する SQL を記録します。
+type songLockQueryExecutor struct {
 	domainrepo.Executor
 	songQuery   string
 	songArgs    []any
@@ -20,22 +18,21 @@ type sqliteLockExecutor struct {
 	chartsArgs  []any
 }
 
-func (e *sqliteLockExecutor) GetContext(ctx context.Context, dest any, query string, args ...any) error {
+func (e *songLockQueryExecutor) GetContext(ctx context.Context, dest any, query string, args ...any) error {
 	e.songQuery, e.songArgs = query, args
-	return e.Executor.GetContext(ctx, dest, strings.ReplaceAll(query, "FOR UPDATE OF songs", ""), args...)
+	return e.Executor.GetContext(ctx, dest, query, args...)
 }
 
-func (e *sqliteLockExecutor) SelectContext(ctx context.Context, dest any, query string, args ...any) error {
+func (e *songLockQueryExecutor) SelectContext(ctx context.Context, dest any, query string, args ...any) error {
 	e.chartsQuery, e.chartsArgs = query, args
-	return e.Executor.SelectContext(ctx, dest, strings.ReplaceAll(query, "FOR UPDATE", ""), args...)
+	return e.Executor.SelectContext(ctx, dest, query, args...)
 }
 
-var _ domainrepo.Executor = (*sqliteLockExecutor)(nil)
+var _ domainrepo.Executor = (*songLockQueryExecutor)(nil)
 
 func TestSongRepositoryFindByOfficialIdxForChange_楽曲と譜面を排他ロックする(t *testing.T) {
 	// Given: 取得対象とは別の楽曲と譜面を混ぜて用意する。
 	db := setupTestDB(t)
-	defer db.Close()
 	_, err := db.Exec(`
 		INSERT INTO songs (id, display_id, title, artist, genre_id, bpm, released_at, official_idx, jacket, is_worldsend, is_new, is_deleted)
 		VALUES
@@ -52,7 +49,7 @@ func TestSongRepositoryFindByOfficialIdxForChange_楽曲と譜面を排他ロッ
 	`)
 	require.NoError(t, err)
 	repo := &songRepository{}
-	exec := &sqliteLockExecutor{Executor: db}
+	exec := &songLockQueryExecutor{Executor: db}
 
 	// When
 	song, err := repo.FindByOfficialIdxForChange(context.Background(), exec, "IDX001")

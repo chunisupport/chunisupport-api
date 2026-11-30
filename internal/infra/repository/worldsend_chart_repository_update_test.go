@@ -89,31 +89,8 @@ func (e *softDeletingSongExecutor) ExecContext(ctx context.Context, query string
 
 var _ domainrepo.Executor = (*softDeletingSongExecutor)(nil)
 
-func setupWorldsendUpdateDB(t *testing.T) *sqlx.DB {
-	t.Helper()
-	db := setupTestDB(t)
-
-	_, err := db.Exec(`
-		CREATE TABLE IF NOT EXISTS worldsend_charts (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			song_id INTEGER NOT NULL,
-			level_star INTEGER,
-			attribute TEXT,
-			notes INTEGER,
-			notes_designer TEXT,
-			updated_at TEXT,
-			FOREIGN KEY (song_id) REFERENCES songs(id) ON DELETE CASCADE,
-			UNIQUE(song_id)
-		)
-	`)
-	require.NoError(t, err)
-
-	return db
-}
-
 func TestUpdateSongs_SkipsNilChartAndUpdatesSongOnly(t *testing.T) {
-	db := setupWorldsendUpdateDB(t)
-	defer db.Close()
+	db := setupTestDB(t)
 
 	ctx := context.Background()
 
@@ -186,8 +163,7 @@ func TestUpdateSongs_SkipsNilChartAndUpdatesSongOnly(t *testing.T) {
 }
 
 func TestFindUpdateTargetsByDisplayIDs_ReturnsEmptyWhenDisplayIDsIsEmpty(t *testing.T) {
-	db := setupWorldsendUpdateDB(t)
-	defer db.Close()
+	db := setupTestDB(t)
 
 	repo := &worldsendChartRepository{db: db}
 
@@ -197,8 +173,7 @@ func TestFindUpdateTargetsByDisplayIDs_ReturnsEmptyWhenDisplayIDsIsEmpty(t *test
 }
 
 func TestUpdateSongs_UpdatesChartLevelStarUsingValueObject(t *testing.T) {
-	db := setupWorldsendUpdateDB(t)
-	defer db.Close()
+	db := setupTestDB(t)
 
 	ctx := context.Background()
 
@@ -251,8 +226,7 @@ func TestUpdateSongs_UpdatesChartLevelStarUsingValueObject(t *testing.T) {
 }
 
 func TestUpdateSongs_ReturnsErrSongNotFoundWhenDisplayIDMissing(t *testing.T) {
-	db := setupWorldsendUpdateDB(t)
-	defer db.Close()
+	db := setupTestDB(t)
 
 	ctx := context.Background()
 	repo := &worldsendChartRepository{db: db}
@@ -278,8 +252,7 @@ func TestUpdateSongs_ReturnsErrSongNotFoundWhenDisplayIDMissing(t *testing.T) {
 }
 
 func TestUpdateSongs_ReturnsErrDuplicateDisplayIDWhenRequestContainsDuplicates(t *testing.T) {
-	db := setupWorldsendUpdateDB(t)
-	defer db.Close()
+	db := setupTestDB(t)
 
 	ctx := context.Background()
 	repo := &worldsendChartRepository{db: db}
@@ -314,8 +287,7 @@ func TestUpdateSongs_ReturnsErrDuplicateDisplayIDWhenRequestContainsDuplicates(t
 }
 
 func TestUpdateSongs_ReturnsErrSongNotFoundWhenTargetDisappearsDuringUpdate(t *testing.T) {
-	db := setupWorldsendUpdateDB(t)
-	defer db.Close()
+	db := setupTestDB(t)
 
 	ctx := context.Background()
 	repo := &worldsendChartRepository{db: db}
@@ -362,8 +334,7 @@ func TestUpdateSongs_ReturnsErrSongNotFoundWhenTargetDisappearsDuringUpdate(t *t
 }
 
 func TestUpdateSongs_ReturnsErrSongNotFoundWhenChartDisappearsAndRequestHasNoChartUpdate(t *testing.T) {
-	db := setupWorldsendUpdateDB(t)
-	defer db.Close()
+	db := setupTestDB(t)
 
 	ctx := context.Background()
 	repo := &worldsendChartRepository{db: db}
@@ -404,8 +375,7 @@ func TestUpdateSongs_ReturnsErrSongNotFoundWhenChartDisappearsAndRequestHasNoCha
 }
 
 func TestUpdateSongs_ReturnsErrSongNotFoundWhenMixedChartUpdatesSkipOneAndSkippedChartDisappears(t *testing.T) {
-	db := setupWorldsendUpdateDB(t)
-	defer db.Close()
+	db := setupTestDB(t)
 
 	ctx := context.Background()
 	repo := &worldsendChartRepository{db: db}
@@ -476,8 +446,7 @@ func TestUpdateSongs_ReturnsErrSongNotFoundWhenMixedChartUpdatesSkipOneAndSkippe
 }
 
 func TestUpdateSongs_ReturnsErrSongNotFoundWhenSongSoftDeletedDuringUpdate(t *testing.T) {
-	db := setupWorldsendUpdateDB(t)
-	defer db.Close()
+	db := setupTestDB(t)
 
 	ctx := context.Background()
 	repo := &worldsendChartRepository{db: db}
@@ -544,8 +513,7 @@ func TestUpdateSongs_ReturnsErrorWhenUpdateOrSongIsNil(t *testing.T) {
 }
 
 func TestUpdateSongs_UpdatesMultipleRecordsWithMixedChartPresence(t *testing.T) {
-	db := setupWorldsendUpdateDB(t)
-	defer db.Close()
+	db := setupTestDB(t)
 
 	ctx := context.Background()
 
@@ -667,8 +635,7 @@ func TestUpdateSongs_UpdatesMultipleRecordsWithMixedChartPresence(t *testing.T) 
 
 func TestBulkUpdateWorldsend_未設定の発売日と星数はNULLになり対象外は更新しない(t *testing.T) {
 	// Given
-	db := setupWorldsendUpdateDB(t)
-	defer db.Close()
+	db := setupTestDB(t)
 	_, err := db.Exec(`
 		INSERT INTO songs (id, display_id, title, artist, genre_id, bpm, released_at, official_idx, is_worldsend)
 		VALUES
