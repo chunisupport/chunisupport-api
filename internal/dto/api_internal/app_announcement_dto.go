@@ -17,6 +17,8 @@ type AppAnnouncementResponse struct {
 	StartsAt  time.Time `json:"starts_at"`
 	ExpiresAt time.Time `json:"expires_at"`
 	Revision  int       `json:"revision"`
+	// Pinned が true のお知らせは利用者が閉じられません。
+	Pinned bool `json:"pinned"`
 }
 
 // AppAnnouncementsResponse は配信中のお知らせ一覧のレスポンスです。
@@ -33,6 +35,8 @@ type AppAnnouncementRequest struct {
 	TargetURL *string   `json:"target_url"`
 	StartsAt  time.Time `json:"starts_at"`
 	ExpiresAt time.Time `json:"expires_at"`
+	// 省略時は false（閉じられる）とし、既存の呼び出しの挙動を変えません。
+	Pinned bool `json:"pinned"`
 }
 
 // UpdateAppAnnouncementRequest は管理画面からお知らせを更新するリクエストです。
@@ -54,6 +58,7 @@ func ToAppAnnouncementResponse(announcement *entity.AppAnnouncement) *AppAnnounc
 		StartsAt:  announcement.StartsAt.UTC(),
 		ExpiresAt: announcement.ExpiresAt.UTC(),
 		Revision:  announcement.Revision,
+		Pinned:    announcement.Pinned,
 	}
 }
 

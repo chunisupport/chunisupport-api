@@ -23,6 +23,7 @@ type AppAnnouncementInput struct {
 	TargetURL *string
 	StartsAt  time.Time
 	ExpiresAt time.Time
+	Pinned    bool
 }
 
 // AdminAppAnnouncementUsecase はADMIN専用のお知らせ管理を提供します。
@@ -140,5 +141,6 @@ func restoreAppAnnouncementInput(id string, input AppAnnouncementInput, revision
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrInvalidAppAnnouncementInput, err)
 	}
+	announcement.Pinned = input.Pinned
 	return announcement, nil
 }

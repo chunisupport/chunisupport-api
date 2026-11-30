@@ -31,6 +31,7 @@ func TestAppAnnouncementHandler_List(t *testing.T) {
 	docsURL := "https://docs.chunisupport.net/announcements/"
 	link, err := entity.RestoreAppAnnouncement("000000000000000b", "link", "大型アップデート", nil, &docsURL, startsAt, expiresAt, 2)
 	require.NoError(t, err)
+	link.Pinned = true
 	message, err := entity.RestoreAppAnnouncement("000000000000000a", "message", "お知らせ", &body, nil, startsAt, expiresAt, 1)
 	require.NoError(t, err)
 	handler := NewAppAnnouncementHandler(&appAnnouncementUsecaseStub{announcements: []*entity.AppAnnouncement{link, message}})
@@ -55,7 +56,8 @@ func TestAppAnnouncementHandler_List(t *testing.T) {
 				"target_url": "https://docs.chunisupport.net/announcements/",
 				"starts_at": "2026-12-01T00:00:00Z",
 				"expires_at": "2026-12-02T00:00:00Z",
-				"revision": 2
+				"revision": 2,
+				"pinned": true
 			},
 			{
 				"id": "000000000000000a",
@@ -65,7 +67,8 @@ func TestAppAnnouncementHandler_List(t *testing.T) {
 				"target_url": null,
 				"starts_at": "2026-12-01T00:00:00Z",
 				"expires_at": "2026-12-02T00:00:00Z",
-				"revision": 1
+				"revision": 1,
+				"pinned": false
 			}
 		]
 	}`, rec.Body.String())

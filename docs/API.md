@@ -603,7 +603,8 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
       "target_url": "https://docs.chunisupport.net/announcements/2026-12-01/",
       "starts_at": "2026-12-01T00:00:00+09:00",
       "expires_at": "2026-12-15T00:00:00+09:00",
-      "revision": 1
+      "revision": 1,
+      "pinned": true
     },
     {
       "id": "8c0d4e6f1a2b3c4d",
@@ -613,7 +614,8 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
       "target_url": null,
       "starts_at": "2026-11-30T12:00:00+09:00",
       "expires_at": "2026-12-10T04:00:00+09:00",
-      "revision": 2
+      "revision": 2,
+      "pinned": false
     }
   ]
 }
@@ -629,6 +631,7 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 | `starts_at` | string | 表示開始日時（RFC3339） |
 | `expires_at` | string | 表示終了日時（RFC3339、この時刻を含まない） |
 | `revision` | integer | 閉じた利用者にも再表示させたいときに増やす整数（1以上） |
+| `pinned` | boolean | `true` の場合、利用者は閉じられません（フロントエンドは閉じるボタンを出さず、閉じた記録があっても表示します） |
 
 配信中のお知らせがない場合は `{"announcements": []}` を返します。不正な登録データ（未知の種別、種別と項目の不整合など）がある場合は登録ミスに気付けるよう 500 を返します。
 
@@ -647,7 +650,8 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
   "body": "12月10日 2:00〜4:00 にメンテナンスを行います。",
   "target_url": null,
   "starts_at": "2026-11-30T12:00:00+09:00",
-  "expires_at": "2026-12-10T04:00:00+09:00"
+  "expires_at": "2026-12-10T04:00:00+09:00",
+  "pinned": false
 }
 ```
 
@@ -658,6 +662,7 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 | `body` | string \| null | `message` で必須（空白だけは不可、65,535バイト以内）。`link` では `null` |
 | `target_url` | string \| null | `link` で必須（2048文字以内）。`/` 始まりのアプリ内パス（`//` やバックスラッシュ・空白を含むものは不可）か、`http(s)://` のURL。`message` では `null` |
 | `starts_at` / `expires_at` | string | 必須。RFC3339。秒未満は切り捨て、切り捨て後に `starts_at < expires_at`。UTCで保存し、UTCで返します |
+| `pinned` | boolean | 任意（省略時 `false`）。`true` にすると利用者が閉じられないお知らせになります |
 
 ### お知らせ更新・削除 `/internal/admin/app-announcements/:id`
 

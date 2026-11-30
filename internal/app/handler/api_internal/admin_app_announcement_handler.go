@@ -71,5 +71,6 @@ func toAppAnnouncementInput(req internaldto.AppAnnouncementRequest) usecase.AppA
 		TargetURL: req.TargetURL,
 		StartsAt:  req.StartsAt,
 		ExpiresAt: req.ExpiresAt,
+		Pinned:    req.Pinned,
 	}
 }
