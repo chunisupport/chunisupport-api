@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -281,6 +282,43 @@ func TestUserRepositoryLinkFirebaseUID(t *testing.T) {
 			assert.Equal(t, tt.wantSavedUID, savedUID)
 		})
 	}
+}
+
+type userLockQueryExecutor struct {
+	domainrepo.Executor
+	query string
+	args  []any
+}
+
+func (e *userLockQueryExecutor) GetContext(ctx context.Context, dest any, query string, args ...any) error {
+	e.query, e.args = query, args
+	// SQLiteは行ロック構文に対応しないため、検証対象の句を記録してから除去する。
+	return e.Executor.GetContext(ctx, dest, strings.TrimSuffix(query, " FOR UPDATE"), args...)
+}
+
+func TestUserRepository_CountAdminsForUpdate(t *testing.T) {
+	// Given
+	db := setupUserRepositoryTestDB(t)
+	defer db.Close()
+	_, err := db.Exec(`
+		INSERT INTO users (id, username, account_type_id) VALUES
+			(1, 'admin01', 3),
+			(2, 'player01', 1),
+			(3, 'admin02', 3),
+			(4, 'editor01', 2)
+	`)
+	require.NoError(t, err)
+	repo := &userRepository{db: db}
+	exec := &userLockQueryExecutor{Executor: db}
+
+	// When
+	count, err := repo.CountAdminsForUpdate(context.Background(), exec)
+
+	// Then
+	require.NoError(t, err)
+	assert.Equal(t, 2, count)
+	assert.True(t, strings.HasSuffix(exec.query, " FOR UPDATE"))
+	assert.Equal(t, []any{info.AccountTypeAdmin}, exec.args)
 }
 
 func setupUserRepositoryTestDB(t *testing.T) *sqlx.DB {

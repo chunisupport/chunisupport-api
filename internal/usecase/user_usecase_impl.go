@@ -304,7 +304,7 @@ func (s *userUsecase) GetUserProfileRatingView(ctx context.Context, username str
 	}
 	applyOPTargetFlags(records, calculateOPTargetChartIDsFromCandidates(opTargetCandidates))
 
-	slotMap := initializeRatingSlotMap()
+	slotMap := initializeSlotMap()
 	var latestRecordUpdatedAt time.Time
 	for _, record := range records {
 		slotKey := record.SlotKey()
@@ -946,15 +946,6 @@ func resolveOptionalMasterName(id *int, resolve func(int) string) *string {
 
 // initializeSlotMap はスロット別レコードを格納するmapを初期化します。
 func initializeSlotMap() map[string][]*entity.PlayerRecord {
-	slots := []string{"best", "best_candidate", "new", "new_candidate"}
-	result := make(map[string][]*entity.PlayerRecord, len(slots))
-	for _, slot := range slots {
-		result[slot] = []*entity.PlayerRecord{}
-	}
-	return result
-}
-
-func initializeRatingSlotMap() map[string][]*entity.PlayerRecord {
 	slots := []string{"best", "best_candidate", "new", "new_candidate"}
 	result := make(map[string][]*entity.PlayerRecord, len(slots))
 	for _, slot := range slots {

@@ -20,9 +20,10 @@ const (
 	CodeFirebaseAccountUnchanged = "firebase_account_unchanged"
 
 	// ユーザー関連エラー
-	CodeRegistrationFailed = "registration_failed"
-	CodeUserNotFound       = "user_not_found"
-	CodeOperationFailed    = "operation_failed"
+	CodeRegistrationFailed           = "registration_failed"
+	CodeUserNotFound                 = "user_not_found"
+	CodeOperationFailed              = "operation_failed"
+	CodeLastAdminCannotDeleteAccount = "last_admin_cannot_delete_account"
 
 	// プレイヤー関連エラー
 	CodePlayerNotLinked             = "player_not_linked"

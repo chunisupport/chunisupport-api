@@ -24,7 +24,7 @@ func TestRegisterRoutesDataTransferOperationsAreAlwaysRegisteredAndAuthenticated
 	for _, path := range paths {
 		t.Run(path, func(t *testing.T) {
 			handlers := newAuthorizationTestHandlers()
-			handlers.DataTransfer = internalhandler.NewDataTransferHandler()
+			handlers.DataTransfer = internalhandler.NewDataTransferHandler(stubDataTransferUsecase{})
 			e := echo.New()
 			e.HTTPErrorHandler = appmiddleware.CustomHTTPErrorHandler
 			registerRoutes(e, handlers, stubFirebaseAuthenticator{}, stubFirebaseAuthenticator{}, nil, stubMaintenanceUsecase{}, config.Config{})
@@ -44,7 +44,7 @@ func TestRegisterRoutesDataTransferOperationsAreAlwaysRegisteredAndAuthenticated
 }
 func TestRegisterRoutesDataTransferCapabilitiesIsNotRegistered(t *testing.T) {
 	handlers := newAuthorizationTestHandlers()
-	handlers.DataTransfer = internalhandler.NewDataTransferHandler()
+	handlers.DataTransfer = internalhandler.NewDataTransferHandler(stubDataTransferUsecase{})
 	e := echo.New()
 	e.HTTPErrorHandler = appmiddleware.CustomHTTPErrorHandler
 	registerRoutes(e, handlers, stubFirebaseAuthenticator{}, stubFirebaseAuthenticator{}, nil, stubMaintenanceUsecase{}, config.Config{})
@@ -90,7 +90,7 @@ func TestRequestBodyLimitMiddlewareUsesTransferSpecificLimit(t *testing.T) {
 
 func TestRegisterRoutesDataTransferOperationsShareRateLimit(t *testing.T) {
 	handlers := newAuthorizationTestHandlers()
-	handlers.DataTransfer = internalhandler.NewDataTransferHandler()
+	handlers.DataTransfer = internalhandler.NewDataTransferHandler(stubDataTransferUsecase{})
 	e := echo.New()
 	e.HTTPErrorHandler = appmiddleware.CustomHTTPErrorHandler
 	registerRoutes(e, handlers, stubFirebaseAuthenticator{}, stubFirebaseAuthenticator{}, nil, stubMaintenanceUsecase{}, config.Config{})

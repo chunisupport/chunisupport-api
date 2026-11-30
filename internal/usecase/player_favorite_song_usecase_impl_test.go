@@ -34,10 +34,6 @@ func (s *stubUserRepoForFav) FindByIDForUpdate(ctx context.Context, exec reposit
 	return s.user, s.err
 }
 
-func (s *stubUserRepoForFav) FindAllWithPlayer(ctx context.Context, exec repository.Executor, limit int, offset int, searchName string) ([]entity.UserWithPlayer, error) {
-	return nil, errors.New("not implemented")
-}
-
 func (s *stubUserRepoForFav) FindAllWithPlayerForAdmin(ctx context.Context, exec repository.Executor, limit int, offset int, searchName string) ([]entity.UserWithPlayer, error) {
 	return nil, errors.New("not implemented")
 }
@@ -52,6 +48,10 @@ func (s *stubUserRepoForFav) LinkFirebaseUID(ctx context.Context, exec repositor
 
 func (s *stubUserRepoForFav) DeleteByID(ctx context.Context, exec repository.Executor, id int) error {
 	return errors.New("not implemented")
+}
+
+func (s *stubUserRepoForFav) CountAdminsForUpdate(ctx context.Context, exec repository.Executor) (int, error) {
+	return 0, errors.New("not implemented")
 }
 
 func (s *stubUserRepoForFav) Save(ctx context.Context, exec repository.Executor, user *entity.User) error {

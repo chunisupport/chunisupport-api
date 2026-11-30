@@ -104,7 +104,6 @@ func TestFriendshipRepositoryMySQL_書き込みと判定(t *testing.T) {
 		friendID int
 		want     []string
 	}{
-		{"Deleteは片方向だけを削除する", repo.Delete, 2, []string{"1:3:2", "2:1:2", "2:3:1", "3:1:3"}},
 		{"DeletePendingは申請中だけを削除する", repo.DeletePending, 2, []string{"1:3:2", "2:1:2", "2:3:1", "3:1:3"}},
 		{"DeletePendingは承認済みを残す", repo.DeletePending, 3, []string{"1:2:1", "1:3:2", "2:1:2", "2:3:1", "3:1:3"}},
 		{"DeletePairは両方向だけを削除する", repo.DeletePair, 2, []string{"1:3:2", "2:3:1", "3:1:3"}},

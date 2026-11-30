@@ -20,7 +20,7 @@ func TestVersionRepository_FindLatest(t *testing.T) {
 		(2, 'CHUNITHM B', 'B', '2026-01-01'),
 		(3, 'CHUNITHM C', 'C', '2026-01-01')`)
 	require.NoError(t, err)
-	repo := NewVersionRepository()
+	repo := NewVersionRepository(db)
 
 	latest, err := repo.FindLatest(context.Background(), db)
 
@@ -32,7 +32,7 @@ func TestVersionRepository_ExistsSongInRange(t *testing.T) {
 	db := newVersionRepositoryTestDB(t)
 	_, err := db.Exec(`INSERT INTO songs (released_at) VALUES (NULL), (?), (?)`, repositoryTestDate(2025, 1, 1), repositoryTestDate(2026, 1, 1))
 	require.NoError(t, err)
-	repo := NewVersionRepository()
+	repo := NewVersionRepository(db)
 	ctx := context.Background()
 
 	tests := []struct {
@@ -57,7 +57,7 @@ func TestVersionRepository_ExistsSongInRange(t *testing.T) {
 
 func TestVersionRepository_CRUD(t *testing.T) {
 	db := newVersionRepositoryTestDB(t)
-	repo := NewVersionRepository()
+	repo := NewVersionRepository(db)
 	ctx := context.Background()
 	version, err := entity.NewVersion("CHUNITHM VERSE", "VRS", repositoryTestDate(2025, 1, 1))
 	require.NoError(t, err)

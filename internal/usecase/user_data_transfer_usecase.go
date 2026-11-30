@@ -129,13 +129,6 @@ func (u *userDataTransferUsecase) Import(ctx context.Context, userID int, encode
 	if err != nil {
 		return nil, err
 	}
-	unresolved, err := u.repo.FindUnresolvedReferences(ctx, snapshot)
-	if err != nil {
-		return nil, err
-	}
-	if len(unresolved) > 0 {
-		return nil, ErrDataTransferUnresolvedReference
-	}
 	if u.goalValidator != nil {
 		if err := u.goalValidator.ValidateTransferredGoals(ctx, snapshot.Goals); err != nil {
 			return nil, err

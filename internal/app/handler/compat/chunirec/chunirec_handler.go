@@ -66,8 +66,7 @@ func (h *ChunirecHandler) GetMusicShow(c *echo.Context) error {
 		return apiErr
 	}
 
-	requesterAccountTypeID := handler.GetRequesterAccountTypeID(c)
-	song, err := h.songUsecase.GetSongByDisplayID(ctx, validDisplayID, requesterAccountTypeID)
+	song, err := h.songUsecase.GetSongByDisplayID(ctx, validDisplayID, nil)
 	if err != nil {
 		if errors.Is(err, repository.ErrSongNotFound) {
 			return apierror.ErrSongNotFound

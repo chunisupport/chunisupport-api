@@ -22,7 +22,7 @@ import (
 )
 
 const (
-	defaultWorkspaceDSN = "file:chuni_ws?mode=memory&cache=shared&_pragma=foreign_keys(ON)"
+	defaultWorkspaceDSN = ":memory:?_pragma=foreign_keys(ON)"
 )
 
 //go:embed schema.sql
@@ -55,6 +55,7 @@ func NewSongChartWorkspace(ctx context.Context, cfg Config) (*SongChartWorkspace
 	if err != nil {
 		return nil, fmt.Errorf("failed to open sqlite workspace: %w", err)
 	}
+	db.SetMaxOpenConns(1)
 
 	if err := db.PingContext(ctx); err != nil {
 		_ = db.Close()
@@ -921,9 +922,7 @@ func buildBulkUpdateSongsSQL(n int) string {
 	sb.WriteString(",\n")
 	writeKeepExistingBlock("wiki_page_title")
 	sb.WriteString(",\n")
-	writeDirectBlock("reading")
-	sb.WriteString(",\n")
-	writeDirectBlock("name_folder_id")
+	writeCoalesceBlock("reading")
 	sb.WriteString(",\n")
 	writeCoalesceBlock("artist")
 	sb.WriteString(",\n")
@@ -1039,9 +1038,6 @@ func bulkUpdateMySQLSongs(ctx context.Context, mysql apirepo.Executor, records [
 		}
 		for _, rec := range chunk {
 			args = append(args, rec.ID, nullableString(rec.record.Reading))
-		}
-		for _, rec := range chunk {
-			args = append(args, rec.ID, rec.record.NameFolderID)
 		}
 		for _, rec := range chunk {
 			args = append(args, rec.ID, rec.record.Artist)

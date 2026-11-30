@@ -27,7 +27,7 @@ func TestSongRepositorySave_既存譜面を集約として保存する(t *testin
 	`)
 	require.NoError(t, err)
 	repo := &songRepository{db: db}
-	song, err := repo.FindByOfficialIdx(context.Background(), db, "IDX001")
+	song, err := repo.FindByDisplayID(context.Background(), db, "DISPLAY001")
 	require.NoError(t, err)
 	updated, err := chartconstant.NewChartConstant(14.7)
 	require.NoError(t, err)

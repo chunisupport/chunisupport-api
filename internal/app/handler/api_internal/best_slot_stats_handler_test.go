@@ -38,9 +38,6 @@ type bestSlotMasterProviderStub struct{}
 
 func (bestSlotMasterProviderStub) RatingBands() []*ratingband.RatingBand { return nil }
 
-func (chartStatsUsecaseBestSlotStub) GetSongStatsByDisplayID(context.Context, string, *int) (*entity.SongChartStats, error) {
-	return nil, nil
-}
 func (chartStatsUsecaseBestSlotStub) GetChartStatsByDisplayIDAndDifficulty(context.Context, string, string, *int) (*entity.SingleChartStats, error) {
 	return nil, nil
 }

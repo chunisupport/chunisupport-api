@@ -42,17 +42,6 @@ type ChartStatsByRatingBand struct {
 	PlayerCount  int      // レート帯別プレイヤー数
 }
 
-// SongChartStats は楽曲の譜面統計レスポンス用エンティティです。
-//
-// Charts のキーは難易度名（"BASIC", "ADVANCED", "EXPERT", "MASTER", "ULTIMA"）
-// または "WORLD'S END" です。難易度IDではなく名前を使用する理由は、
-// WORLD'S END譜面には通常の難易度IDが存在しないためです。
-// 値のスライスはRatingBandのSortOrder順にソートされている必要があります。
-type SongChartStats struct {
-	SongID string
-	Charts map[string][]*ChartStatsByRatingBand
-}
-
 // SingleChartStats は単一難易度の譜面統計レスポンス用エンティティです。
 // 難易度別APIで使用されます。
 type SingleChartStats struct {

@@ -70,14 +70,6 @@ func (m *MockUserRepository) FindByUsername(ctx context.Context, exec repository
 	return args.Get(0).(*entity.User), args.Error(1)
 }
 
-func (m *MockUserRepository) FindAllWithPlayer(ctx context.Context, exec repository.Executor, limit int, offset int, searchName string) ([]entity.UserWithPlayer, error) {
-	args := m.Called(ctx, exec, limit, offset, searchName)
-	if args.Get(0) == nil {
-		return nil, args.Error(1)
-	}
-	return args.Get(0).([]entity.UserWithPlayer), args.Error(1)
-}
-
 func (m *MockUserRepository) FindAllWithPlayerForAdmin(ctx context.Context, exec repository.Executor, limit int, offset int, searchName string) ([]entity.UserWithPlayer, error) {
 	args := m.Called(ctx, exec, limit, offset, searchName)
 	if args.Get(0) == nil {
@@ -107,6 +99,11 @@ func (m *MockUserRepository) FindByFirebaseUID(ctx context.Context, exec reposit
 func (m *MockUserRepository) DeleteByID(ctx context.Context, exec repository.Executor, id int) error {
 	args := m.Called(ctx, exec, id)
 	return args.Error(0)
+}
+
+func (m *MockUserRepository) CountAdminsForUpdate(ctx context.Context, exec repository.Executor) (int, error) {
+	args := m.Called(ctx, exec)
+	return args.Int(0), args.Error(1)
 }
 
 func (m *mockRecentSignInVerifier) VerifyRecentSignIn(ctx context.Context, idToken string) (*RecentSignInInfo, error) {

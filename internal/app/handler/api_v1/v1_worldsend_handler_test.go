@@ -42,9 +42,11 @@ func TestV1WorldsendHandler_GetWorldsendSongはidパスパラメータを使用�
 	// Given: usecaseが変換対象のエンティティを返す
 	const id = "0123456789abcdef"
 	var actualID string
+	var actualRequester *int
 	handler := NewV1WorldsendHandler(&testutil.MockWorldsendUsecase{
 		GetWorldsendSongByDisplayIDFunc: func(ctx context.Context, displayID string, requesterAccountTypeID *int) (*entity.WorldsendSongWithChart, error) {
 			actualID = displayID
+			actualRequester = requesterAccountTypeID
 			return &entity.WorldsendSongWithChart{
 				Song: &entity.Song{
 					DisplayID:      displayID,
@@ -61,6 +63,7 @@ func TestV1WorldsendHandler_GetWorldsendSongはidパスパラメータを使用�
 	rec := httptest.NewRecorder()
 	c := e.NewContext(httptest.NewRequest(http.MethodGet, "/v1/worldsend-songs/"+id, nil), rec)
 	c.SetPathValues(echo.PathValues{{Name: "id", Value: id}})
+	c.Set("userEntity", &entity.User{AccountTypeID: 2})
 
 	// When: ハンドラーを実行する
 	err := handler.GetWorldsendSong(c)
@@ -68,6 +71,7 @@ func TestV1WorldsendHandler_GetWorldsendSongはidパスパラメータを使用�
 	// Then: usecaseへIDを渡し、変換結果をそのまま返す
 	assert.NoError(t, err)
 	assert.Equal(t, id, actualID)
+	assert.Nil(t, actualRequester)
 	assert.Equal(t, http.StatusOK, rec.Code)
 	assert.Contains(t, rec.Body.String(), `"id":"0123456789abcdef"`)
 	assert.Contains(t, rec.Body.String(), `"title":"ハンドラー変換テスト"`)
