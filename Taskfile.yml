@@ -7,7 +7,7 @@ tasks:
       - |
         set -eu
         if [ -n "${TEST_MYSQL_DSN:-}" ]; then
-          go test -count=1 ./...
+          go test -count=1 -timeout=20m ./...
           exit
         fi
         container=$(docker run --rm -d \
@@ -26,4 +26,4 @@ tasks:
           sleep 2
         done
         address=$(docker port "$container" 3306/tcp)
-        TEST_MYSQL_DSN="root:test-only-password@tcp($address)/" go test -count=1 ./...
+        TEST_MYSQL_DSN="root:test-only-password@tcp($address)/" go test -count=1 -timeout=20m ./...

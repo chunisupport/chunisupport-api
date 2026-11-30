@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	domainrepo "github.com/chunisupport/chunisupport-api/internal/domain/repository"
@@ -250,9 +251,10 @@ func TestGoalPersistence_JSON列へjsonRawMessageとして渡す(t *testing.T) {
 						AchievementParams: json.RawMessage(`{"count":1}`),
 						Attributes:        json.RawMessage(`{}`),
 						SortOrder:         1,
+						CreatedAt:         time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
 					}},
 				}}
-				masters := &transferMasterData{achievementTypeIDs: map[string]int{"score_count": 1}}
+				masters := &transferMasterData{achievementTypeIDs: map[string]int{"score_count": 2}}
 				return saveTransferGoals(ctx, exec, 1, snapshot, masters)
 			},
 		},

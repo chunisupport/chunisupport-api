@@ -39,11 +39,11 @@ func TestUserDataTransferRepository_移行先の非空条件を独立に拒否�
 			require.NoError(t, err)
 			_, err = db.Exec(tt.seed)
 			require.NoError(t, err)
-			const stateQuery = `SELECT CONCAT('user:', id, ':', COALESCE(CAST(player_id AS CHAR), 'NULL')) AS state FROM users
-				UNION ALL SELECT CONCAT('player:', id, ':', user_id, ':', player_name) FROM players
-				UNION ALL SELECT CONCAT('goal:', id, ':', user_id, ':', title) FROM goals
-				UNION ALL SELECT CONCAT('group:', id, ':', user_id, ':', name) FROM goal_groups
-				UNION ALL SELECT CONCAT('filter:', HEX(id), ':', user_id, ':', name) FROM record_filters
+			const stateQuery = `SELECT CAST(CONCAT('user:', id, ':', COALESCE(CAST(player_id AS CHAR), 'NULL')) AS BINARY) AS state FROM users
+				UNION ALL SELECT CAST(CONCAT('player:', id, ':', user_id, ':', player_name) AS BINARY) FROM players
+				UNION ALL SELECT CAST(CONCAT('goal:', id, ':', user_id, ':', title) AS BINARY) FROM goals
+				UNION ALL SELECT CAST(CONCAT('group:', id, ':', user_id, ':', name) AS BINARY) FROM goal_groups
+				UNION ALL SELECT CAST(CONCAT('filter:', HEX(id), ':', user_id, ':', name) AS BINARY) FROM record_filters
 				ORDER BY state`
 			var before []string
 			require.NoError(t, db.Select(&before, stateQuery))

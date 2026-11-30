@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"compress/gzip"
 	"context"
+	"database/sql"
 	"encoding/json"
 	"io"
 	"strings"
@@ -233,7 +234,7 @@ func TestUserDataTransferRepositoryImportSnapshotRollsBackWhenDestinationUserDis
 
 	_, err := repo.ImportSnapshot(context.Background(), 999, snapshot)
 
-	require.ErrorContains(t, err, "filter insert failed")
+	require.ErrorIs(t, err, sql.ErrNoRows)
 	var playerCount int
 	require.NoError(t, db.Get(&playerCount, "SELECT COUNT(*) FROM players"))
 	assert.Zero(t, playerCount)

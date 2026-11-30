@@ -175,6 +175,7 @@ func TestGoalDelete_ReturnsErrGoalNotFoundWhenNoRowsAffected(t *testing.T) {
 
 func TestPlayerRepository_Save_公式指標履歴と現在値を同一トランザクションで保存する(t *testing.T) {
 	db := setupTestDB(t)
+	seedUsers(t, db, 20)
 	now := seedPlayerWithHonors(t, db, 1, false)
 	repo := &playerRepository{}
 	player, err := repo.FindByID(context.Background(), db, 1)
@@ -199,6 +200,7 @@ func TestPlayerRepository_Save_公式指標履歴と現在値を同一トラン�
 
 func TestPlayerRepository_Save_ポゼッションを保存して復元する(t *testing.T) {
 	db := setupTestDB(t)
+	seedUsers(t, db, 20)
 	seedPlayerWithHonors(t, db, 1, false)
 	repo := &playerRepository{}
 	player, err := repo.FindByID(context.Background(), db, 1)
@@ -229,6 +231,7 @@ func TestPlayerRepository_Save_所属チームを保存して復元する(t *tes
 		t.Run(tt.name, func(t *testing.T) {
 			// Given
 			db := setupTestDB(t)
+			seedUsers(t, db, 20)
 			seedPlayerWithHonors(t, db, 1, false)
 			_, err := db.Exec(`UPDATE players SET team_code = 'ZZZZZZ', team_name = '旧チーム', team_color = 'gold' WHERE id = 1`)
 			require.NoError(t, err)
@@ -298,6 +301,7 @@ func TestPlayerRepository_Save_再計算済みフィンガープリントを保�
 		t.Run(tt.name, func(t *testing.T) {
 			// Given
 			db := setupTestDB(t)
+			seedUsers(t, db, 20)
 			seedPlayerWithHonors(t, db, 1, false)
 			_, err := db.Exec(`UPDATE players SET recalculated_master_fingerprint = ? WHERE id = 1`, masterfingerprint.Compute([]byte("old")).String())
 			require.NoError(t, err)
@@ -345,7 +349,6 @@ func TestPlayerRepository_Save_新規作成時に再計算済みフィンガー�
 func seedPlayerWithHonors(t *testing.T, db *sqlx.DB, playerID int, withHonors bool) time.Time {
 	t.Helper()
 
-	seedUsers(t, db, 20)
 	now := time.Date(2026, 3, 29, 10, 0, 0, 0, time.UTC)
 	_, err := db.Exec(`
 		INSERT INTO players (
@@ -382,6 +385,7 @@ func seedPlayerWithHonors(t *testing.T, db *sqlx.DB, playerID int, withHonors bo
 func TestFindByIDWithHonors_ReturnsPlayerWithSortedHonors(t *testing.T) {
 	db := setupTestDB(t)
 	repo := &playerRepository{}
+	seedUsers(t, db, 20)
 	now := seedPlayerWithHonors(t, db, 1, true)
 
 	result, err := repo.FindByIDWithHonors(context.Background(), db, 1)
@@ -406,6 +410,7 @@ func TestFindByIDWithHonors_ReturnsPlayerWithSortedHonors(t *testing.T) {
 func TestFindByIDWithHonors_ReturnsEmptyHonorsWhenNotAssigned(t *testing.T) {
 	db := setupTestDB(t)
 	repo := &playerRepository{}
+	seedUsers(t, db, 20)
 	seedPlayerWithHonors(t, db, 2, false)
 
 	result, err := repo.FindByIDWithHonors(context.Background(), db, 2)
@@ -432,6 +437,7 @@ func TestPlayerRepository_Save_Aggregate(t *testing.T) {
 		}
 		t.Run(name, func(t *testing.T) {
 			db := setupTestDB(t)
+			seedUsers(t, db, 20)
 			seedPlayerWithHonors(t, db, 1, false)
 			seedUsers(t, db, 21)
 			repo := &playerRepository{}

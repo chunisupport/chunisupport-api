@@ -172,6 +172,7 @@ func TestUserRepositorySaveCreatesUserWithAggregateTimestamps(t *testing.T) {
 	user.CreatedAt = time.Date(2026, 4, 5, 15, 0, 0, 0, time.UTC)
 	user.UpdatedAt = time.Date(2026, 4, 5, 15, 1, 0, 0, time.UTC)
 	playerID := 123
+	seedPlayers(t, db, playerID)
 	user.PlayerID = &playerID
 	user.IsSuspicious = true
 

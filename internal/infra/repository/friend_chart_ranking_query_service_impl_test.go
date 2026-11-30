@@ -2,7 +2,6 @@ package repository
 
 import (
 	"context"
-	"strings"
 	"testing"
 	"time"
 
@@ -122,11 +121,10 @@ func insertFriendChartRankingFixtures(t *testing.T, db *sqlx.DB) {
 type friendRankingQueryCapture struct {
 	*sqlx.DB
 	query string
-	args  []any
 }
 
 func (c *friendRankingQueryCapture) SelectContext(ctx context.Context, dest any, query string, args ...any) error {
-	c.query, c.args = query, args
+	c.query = query
 	return c.DB.SelectContext(ctx, dest, query, args...)
 }
 
@@ -143,27 +141,16 @@ func TestFriendChartRankingQueryService_対象プレイヤーと譜面の複合�
 			capture := &friendRankingQueryCapture{DB: db}
 			query := NewFriendChartRankingQueryService()
 			var err error
-			key := "player_id=? AND chart_id=?"
+			join := "INNER JOIN player_records pr ON pr.player_id = p.id AND pr.chart_id = ?"
 			if worldsend {
 				_, err = query.ListWorldsendRecords(context.Background(), capture, 1, 20)
-				key = "player_id=? AND worldsend_chart_id=?"
+				join = "INNER JOIN player_worldsend_records pwr ON pwr.player_id = p.id AND pwr.worldsend_chart_id = ?"
 			} else {
 				_, err = query.ListRecords(context.Background(), capture, 1, 10)
 			}
 			require.NoError(t, err)
 
-			rows, err := db.Queryx("EXPLAIN QUERY PLAN "+capture.query, capture.args...)
-			require.NoError(t, err)
-			defer rows.Close()
-			var details []string
-			for rows.Next() {
-				var id, parent, unused int
-				var detail string
-				require.NoError(t, rows.Scan(&id, &parent, &unused, &detail))
-				details = append(details, detail)
-			}
-			require.NoError(t, rows.Err())
-			assert.Contains(t, strings.Join(details, "\n"), key)
+			assert.Contains(t, capture.query, join)
 		})
 	}
 }

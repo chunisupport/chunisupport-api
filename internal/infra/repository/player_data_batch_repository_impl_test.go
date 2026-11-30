@@ -16,6 +16,7 @@ import (
 
 func seedBatchPlayerWithRecord(t *testing.T, db *sqlx.DB) time.Time {
 	t.Helper()
+	seedUsers(t, db, 20)
 	now := seedPlayerWithHonors(t, db, 1, false)
 	seedCharts(t, db, 10)
 	_, err := db.Exec(`INSERT INTO player_records (player_id, chart_id, score, combo_lamp_id, slot_id, slot_order, updated_at)

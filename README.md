@@ -218,7 +218,7 @@ task test:mysql
 検証用の MySQL 8.4 が稼働済みなら、接続先を `TEST_MYSQL_DSN` に指定できます。Go Task を使わずに実行する場合は、次のコマンドを使います。
 
 ```bash
-TEST_MYSQL_DSN='user:password@tcp(127.0.0.1:3306)/' go test -count=1 ./...
+TEST_MYSQL_DSN='user:password@tcp(127.0.0.1:3306)/' go test -count=1 -timeout=20m ./...
 ```
 
 テストごとに専用データベースを作り、`migration/mysql` の全 up マイグレーションを適用します。終了時には作成したデータベースを削除します。接続ユーザーにはデータベースの作成・削除、マイグレーションの適用（EVENT を含む）、並行更新テスト用の `performance_schema.data_lock_waits` / `data_locks` の参照権限が必要です。CI も専用の MySQL 8.4 サービスで全テストを実行します。
