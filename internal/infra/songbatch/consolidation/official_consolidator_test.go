@@ -316,7 +316,8 @@ func TestOfficialConsolidator_Consolidate_EmptyData(t *testing.T) {
 	// 空データ
 	var emptyData importer.OfficialData
 
-	consolidator := NewOfficialConsolidator(context.Background(), db, &mockDifficultyRepo{}, &mockGenreRepo{}, ws, &emptyData)
+	consolidator, err := NewOfficialConsolidator(context.Background(), db, &mockDifficultyRepo{}, &mockGenreRepo{}, ws, &emptyData)
+	require.NoError(t, err)
 
 	err = consolidator.Consolidate(ctx)
 	if err != nil {
@@ -343,7 +344,8 @@ func TestOfficialConsolidator_Consolidate_NilData(t *testing.T) {
 	}
 	defer db.Close()
 
-	consolidator := NewOfficialConsolidator(context.Background(), db, &mockDifficultyRepo{}, &mockGenreRepo{}, ws, nil)
+	consolidator, err := NewOfficialConsolidator(context.Background(), db, &mockDifficultyRepo{}, &mockGenreRepo{}, ws, nil)
+	require.NoError(t, err)
 
 	err = consolidator.Consolidate(ctx)
 	if err != nil {
@@ -427,7 +429,8 @@ func TestOfficialConsolidator_Consolidate_InsertsSongs(t *testing.T) {
 		},
 	}
 
-	consolidator := NewOfficialConsolidator(context.Background(), db, &mockDifficultyRepo{}, &mockGenreRepo{}, ws, &officialData)
+	consolidator, err := NewOfficialConsolidator(context.Background(), db, &mockDifficultyRepo{}, &mockGenreRepo{}, ws, &officialData)
+	require.NoError(t, err)
 
 	err = consolidator.Consolidate(ctx)
 	if err != nil {
@@ -561,7 +564,8 @@ func TestOfficialConsolidator_Consolidate_SkipsInvalidData(t *testing.T) {
 		},
 	}
 
-	consolidator := NewOfficialConsolidator(context.Background(), db, &mockDifficultyRepo{}, &mockGenreRepo{}, ws, &officialData)
+	consolidator, err := NewOfficialConsolidator(context.Background(), db, &mockDifficultyRepo{}, &mockGenreRepo{}, ws, &officialData)
+	require.NoError(t, err)
 
 	err = consolidator.Consolidate(ctx)
 	if err != nil {
@@ -644,7 +648,8 @@ func TestPrepareSongsForUpsert(t *testing.T) {
 		},
 	}
 
-	consolidator := NewOfficialConsolidator(context.Background(), db, &mockDifficultyRepo{}, &mockGenreRepo{}, ws, &officialData)
+	consolidator, err := NewOfficialConsolidator(context.Background(), db, &mockDifficultyRepo{}, &mockGenreRepo{}, ws, &officialData)
+	require.NoError(t, err)
 
 	songs, seen := consolidator.prepareSongsForUpsert()
 
@@ -819,7 +824,8 @@ func TestOfficialConsolidator_Consolidate_SavesChartsAndWorldsendCharts(t *testi
 		},
 	}
 
-	consolidator := NewOfficialConsolidator(context.Background(), db, &mockDifficultyRepo{}, &mockGenreRepo{}, ws, &officialData)
+	consolidator, err := NewOfficialConsolidator(context.Background(), db, &mockDifficultyRepo{}, &mockGenreRepo{}, ws, &officialData)
+	require.NoError(t, err)
 
 	// When: 公開 Consolidate を実行する
 	err = consolidator.Consolidate(ctx)
@@ -1020,4 +1026,86 @@ func buildIdxChangeBoundaryData(existingCount, changedCount int) importer.Offici
 		}
 	}
 	return newData
+}
+
+// failingDifficultyRepo は FindAll が常に失敗する DifficultyRepository モック
+type failingDifficultyRepo struct{}
+
+func (m *failingDifficultyRepo) FindAll(ctx context.Context) ([]songbatch.Difficulty, error) {
+	return nil, fmt.Errorf("connection reset")
+}
+
+// failingGenreRepo は FindAll が常に失敗する GenreRepository モック
+type failingGenreRepo struct{}
+
+func (m *failingGenreRepo) FindAll(ctx context.Context) ([]songbatch.Genre, error) {
+	return nil, fmt.Errorf("connection reset")
+}
+
+// TestConsolidators_MasterLoadFailure はマスタ取得失敗時にフォールバックせずエラーを返すことを確認
+func TestConsolidators_MasterLoadFailure(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name           string
+		difficultyRepo songbatch.DifficultyRepository
+		genreRepo      songbatch.GenreRepository
+	}{
+		{name: "難易度取得失敗", difficultyRepo: &failingDifficultyRepo{}, genreRepo: &mockGenreRepo{}},
+		{name: "ジャンル取得失敗", difficultyRepo: &mockDifficultyRepo{}, genreRepo: &failingGenreRepo{}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			// When
+			official, officialErr := NewOfficialConsolidator(context.Background(), nil, tt.difficultyRepo, tt.genreRepo, nil, nil)
+			additional, additionalErr := NewAdditionalSongsConsolidator(context.Background(), nil, tt.difficultyRepo, tt.genreRepo, nil, nil)
+
+			// Then
+			assert.Error(t, officialErr)
+			assert.Nil(t, official)
+			assert.Error(t, additionalErr)
+			assert.Nil(t, additional)
+		})
+	}
+}
+
+// TestOfficialConsolidator_Consolidate_AllInvalidSongs は非空入力の全件が無効なら失敗し、何も書き込まないことを確認
+func TestOfficialConsolidator_Consolidate_AllInvalidSongs(t *testing.T) {
+	t.Parallel()
+
+	// Given: 正常なマスタと、official_idx が空の公式楽曲1件
+	ctx := context.Background()
+	ws, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{
+		DSN: "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
+	})
+	require.NoError(t, err)
+	defer ws.Close()
+	db, err := sqlx.Open("sqlite", ":memory:")
+	require.NoError(t, err)
+	defer db.Close()
+	_, err = db.ExecContext(ctx, `CREATE TABLE songs (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		official_idx TEXT,
+		title TEXT,
+		artist TEXT,
+		is_deleted INTEGER DEFAULT 0
+	)`)
+	require.NoError(t, err)
+	officialData := importer.OfficialData{
+		{ID: "", Title: "No Idx Song", Artist: "Artist", Catname: "ORIGINAL"},
+	}
+	consolidator, err := NewOfficialConsolidator(ctx, db, &mockDifficultyRepo{}, &mockGenreRepo{}, ws, &officialData)
+	require.NoError(t, err)
+
+	// When
+	err = consolidator.Consolidate(ctx)
+
+	// Then
+	require.ErrorContains(t, err, "no valid songs to process from official data")
+	var count int
+	require.NoError(t, ws.DB().GetContext(ctx, &count, `SELECT COUNT(*) FROM songs`))
+	assert.Zero(t, count)
 }
