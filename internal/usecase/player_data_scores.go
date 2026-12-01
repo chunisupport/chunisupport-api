@@ -23,13 +23,17 @@ const (
 // applyScores はプレイヤーのスコア情報を更新します。
 // 通常譜面とWORLD'S END譜面の新規・変更行のみを保存します。
 func (us *playerDataUsecase) applyScores(ctx context.Context, tx repository.Executor, playerID int, scores PlayerDataScorePayload, masters *playerDataMaster, updatedAt time.Time, beforeStatistics service.PlayerRecordStatisticsSnapshot) (api_internal.PlayerDataCounts, []api_internal.SkippedRecord, []api_internal.PlayerDataRecordChange, api_internal.PlayerDataStatistics, calculatedOverpowerSummary, error) {
-	counts, skipped, changes, statistics, overpower, _, err := us.applyScoresWithNewRecordTimes(ctx, tx, playerID, scores, masters, updatedAt, beforeStatistics, nil)
+	beforeRecords, err := us.playerRecRepo.FindByPlayerID(ctx, tx, playerID)
+	if err != nil {
+		return api_internal.PlayerDataCounts{}, nil, nil, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, fmt.Errorf("failed to fetch player records before registration: %w", err)
+	}
+	counts, skipped, changes, statistics, overpower, _, err := us.applyScoresWithNewRecordTimes(ctx, tx, playerID, scores, masters, updatedAt, beforeRecords, beforeStatistics, nil)
 	return counts, skipped, changes, statistics, overpower, err
 }
 
 // applyScoresWithNewRecordTimes は applyScores に加えて、保存後の通常譜面レコードを返します。
-// 呼び出し側がレーティング計算に同じレコードを使い、全件取得を繰り返さないようにするためです。
-func (us *playerDataUsecase) applyScoresWithNewRecordTimes(ctx context.Context, tx repository.Executor, playerID int, scores PlayerDataScorePayload, masters *playerDataMaster, updatedAt time.Time, beforeStatistics service.PlayerRecordStatisticsSnapshot, newRecordTimes *playLogNewRecordTimes) (api_internal.PlayerDataCounts, []api_internal.SkippedRecord, []api_internal.PlayerDataRecordChange, api_internal.PlayerDataStatistics, calculatedOverpowerSummary, []*entity.PlayerRecord, error) {
+// 保存前の通常譜面レコードと書き込み計画からメモリ上で保存後レコードを構築し、全件再取得を避けます。
+func (us *playerDataUsecase) applyScoresWithNewRecordTimes(ctx context.Context, tx repository.Executor, playerID int, scores PlayerDataScorePayload, masters *playerDataMaster, updatedAt time.Time, beforeRecords []*entity.PlayerRecord, beforeStatistics service.PlayerRecordStatisticsSnapshot, newRecordTimes *playLogNewRecordTimes) (api_internal.PlayerDataCounts, []api_internal.SkippedRecord, []api_internal.PlayerDataRecordChange, api_internal.PlayerDataStatistics, calculatedOverpowerSummary, []*entity.PlayerRecord, error) {
 	counts, skipped, fullRecordsToUpsert := applyFullScores(playerID, scores.Standard, masters, updatedAt)
 	if err := validateMainSlotRecordsResolved(scores.Standard, fullRecordsToUpsert, masters); err != nil {
 		return counts, skipped, nil, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, nil, err
@@ -141,9 +145,9 @@ func (us *playerDataUsecase) applyScoresWithNewRecordTimes(ctx context.Context, 
 		return counts, skipped, changes, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, nil, err
 	}
 
-	records, recErr := us.playerRecRepo.FindByPlayerID(ctx, tx, playerID)
+	records, recErr := applyWritePlanToPlayerRecords(beforeRecords, writePlan, masters)
 	if recErr != nil {
-		return counts, skipped, changes, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, nil, fmt.Errorf("failed to fetch player records for overpower calculation: %w", recErr)
+		return counts, skipped, changes, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, nil, fmt.Errorf("failed to build player records after registration: %w", recErr)
 	}
 	worldsendRecords, worldsendRecErr := us.worldsendRecRepo.FindByPlayerID(ctx, tx, playerID)
 	if worldsendRecErr != nil {
