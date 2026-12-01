@@ -1267,7 +1267,12 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 
 このエンドポイントでは通常の Bearer 認証に加えて、退会直前に取得した recent sign-in 済み Firebase ID トークンを `X-Reauth-Token` ヘッダで送る必要があります。バックエンドは `X-Reauth-Token` の `auth_time` が 5 分以内であること、およびトークンの UID が削除対象ユーザーに連携された Firebase UID と一致することを検証します。
 
-管理者が不在にならないよう、ADMIN が自分以外にいない場合は退会できません（409 `last_admin_cannot_delete_account`）。この場合は DB も Firebase ユーザーも変更しません。ADMIN が退会するときは、先に別のユーザーを ADMIN にしてから退会してください（ADMIN は自分自身を降格できないため、降格が必要なら別の ADMIN が行います）。
+最後の ADMIN が退会しようとすると、API は 409 `last_admin_cannot_delete_account` を返し、DB と Firebase のユーザーを保持します。
+
+管理権限を引き継ぐには、次の手順を使います。
+
+1. 退会する ADMIN が `PATCH /internal/users/:username/permission` で後任のユーザー名を指定し、`{"permission":"ADMIN"}` を送ります。すでに別の ADMIN がいる場合、この操作は不要です。
+2. 引き継ぎ後は、本人が再認証して `DELETE /internal/me` で退会できます。退会前に降格する場合は、別の ADMIN が同じ権限変更 API で退会者のユーザー名と降格先の権限（例 `{"permission":"PLAYER"}`）を指定します。
 
 - **主なエラー**:
   - 401 Unauthorized (`missing_token` / `invalid_token`): 通常認証が必要
