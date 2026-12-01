@@ -99,14 +99,19 @@ func (r *registrationDataRepository) LoadMasterData(_ context.Context, exec repo
 
 type registrationRecordRepository struct {
 	*stubPlayerRecordRepositoryForApplyScoresTest
-	t             *testing.T
-	tx            repository.Executor
-	ratingRecords []*entity.PlayerRecord
+	t                   *testing.T
+	tx                  repository.Executor
+	ratingRecords       []*entity.PlayerRecord
+	findByPlayerIDCalls int
 }
 
-// FindByPlayerID は登録後のレコードとして、レーティング計算に使うレコードを返します。
+// FindByPlayerID は登録前のレコードを返し、呼び出し回数を記録します。
 func (r *registrationRecordRepository) FindByPlayerID(_ context.Context, tx repository.Executor, id int) ([]*entity.PlayerRecord, error) {
 	assert.Same(r.t, r.tx, tx)
 	assert.Equal(r.t, 77, id)
+	r.findByPlayerIDCalls++
+	if r.err != nil {
+		return nil, r.err
+	}
 	return r.ratingRecords, nil
 }
