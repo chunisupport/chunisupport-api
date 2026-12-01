@@ -197,7 +197,7 @@ func (us *playerDataUsecase) Register(ctx context.Context, user *entity.User, pa
 			newRecordTimes = buildPlayLogNewRecordTimes(resolvedPlayLogs, updatedAt)
 		}
 
-		counts, scoreSkipped, changes, statistics, overpowerSummary, afterRecords, scoreErr := us.applyScoresWithNewRecordTimes(ctx, tx, playerID, payload.Scores, masters, updatedAt, beforeStatistics, newRecordTimes)
+		counts, scoreSkipped, changes, statistics, overpowerSummary, afterRecords, scoreErr := us.applyScoresWithNewRecordTimes(ctx, tx, playerID, payload.Scores, masters, updatedAt, beforeRecords, beforeStatistics, newRecordTimes)
 		if scoreErr != nil {
 			return scoreErr
 		}
