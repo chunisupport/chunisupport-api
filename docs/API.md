@@ -308,6 +308,7 @@ Content-Type: application/json
 | `/internal/player-data/temp` | POST | なし | 未ログインでプレイヤーデータを一時受付（gzip JSON） |
 | `/internal/player-data/commit` | POST | Firebase Bearer | 一時受付したプレイヤーデータを確定保存 |
 | `/internal/me/rating-rank/neighbors` | GET | Firebase Bearer | 自分の計算レート順位と前後のプレイヤーを取得 |
+| `/internal/me/overpower-rank/neighbors` | GET | Firebase Bearer | 自分の計算 OVER POWER 順位と前後のプレイヤーを取得 |
 | `/internal/me/goals` | GET | Firebase Bearer | 目標一覧を取得 |
 | `/internal/me/goals` | POST | Firebase Bearer | 目標を作成 |
 | `/internal/me/goals/order` | PUT | Firebase Bearer | 目標を並び替え |
@@ -328,7 +329,7 @@ Content-Type: application/json
 | `/internal/users/` | GET | Firebase Bearer (ADMIN+) | 全ユーザー一覧取得（プライベート・プレイヤー未紐付けを含む） |
 | `/internal/users/:username/comment` | GET | Firebase Bearer (任意) | 閲覧可能なユーザーのプロフィールコメントを取得（`profile_comment` が有効なときだけ登録） |
 | `/internal/users/:username/profile` | GET | Firebase Bearer (任意) | ユーザー名とプレイヤー情報のみ取得 |
-| `/internal/users/:username/profile/rating-rank` | GET | Firebase Bearer (任意) | 計算レート順位取得 |
+| `/internal/users/:username/profile/rating-rank` | GET | Firebase Bearer (任意) | 計算レートと計算 OVER POWER の順位取得 |
 | `/internal/users/:username/updated-at` | GET | Firebase Bearer (任意) | ユーザー関連データの最終更新日時のみ取得 |
 | `/internal/users/:username/rating` | GET | Firebase Bearer (任意) | レーティング枠のみ取得 |
 | `/internal/users/:username/rating-op-history` | GET | Firebase Bearer (任意) | 公式RATING・公式OVER POWER・公式OP%履歴取得 |
@@ -3370,11 +3371,19 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 - 閲覧権限のないプレイヤーと下側の補完行は、同じ形式で順位、計算レート、ベスト枠平均、新曲枠平均を返します。ユーザー名とプレイヤー名は省略します。`below` は補完を含めて常に5行です。
 - 本人がプレイヤー未連携またはレート未計算の場合は `{"self":null,"above":[],"below":[]}` を返します。
 
+### GET `/internal/me/overpower-rank/neighbors`
+
+- **認証**は Firebase Bearer 必須です。認証した本人が基準です。
+- **レスポンス**の `self` に本人の行、`above` と `below` に前後の行の配列を返します。行の例は `{"rank":1234,"calculated_overpower":"98765.123","username":"example","player_name":"EXAMPLE"}` です。計算 OVER POWER は小数点以下3桁の文字列です。
+- `above` と `below` は保存済みの計算 OVER POWER の降順で、本人の前後それぞれ最大5人を返します。同値は同順位で、表示順は固定です。
+- 閲覧権限のないプレイヤーと下側の補完行は、同じ形式で順位と計算 OVER POWER を返します。ユーザー名とプレイヤー名は省略します。`below` は補完を含めて常に5行です。
+- 本人がプレイヤー未連携または計算 OVER POWER が未保存の場合は `{"self":null,"above":[],"below":[]}` を返します。
+
 ### GET `/internal/users/:username/profile/rating-rank`
 
 - **認証**: Firebase Bearer (任意)。非公開ユーザーの順位は本人または承認済みフレンドだけが取得できます。それ以外の閲覧者と、対象ユーザーが存在しない場合には 404 を返します。
 - **パスパラメータ**: `username` - 対象ユーザーのユーザー名
-- **レスポンス**: `{"rating_rank": 123}`。対象ユーザーより保存済みの計算レートが高いプレイヤー数に 1 を加えた値です。公開・非公開を問わず、計算レートが保存されている全プレイヤーを集計します。同レートは同順位です。対象がプレイヤー未連携またはレート未計算の場合は `{"rating_rank": null}` を返します。
+- **レスポンス**: `{"rating_rank": 123, "overpower_rank": 456}`。各順位は、対象ユーザーより対応する保存値が高いプレイヤー数に 1 を加えた値です。公開・非公開を問わず、指標が保存されている全プレイヤーを集計します。同値は同順位です。対象がプレイヤー未連携、または対象指標が未計算の場合、その順位は `null` です。
 
 ### GET `/internal/users/:username/profile`
 - **認証**: Firebase Bearer (任意)
