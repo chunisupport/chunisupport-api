@@ -34,7 +34,7 @@ func (s *userUsecase) GetMyOverpowerNeighbors(ctx context.Context, userID int) (
 
 	last := rows[len(rows)-1]
 	thousandths := int64(math.Round(last.Overpower * info.OverpowerDecimalScale))
-	random := rand.New(rand.NewPCG(uint64(last.Position), math.Float64bits(last.Overpower)))
+	random := rand.New(rand.NewPCG(uint64(last.Position), math.Float64bits(last.Overpower))) // #nosec G115 G404 -- PositionはSQLで算出した正の行番号。補完行の表示を固定するための乱数です。
 	for len(result.Below) < info.PlayerRankNeighborLimit {
 		last.Position++
 		decrement := int64(random.IntN(info.PlayerRankNeighborLimit)+1) * info.OverpowerMinStep

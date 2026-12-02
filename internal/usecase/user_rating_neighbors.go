@@ -35,7 +35,7 @@ func (s *userUsecase) GetMyRatingNeighbors(ctx context.Context, userID int) (*My
 
 	last := rows[len(rows)-1]
 	ratingSeed := uint64(math.Round(last.Rating * info.RatingDecimalScale))
-	random := rand.New(rand.NewPCG(uint64(last.Position), ratingSeed))
+	random := rand.New(rand.NewPCG(uint64(last.Position), ratingSeed)) // #nosec G115 G404 -- PositionはSQLで算出した正の行番号。補完行の表示を固定するための乱数です。
 	for len(result.Below) < info.PlayerRankNeighborLimit {
 		last.Position++
 		stats := service.PaddingRatingStatsBelow(last.Rating, last.BestAverage, last.NewAverage, random.IntN(info.PlayerRankNeighborLimit))
