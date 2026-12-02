@@ -109,6 +109,7 @@ func registerInternalMeRoutes(internal *echo.Group, handlers *Handlers, mw inter
 	meReadGroup.Use(mw.firebaseAuthReadOptimized, mw.authenticatedReadRateLimit)
 	meReadGroup.GET("", handlers.Profile.Me)
 	meReadGroup.GET("/rating-rank/neighbors", handlers.User.GetMyRatingNeighbors, mw.heavyReadConcurrencyLimit)
+	meReadGroup.GET("/overpower-rank/neighbors", handlers.User.GetMyOverpowerNeighbors, mw.heavyReadConcurrencyLimit)
 	meReadGroup.GET("/player-data/latest-update", handlers.Me.GetLatestPlayerUpdate)
 	meReadGroup.GET("/player-data/updates", handlers.Me.GetRecentPlayerUpdates)
 	meReadGroup.GET("/goals", handlers.Goal.List)

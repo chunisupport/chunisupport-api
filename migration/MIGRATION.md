@@ -387,3 +387,7 @@ downは型縮小より前に接続の`@@SESSION.sql_mode`をSQLで検証し、`S
 適用中はAPIトークンの発行・一覧・改名を停止する。既存トークンには`read_write`を設定し、新しいトークンは`read`または`read_write`を明示して発行する。API更新後に管理APIを再開する。
 
 downでは`permission`列と値のCHECK制約を削除する。新バイナリはこの列を必須とするため、ロールバック時は旧バイナリへ切り替えてからdownを実行すること。
+
+### 000080 計算 OVER POWER 順位
+
+`players.overpower_value` に順位検索用のインデックスを追加する。保存値と計算方法は従来どおりで、バックフィルは不要。

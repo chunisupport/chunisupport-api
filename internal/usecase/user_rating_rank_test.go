@@ -14,9 +14,9 @@ type ratingRankPlayerRepoStub struct {
 	playerID int
 }
 
-func (s *ratingRankPlayerRepoStub) FindRatingRank(_ context.Context, _ repository.Executor, playerID int) (*int, error) {
+func (s *ratingRankPlayerRepoStub) FindProfileRanks(_ context.Context, _ repository.Executor, playerID int) (repository.PlayerProfileRanks, error) {
 	s.playerID = playerID
-	return new(123), nil
+	return repository.PlayerProfileRanks{RatingRank: new(123), OverpowerRank: new(456)}, nil
 }
 
 func TestUserUsecase_GetUserRatingRank(t *testing.T) {
@@ -46,14 +46,16 @@ func TestUserUsecase_GetUserRatingRank(t *testing.T) {
 				friendshipRepo: &stubFriendshipRepo{exists: map[[2]int]bool{{2, 1}: true}},
 			}
 
-			rank, err := service.GetUserRatingRank(t.Context(), user.Username.String(), tt.requester)
+			ranks, err := service.GetUserRatingRank(t.Context(), user.Username.String(), tt.requester)
 
 			assert.ErrorIs(t, err, tt.wantErr)
-			assert.Equal(t, tt.wantRank, rank)
+			assert.Equal(t, tt.wantRank, ranks.RatingRank)
 			if tt.wantRank != nil {
 				assert.Equal(t, 42, players.playerID)
+				assert.Equal(t, new(456), ranks.OverpowerRank)
 			} else {
 				assert.Zero(t, players.playerID)
+				assert.Nil(t, ranks.OverpowerRank)
 			}
 		})
 	}
