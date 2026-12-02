@@ -48,6 +48,7 @@ func TestAppAnnouncementRepositoryMySQL_FindUnexpired(t *testing.T) {
 	assert.Equal(t, []string{"000000000000000c", "000000000000000b", "000000000000000a"}, ids)
 	assert.Equal(t, &docsURL, got[1].TargetURL)
 	assert.Nil(t, got[1].Body)
+	assert.False(t, got[1].AutoPopup)
 	assert.Equal(t, now.Add(-time.Hour), got[1].StartsAt)
 }
 
@@ -105,6 +106,8 @@ func TestAppAnnouncementRepositoryMySQL_管理操作(t *testing.T) {
 	newer, err := entity.RestoreAppAnnouncement("000000000000000b", "link", "新しい", nil, &docsURL, startsAt, startsAt.Add(time.Hour), 1)
 	require.NoError(t, err)
 
+	older.AutoPopup = true
+
 	// When: 追加すると、終了済みを含めて開始日時の新しい順に取得できる
 	require.NoError(t, repo.Create(ctx, older))
 	require.NoError(t, repo.Create(ctx, newer))
@@ -116,11 +119,13 @@ func TestAppAnnouncementRepositoryMySQL_管理操作(t *testing.T) {
 	assert.Equal(t, "000000000000000b", all[0].DisplayID.String())
 	assert.True(t, startsAt.Equal(all[0].StartsAt))
 	assert.Equal(t, "000000000000000a", all[1].DisplayID.String())
+	assert.True(t, all[1].AutoPopup)
 
 	// When: 種別を変えて上書きする
 	updated, err := entity.RestoreAppAnnouncement("000000000000000b", "message", "改訂", &body, nil, startsAt, startsAt.Add(2*time.Hour), 2)
 	require.NoError(t, err)
 	updated.Pinned = true
+	updated.AutoPopup = true
 	tm := transaction.NewTransactionManager(db)
 	var got *entity.AppAnnouncement
 	err = tm.Transactional(ctx, func(tx domainrepo.Executor) error {
@@ -140,6 +145,7 @@ func TestAppAnnouncementRepositoryMySQL_管理操作(t *testing.T) {
 	assert.Equal(t, entity.AppAnnouncementKindMessage, got.Kind)
 	assert.Equal(t, "改訂", got.Title)
 	assert.True(t, got.Pinned)
+	assert.True(t, got.AutoPopup)
 	assert.Nil(t, got.TargetURL)
 	assert.Equal(t, 2, got.Revision)
 
