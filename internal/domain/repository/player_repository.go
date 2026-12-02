@@ -11,6 +11,17 @@ type PlayerWithHonors struct {
 	Honors []*entity.PlayerHonor
 }
 
+type RatingNeighbor struct {
+	Rank        int
+	Position    int
+	Rating      float64
+	BestAverage *float64
+	NewAverage  *float64
+	Username    *string
+	PlayerName  *string
+	IsSelf      bool
+}
+
 // PlayerRepository はプレイヤーに関する永続化を扱うリポジトリです。
 type PlayerRepository interface {
 	// FindByID はIDでプレイヤーを検索します。対象が存在しない場合は ErrPlayerNotFound を返します。
@@ -25,6 +36,8 @@ type PlayerRepository interface {
 	FindByUserIDForUpdate(ctx context.Context, exec Executor, userID int) (*entity.Player, error)
 	// FindRatingRank は計算済みレートでの順位を返します。対象が未登録または未計算なら nil を返します。
 	FindRatingRank(ctx context.Context, exec Executor, playerID int) (*int, error)
+	// FindRatingNeighbors は本人を中心に、レート順で前後それぞれ指定人数まで返します。
+	FindRatingNeighbors(ctx context.Context, exec Executor, userID, limit int) ([]RatingNeighbor, error)
 	// Save はプロフィール・公式指標・計算指標・取得日時をまとめて保存します。
 	// 既存集約は更新用検索で取得し、関連レコードの読み書きからSaveまで同じトランザクションでロックを保持します。
 	// 新規集約は所有ユーザーのロック、またはuser_idの一意制約で重複を防ぎます。
