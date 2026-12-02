@@ -20,6 +20,8 @@ type UserUsecase interface {
 
 	// GetMyRatingNeighbors は認証ユーザー自身の順位とその前後を返します。
 	GetMyRatingNeighbors(ctx context.Context, userID int) (*MyRatingNeighborsOutput, error)
+	// GetMyOverpowerNeighbors は認証ユーザー自身の計算OP順位とその前後を返します。
+	GetMyOverpowerNeighbors(ctx context.Context, userID int) (*MyOverpowerNeighborsOutput, error)
 	// GetUserRatingRank はプロフィールを閲覧できる場合に計算レート順位を返します。
 	GetUserRatingRank(ctx context.Context, username string, requester *entity.User) (*int, error)
 

@@ -109,9 +109,12 @@ const (
 	LogAttrRequestID          = "request_id"
 	VersionCacheReloadTimeout = 5 * time.Second
 
-	RatingNeighborLimit = 5
-	RatingDecimalPlaces = 4
-	RatingDecimalScale  = 10_000
+	PlayerRankNeighborLimit = 5
+	RatingDecimalPlaces     = 4
+	RatingDecimalScale      = 10_000
+	OverpowerDecimalPlaces  = constants.OverpowerDecimalPlaces
+	OverpowerDecimalScale   = constants.OverpowerDecimalScale
+	OverpowerMinStep        = constants.OverpowerMinStep
 
 	// Goal関連の理論値計算定数
 	TheoreticalScore            = constants.TheoreticalScore

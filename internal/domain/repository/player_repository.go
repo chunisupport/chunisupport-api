@@ -22,6 +22,15 @@ type RatingNeighbor struct {
 	IsSelf      bool
 }
 
+type OverpowerNeighbor struct {
+	Rank       int
+	Position   int
+	Overpower  float64
+	Username   *string
+	PlayerName *string
+	IsSelf     bool
+}
+
 // PlayerRepository はプレイヤーに関する永続化を扱うリポジトリです。
 type PlayerRepository interface {
 	// FindByID はIDでプレイヤーを検索します。対象が存在しない場合は ErrPlayerNotFound を返します。
@@ -38,6 +47,8 @@ type PlayerRepository interface {
 	FindRatingRank(ctx context.Context, exec Executor, playerID int) (*int, error)
 	// FindRatingNeighbors は本人を中心に、レート順で前後それぞれ指定人数まで返します。
 	FindRatingNeighbors(ctx context.Context, exec Executor, userID, limit int) ([]RatingNeighbor, error)
+	// FindOverpowerNeighbors は本人を中心に、計算OP順で前後それぞれ指定人数まで返します。
+	FindOverpowerNeighbors(ctx context.Context, exec Executor, userID, limit int) ([]OverpowerNeighbor, error)
 	// Save はプロフィール・公式指標・計算指標・取得日時をまとめて保存します。
 	// 既存集約は更新用検索で取得し、関連レコードの読み書きからSaveまで同じトランザクションでロックを保持します。
 	// 新規集約は所有ユーザーのロック、またはuser_idの一意制約で重複を防ぎます。
