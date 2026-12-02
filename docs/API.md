@@ -327,6 +327,7 @@ Content-Type: application/json
 | `/internal/users/` | GET | Firebase Bearer (ADMIN+) | 全ユーザー一覧取得（プライベート・プレイヤー未紐付けを含む） |
 | `/internal/users/:username/comment` | GET | Firebase Bearer (任意) | 閲覧可能なユーザーのプロフィールコメントを取得（`profile_comment` が有効なときだけ登録） |
 | `/internal/users/:username/profile` | GET | Firebase Bearer (任意) | ユーザー名とプレイヤー情報のみ取得 |
+| `/internal/users/:username/profile/rating-rank` | GET | Firebase Bearer (任意) | 計算レート順位取得 |
 | `/internal/users/:username/updated-at` | GET | Firebase Bearer (任意) | ユーザー関連データの最終更新日時のみ取得 |
 | `/internal/users/:username/rating` | GET | Firebase Bearer (任意) | レーティング枠のみ取得 |
 | `/internal/users/:username/rating-op-history` | GET | Firebase Bearer (任意) | 公式RATING・公式OVER POWER・公式OP%履歴取得 |
@@ -3354,6 +3355,12 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
   - 404 Not Found (`user_not_found`): 存在しないユーザー、または閲覧できない非公開ユーザー
   - 429 Too Many Requests (`too_many_requests`): レート制限超過
   - 500 Internal Server Error (`internal_error`): 取得失敗
+
+### GET `/internal/users/:username/profile/rating-rank`
+
+- **認証**: Firebase Bearer (任意)。非公開ユーザーの順位は本人または承認済みフレンドだけが取得できます。それ以外の閲覧者と、対象ユーザーが存在しない場合には 404 を返します。
+- **パスパラメータ**: `username` - 対象ユーザーのユーザー名
+- **レスポンス**: `{"rating_rank": 123}`。対象ユーザーより保存済みの計算レートが高いプレイヤー数に 1 を加えた値です。公開・非公開を問わず、計算レートが保存されている全プレイヤーを集計します。同レートは同順位です。対象がプレイヤー未連携またはレート未計算の場合は `{"rating_rank": null}` を返します。
 
 ### GET `/internal/users/:username/profile`
 - **認証**: Firebase Bearer (任意)

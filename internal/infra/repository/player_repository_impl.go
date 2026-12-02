@@ -18,6 +18,27 @@ func NewPlayerRepository() repository.PlayerRepository {
 	return &playerRepository{}
 }
 
+// FindRatingRank は同じレートのプレイヤーを同順位にするため、対象より高いレートだけを数えます。
+func (r *playerRepository) FindRatingRank(ctx context.Context, exec repository.Executor, playerID int) (*int, error) {
+	const query = `
+		SELECT (
+			SELECT COUNT(*) + 1
+			FROM players
+			WHERE calculated_player_rating > target.calculated_player_rating
+		)
+		FROM players AS target
+		WHERE target.id = ? AND target.calculated_player_rating IS NOT NULL
+	`
+	var rank int
+	if err := exec.GetContext(ctx, &rank, query, playerID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &rank, nil
+}
+
 // FindByID はIDでプレイヤーを検索します。関連する全てのフィールドを含むエンティティを返します。
 func (r *playerRepository) FindByID(ctx context.Context, exec repository.Executor, id int) (*entity.Player, error) {
 	return r.findByID(ctx, exec, id, false)

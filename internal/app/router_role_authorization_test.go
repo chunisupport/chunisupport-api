@@ -93,6 +93,7 @@ func routeRolePolicies() map[string]string {
 		"POST /internal/player-data/temp":                                    "",
 		"POST /internal/player-data/commit":                                  "",
 		"GET /internal/users/:username/updated-at":                           "",
+		"GET /internal/users/:username/profile/rating-rank":                  "",
 		"GET /internal/users/:username/profile":                              "",
 		"GET /internal/users/:username/comment":                              "",
 		"GET /internal/users/:username/rating":                               "",
