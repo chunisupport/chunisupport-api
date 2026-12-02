@@ -1,9 +1,11 @@
 package transaction
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
+	"log/slog"
 	"testing"
 
 	apirepo "github.com/chunisupport/chunisupport-api/internal/domain/repository"
@@ -86,7 +88,7 @@ func TestTransactional_Commit失敗を呼び出し元に返す(t *testing.T) {
 	assert.ErrorIs(t, err, sql.ErrTxDone)
 }
 
-func TestTransactional_Rollback失敗でも元のエラーとpanicを保持する(t *testing.T) {
+func TestTransactional_終了済みのRollbackはエラーを記録せず元のエラーとpanicを保持する(t *testing.T) {
 	for _, panics := range []bool{false, true} {
 		name := "エラー"
 		if panics {
@@ -94,6 +96,10 @@ func TestTransactional_Rollback失敗でも元のエラーとpanicを保持す�
 		}
 		t.Run(name, func(t *testing.T) {
 			db := mysqltest.NewDatabase(t, "")
+			var output bytes.Buffer
+			previousLogger := slog.Default()
+			slog.SetDefault(slog.New(slog.NewTextHandler(&output, nil)))
+			t.Cleanup(func() { slog.SetDefault(previousLogger) })
 			cause := errors.New("元の失敗")
 			run := func() error {
 				return NewTransactionManager(db).Transactional(context.Background(), func(exec apirepo.Executor) error {
@@ -111,6 +117,7 @@ func TestTransactional_Rollback失敗でも元のエラーとpanicを保持す�
 			} else {
 				assert.ErrorIs(t, run(), cause)
 			}
+			assert.Empty(t, output.String())
 		})
 	}
 }
