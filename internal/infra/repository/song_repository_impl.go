@@ -336,7 +336,7 @@ func (r *songRepository) findByIdentifierForUpdate(ctx context.Context, exec rep
 		FROM songs
 		INNER JOIN name_folders ON name_folders.id = songs.name_folder_id
 		WHERE %s = ? AND is_worldsend = 0
-		FOR UPDATE
+		FOR UPDATE OF songs
 	`, column)
 	var songRow songRow
 	if err := exec.GetContext(ctx, &songRow, songQuery, value); err != nil {
@@ -515,7 +515,7 @@ func (r *songRepository) UpdateSongs(ctx context.Context, exec repository.Execut
 
 	for _, displayID := range displayIDs {
 		if _, ok := displayIDToSongID[displayID]; !ok {
-			return fmt.Errorf("song with display_id '%s' not found", displayID)
+			return fmt.Errorf("%w: song with display_id '%s' not found", repository.ErrSongNotFound, displayID)
 		}
 	}
 
@@ -532,7 +532,7 @@ func (r *songRepository) UpdateSongs(ctx context.Context, exec repository.Execut
 		for _, chart := range song.Charts {
 			key := fmt.Sprintf("%d-%d", songID, chart.DifficultyID)
 			if !chartExistsMap[key] {
-				return fmt.Errorf("chart not found (song_id=%d, difficulty_id=%d)", songID, chart.DifficultyID)
+				return fmt.Errorf("%w (song_id=%d, difficulty_id=%d)", entity.ErrChartNotFound, songID, chart.DifficultyID)
 			}
 		}
 	}

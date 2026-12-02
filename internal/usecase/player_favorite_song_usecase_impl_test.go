@@ -79,10 +79,6 @@ func (s *stubPlayerRepoForFav) FindByIDWithHonors(ctx context.Context, exec repo
 	return nil, errors.New("not implemented")
 }
 
-func (s *stubPlayerRepoForFav) FindHonorsByPlayerID(ctx context.Context, exec repository.Executor, playerID int) ([]*entity.PlayerHonor, error) {
-	return nil, errors.New("not implemented")
-}
-
 func (s *stubPlayerRepoForFav) FindByIDForUpdate(ctx context.Context, exec repository.Executor, id int) (*entity.Player, error) {
 	return s.FindByID(ctx, exec, id)
 }
@@ -342,6 +338,7 @@ func TestPlayerFavoriteSongUsecase_Add(t *testing.T) {
 			db:         &MockExecutor{},
 			tm:         &spyTransactionManager{executor: &MockExecutor{}},
 			playerRepo: &stubPlayerRepoForFav{player: &entity.Player{ID: 10, UserID: 1}},
+			locker:     &stubFavoriteLocker{},
 			songRepo:   &stubSongRepoForFavAdd{err: repository.ErrSongNotFound},
 		}
 
@@ -354,6 +351,7 @@ func TestPlayerFavoriteSongUsecase_Add(t *testing.T) {
 			db:         &MockExecutor{},
 			tm:         &spyTransactionManager{executor: &MockExecutor{}},
 			playerRepo: &stubPlayerRepoForFav{player: &entity.Player{ID: 10, UserID: 1}},
+			locker:     &stubFavoriteLocker{},
 			songRepo:   &stubSongRepoForFavAdd{song: &entity.Song{ID: 100, IsDeleted: true}},
 		}
 
@@ -366,6 +364,7 @@ func TestPlayerFavoriteSongUsecase_Add(t *testing.T) {
 			db:         &MockExecutor{},
 			tm:         &spyTransactionManager{executor: &MockExecutor{}},
 			playerRepo: &stubPlayerRepoForFav{player: &entity.Player{ID: 10, UserID: 1}},
+			locker:     &stubFavoriteLocker{},
 			songRepo:   &stubSongRepoForFavAdd{song: &entity.Song{ID: 100, IsWorldsend: true}},
 		}
 

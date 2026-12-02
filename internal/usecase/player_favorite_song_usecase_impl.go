@@ -102,19 +102,18 @@ func (u *playerFavoriteSongUsecase) Add(ctx context.Context, userID int, display
 		return ErrPlayerNotLinked
 	}
 
+	// 未解禁曲設定と同じ players → songs の順でロックし、ロック順の逆転によるデッドロックを避ける。
+	// 楽曲もロックするのは、論理削除とすれ違って削除済み楽曲のお気に入りが残るのを防ぐため。
 	return u.tm.Transactional(ctx, func(tx repository.Executor) error {
+		if err := u.locker.LockPlayer(ctx, tx, player.ID); err != nil {
+			return err
+		}
 		song, err := u.songRepo.FindByDisplayIDForChange(ctx, tx, displayID.String())
 		if err != nil {
-			if errors.Is(err, repository.ErrSongNotFound) {
-				return repository.ErrSongNotFound
-			}
 			return err
 		}
 		if song == nil || song.IsDeleted || song.IsWorldsend {
 			return repository.ErrSongNotFound
-		}
-		if err := u.locker.LockPlayer(ctx, tx, player.ID); err != nil {
-			return err
 		}
 		exists, err := u.favoriteRepo.Exists(ctx, tx, player.ID, song.ID)
 		if err != nil {

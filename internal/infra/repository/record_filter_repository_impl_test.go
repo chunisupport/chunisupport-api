@@ -7,41 +7,24 @@ import (
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	domainrepo "github.com/chunisupport/chunisupport-api/internal/domain/repository"
+	"github.com/chunisupport/chunisupport-api/internal/testutil/mysqltest"
 	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
 )
 
-func setupRecordFilterRepositorySQLite(t *testing.T) *sqlx.DB {
+func setupRecordFilterRepositoryDB(t *testing.T) *sqlx.DB {
 	t.Helper()
 
-	db, err := sqlx.Open("sqlite", ":memory:")
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		require.NoError(t, db.Close())
-	})
-
-	_, err = db.Exec(`
-		CREATE TABLE record_filters (
-			id BLOB NOT NULL PRIMARY KEY,
-			user_id INTEGER NOT NULL,
-			name TEXT NOT NULL,
-			filter_value_gzip BLOB NOT NULL,
-			is_worldsend BOOLEAN NOT NULL DEFAULT 0,
-			created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-			updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
-		);
-		CREATE INDEX idx_record_filters_user_id ON record_filters (user_id);
-	`)
-	require.NoError(t, err)
+	db := mysqltest.NewDatabase(t, "")
+	seedUsers(t, db, 10, 20)
 
 	return db
 }
 
 func TestRecordFilterRepository_CreateFindListCountUpdateAndDelete(t *testing.T) {
 	ctx := context.Background()
-	db := setupRecordFilterRepositorySQLite(t)
+	db := setupRecordFilterRepositoryDB(t)
 	repo := NewRecordFilterRepository()
 	id := []byte("1234567890123456")
 	filter, err := entity.NewRecordFilter(id, 10, "通常枠", []byte{0x1f, 0x8b, 0x08}, false)
@@ -87,7 +70,7 @@ func TestRecordFilterRepository_CreateFindListCountUpdateAndDelete(t *testing.T)
 
 func TestRecordFilterRepository_UserIsolation(t *testing.T) {
 	ctx := context.Background()
-	db := setupRecordFilterRepositorySQLite(t)
+	db := setupRecordFilterRepositoryDB(t)
 	repo := NewRecordFilterRepository()
 	id := []byte("1234567890123456")
 	filter, err := entity.NewRecordFilter(id, 10, "自分のフィルタ", []byte{0x1f, 0x8b, 0x08}, false)
@@ -111,7 +94,7 @@ func TestRecordFilterRepository_UserIsolation(t *testing.T) {
 func TestRecordFilterRepository_UserIsolation_ListCountAndDelete(t *testing.T) {
 	// Given: 2人のユーザーがそれぞれフィルターを持つ。自分の分は通常とWORLD'S ENDの両方の種類を含める
 	ctx := context.Background()
-	db := setupRecordFilterRepositorySQLite(t)
+	db := setupRecordFilterRepositoryDB(t)
 	repo := NewRecordFilterRepository()
 	ownNormalID := []byte("1234567890123456")
 	ownWorldsendID := []byte("2345678901234567")
@@ -162,7 +145,7 @@ func TestRecordFilterRepository_UserIsolation_ListCountAndDelete(t *testing.T) {
 func TestRecordFilterRepository_UpdateDoesNotRecreateDeletedFilter(t *testing.T) {
 	// Given: 更新前に取得したフィルタが、別リクエストにより削除されている
 	ctx := context.Background()
-	db := setupRecordFilterRepositorySQLite(t)
+	db := setupRecordFilterRepositoryDB(t)
 	repo := NewRecordFilterRepository()
 	id := []byte("1234567890123456")
 	filter, err := entity.NewRecordFilter(id, 10, "削除前", []byte{0x1f, 0x8b, 0x08}, false)
@@ -185,7 +168,7 @@ func TestRecordFilterRepository_UpdateDoesNotRecreateDeletedFilter(t *testing.T)
 
 func TestRecordFilterRepository_FindByIDAndUserID_ReturnsErrorWhenStoredDataIsInvalid(t *testing.T) {
 	ctx := context.Background()
-	db := setupRecordFilterRepositorySQLite(t)
+	db := setupRecordFilterRepositoryDB(t)
 	repo := NewRecordFilterRepository()
 	id := []byte("1234567890123456")
 

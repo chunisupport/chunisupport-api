@@ -1,4 +1,4 @@
-// Package consolidation は取り込み済みの楽曲データソースを SQLite ワークスペースで統合し、MySQL へ同期します。
+// Package consolidation は取り込み済みの楽曲データソースを 楽曲ワークスペースで統合し、MySQL へ同期します。
 package consolidation
 
 import (
@@ -60,7 +60,7 @@ func NewConsolidationService(
 	}
 }
 
-// BuildWorkspace は対象データソースを SQLite ワークスペースに取り込みます。
+// BuildWorkspace は対象データソースを 楽曲ワークスペースに取り込みます。
 func (s *ConsolidationService) BuildWorkspace(ctx context.Context) (*songchart.SongChartWorkspace, error) {
 	target := make([]songbatch.DataSourceType, 0, len(s.datasources))
 	for _, sourceName := range s.datasources {
@@ -76,7 +76,15 @@ func (s *ConsolidationService) BuildWorkspace(ctx context.Context) (*songchart.S
 		return nil, nil
 	}
 
-	workspace, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{})
+	genres, err := s.genreRepo.FindAll(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load genres for workspace: %w", err)
+	}
+	difficulties, err := s.difficultyRepo.FindAll(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load difficulties for workspace: %w", err)
+	}
+	workspace, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{Genres: genres, Difficulties: difficulties})
 	if err != nil {
 		return nil, fmt.Errorf("failed to create song chart workspace: %w", err)
 	}
@@ -131,14 +139,20 @@ func (s *ConsolidationService) consolidateSource(ctx context.Context, workspace 
 			slog.Warn("Skipping official consolidation due to missing data")
 			return nil
 		}
-		consolidator := NewOfficialConsolidator(ctx, s.db, s.difficultyRepo, s.genreRepo, workspace, s.sources.Official)
+		consolidator, err := NewOfficialConsolidator(ctx, s.db, s.difficultyRepo, s.genreRepo, workspace, s.sources.Official)
+		if err != nil {
+			return err
+		}
 		return consolidator.Consolidate(ctx)
 	case songbatch.DataSourceAdditionalSongs:
 		if s.sources.AdditionalSongs == nil {
 			slog.Warn("Skipping additional_songs consolidation due to missing data")
 			return nil
 		}
-		consolidator := NewAdditionalSongsConsolidator(ctx, s.db, s.difficultyRepo, s.genreRepo, workspace, s.sources.AdditionalSongs)
+		consolidator, err := NewAdditionalSongsConsolidator(ctx, s.db, s.difficultyRepo, s.genreRepo, workspace, s.sources.AdditionalSongs)
+		if err != nil {
+			return err
+		}
 		return consolidator.Consolidate(ctx)
 	case songbatch.DataSourceSt1027:
 		if s.sources.St1027 == nil {

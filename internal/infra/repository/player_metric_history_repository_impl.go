@@ -33,7 +33,7 @@ func insertPlayerMetricHistory(ctx context.Context, exec domainrepo.Executor, en
 	return nil
 }
 
-func prunePlayerMetricHistories(ctx context.Context, exec domainrepo.Executor, driverName string, playerID int) error {
+func prunePlayerMetricHistories(ctx context.Context, exec domainrepo.Executor, playerID int) error {
 	query := `DELETE history
 		FROM player_metric_histories AS history
 		INNER JOIN (
@@ -51,22 +51,6 @@ func prunePlayerMetricHistories(ctx context.Context, exec domainrepo.Executor, d
 		) AS expired
 			ON expired.player_id = history.player_id
 			AND expired.data_collected_at = history.data_collected_at`
-	if driverName == "sqlite" {
-		query = `DELETE FROM player_metric_histories
-			WHERE (player_id, data_collected_at) IN (
-				SELECT player_id, data_collected_at
-				FROM (
-					SELECT player_id, data_collected_at,
-						ROW_NUMBER() OVER (
-							PARTITION BY player_id
-							ORDER BY data_collected_at DESC
-						) AS history_rank
-					FROM player_metric_histories
-					WHERE player_id = ?
-				) AS ranked
-				WHERE history_rank > ?
-			)`
-	}
 	if _, err := exec.ExecContext(ctx, query, playerID, info.MaxMetricHistoryEntriesPerPlayer); err != nil {
 		return fmt.Errorf("failed to prune player metric histories: %w", err)
 	}

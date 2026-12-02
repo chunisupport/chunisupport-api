@@ -23,13 +23,20 @@ const (
 // applyScores はプレイヤーのスコア情報を更新します。
 // 通常譜面とWORLD'S END譜面の新規・変更行のみを保存します。
 func (us *playerDataUsecase) applyScores(ctx context.Context, tx repository.Executor, playerID int, scores PlayerDataScorePayload, masters *playerDataMaster, updatedAt time.Time, beforeStatistics service.PlayerRecordStatisticsSnapshot) (api_internal.PlayerDataCounts, []api_internal.SkippedRecord, []api_internal.PlayerDataRecordChange, api_internal.PlayerDataStatistics, calculatedOverpowerSummary, error) {
-	return us.applyScoresWithNewRecordTimes(ctx, tx, playerID, scores, masters, updatedAt, beforeStatistics, nil)
+	beforeRecords, err := us.playerRecRepo.FindByPlayerID(ctx, tx, playerID)
+	if err != nil {
+		return api_internal.PlayerDataCounts{}, nil, nil, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, fmt.Errorf("failed to fetch player records before registration: %w", err)
+	}
+	counts, skipped, changes, statistics, overpower, _, err := us.applyScoresWithNewRecordTimes(ctx, tx, playerID, scores, masters, updatedAt, beforeRecords, beforeStatistics, nil)
+	return counts, skipped, changes, statistics, overpower, err
 }
 
-func (us *playerDataUsecase) applyScoresWithNewRecordTimes(ctx context.Context, tx repository.Executor, playerID int, scores PlayerDataScorePayload, masters *playerDataMaster, updatedAt time.Time, beforeStatistics service.PlayerRecordStatisticsSnapshot, newRecordTimes *playLogNewRecordTimes) (api_internal.PlayerDataCounts, []api_internal.SkippedRecord, []api_internal.PlayerDataRecordChange, api_internal.PlayerDataStatistics, calculatedOverpowerSummary, error) {
+// applyScoresWithNewRecordTimes は applyScores に加えて、保存後の通常譜面レコードを返します。
+// 保存前の通常譜面レコードと書き込み計画からメモリ上で保存後レコードを構築し、全件再取得を避けます。
+func (us *playerDataUsecase) applyScoresWithNewRecordTimes(ctx context.Context, tx repository.Executor, playerID int, scores PlayerDataScorePayload, masters *playerDataMaster, updatedAt time.Time, beforeRecords []*entity.PlayerRecord, beforeStatistics service.PlayerRecordStatisticsSnapshot, newRecordTimes *playLogNewRecordTimes) (api_internal.PlayerDataCounts, []api_internal.SkippedRecord, []api_internal.PlayerDataRecordChange, api_internal.PlayerDataStatistics, calculatedOverpowerSummary, []*entity.PlayerRecord, error) {
 	counts, skipped, fullRecordsToUpsert := applyFullScores(playerID, scores.Standard, masters, updatedAt)
 	if err := validateMainSlotRecordsResolved(scores.Standard, fullRecordsToUpsert, masters); err != nil {
-		return counts, skipped, nil, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, err
+		return counts, skipped, nil, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, nil, err
 	}
 	worldsendCounts, worldsendSkipped, worldsendRecordsToUpsert := applyWorldsendScores(playerID, scores.Worldsend, masters, updatedAt)
 	courseCounts, courseSkipped, courseRecordsToUpsert := applyCourseScores(playerID, scores.Course, masters, updatedAt)
@@ -44,7 +51,7 @@ func (us *playerDataUsecase) applyScoresWithNewRecordTimes(ctx context.Context, 
 	worldsendRecordsToUpsert = normalizeWorldsendRecordsForUpsert(worldsendRecordsToUpsert)
 	courseRecordsToUpsert = normalizeCourseRecordsForUpsert(courseRecordsToUpsert)
 	if err := validateFullRecordSlots(fullRecordsToUpsert, masters); err != nil {
-		return counts, skipped, nil, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, err
+		return counts, skipped, nil, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, nil, err
 	}
 	for candidateSlot, chartIDs := range findCandidatesAboveMainSlot(fullRecordsToUpsert, masters) {
 		slog.WarnContext(ctx, "候補枠に本枠下限を上回る単曲レートの譜面があります",
@@ -53,29 +60,29 @@ func (us *playerDataUsecase) applyScoresWithNewRecordTimes(ctx context.Context, 
 
 	fullBefore, err := us.playerDataRepo.FindPlayerRecordStatesByChartIDs(ctx, tx, playerID, collectFullChartIDs(fullRecordsToUpsert))
 	if err != nil {
-		return counts, skipped, nil, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, err
+		return counts, skipped, nil, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, nil, err
 	}
 	worldsendBefore, err := us.playerDataRepo.FindWorldsendRecordStatesByChartIDs(ctx, tx, playerID, collectWorldsendChartIDs(worldsendRecordsToUpsert))
 	if err != nil {
-		return counts, skipped, nil, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, err
+		return counts, skipped, nil, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, nil, err
 	}
 	applyPlayLogRecordUpdatedAt(fullRecordsToUpsert, fullBefore, worldsendRecordsToUpsert, worldsendBefore, newRecordTimes)
 	rankedChartIDs, err := us.playerDataRepo.FindRankedPlayerRecordChartIDs(ctx, tx, playerID)
 	if err != nil {
-		return counts, skipped, nil, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, err
+		return counts, skipped, nil, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, nil, err
 	}
 	noneSlotID, err := resolveSlotID(nil, masters)
 	if err != nil {
-		return counts, skipped, nil, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, err
+		return counts, skipped, nil, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, nil, err
 	}
 	courseBefore := make(map[int]repository.CourseRecordState)
 	if len(courseRecordsToUpsert) > 0 {
 		if us.courseRepo == nil {
-			return counts, skipped, nil, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, errors.New("course repository is not initialized")
+			return counts, skipped, nil, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, nil, errors.New("course repository is not initialized")
 		}
 		courseBefore, err = us.courseRepo.FindRecordStatesByCourseIDs(ctx, tx, playerID, collectCourseIDs(courseRecordsToUpsert))
 		if err != nil {
-			return counts, skipped, nil, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, err
+			return counts, skipped, nil, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, nil, err
 		}
 	}
 
@@ -98,34 +105,34 @@ func (us *playerDataUsecase) applyScoresWithNewRecordTimes(ctx context.Context, 
 	courseHistories, courseHistoryCourseIDs := buildCourseHistories(playerID, courseBefore, courseRecordsToUpsert)
 	if us.scoreHistoryRepo != nil {
 		if err := us.scoreHistoryRepo.BulkInsertStandard(ctx, tx, standardHistories); err != nil {
-			return counts, skipped, changes, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, err
+			return counts, skipped, changes, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, nil, err
 		}
 		if err := us.scoreHistoryRepo.BulkInsertWorldsend(ctx, tx, worldsendHistories); err != nil {
-			return counts, skipped, changes, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, err
+			return counts, skipped, changes, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, nil, err
 		}
 		if err := us.scoreHistoryRepo.BulkInsertCourse(ctx, tx, courseHistories); err != nil {
-			return counts, skipped, changes, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, err
+			return counts, skipped, changes, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, nil, err
 		}
 	}
 
 	writePlan := planPlayerDataWrites(playerID, noneSlotID, fullRecordsToUpsert, fullBefore, rankedChartIDs, worldsendRecordsToUpsert, worldsendBefore)
 	if err := us.playerDataRepo.SavePlayerData(ctx, tx, writePlan); err != nil {
-		return counts, skipped, changes, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, err
+		return counts, skipped, changes, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, nil, err
 	}
 	if len(courseRecordsToUpsert) > 0 {
 		if err := us.courseRepo.UpsertRecords(ctx, tx, courseRecordsToUpsert); err != nil {
-			return counts, skipped, changes, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, err
+			return counts, skipped, changes, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, nil, err
 		}
 	}
 	if us.scoreHistoryRepo != nil {
 		if err := us.scoreHistoryRepo.PruneStandardOverLimit(ctx, tx, playerID, standardHistoryChartIDs); err != nil {
-			return counts, skipped, changes, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, err
+			return counts, skipped, changes, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, nil, err
 		}
 		if err := us.scoreHistoryRepo.PruneWorldsendOverLimit(ctx, tx, playerID, worldsendHistoryChartIDs); err != nil {
-			return counts, skipped, changes, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, err
+			return counts, skipped, changes, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, nil, err
 		}
 		if err := us.scoreHistoryRepo.PruneCourseOverLimit(ctx, tx, playerID, courseHistoryCourseIDs); err != nil {
-			return counts, skipped, changes, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, err
+			return counts, skipped, changes, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, nil, err
 		}
 	}
 
@@ -135,31 +142,31 @@ func (us *playerDataUsecase) applyScoresWithNewRecordTimes(ctx context.Context, 
 		PlayerID:         &playerID,
 	})
 	if err != nil {
-		return counts, skipped, changes, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, err
+		return counts, skipped, changes, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, nil, err
 	}
 
-	records, recErr := us.playerRecRepo.FindByPlayerID(ctx, tx, playerID)
+	records, recErr := applyWritePlanToPlayerRecords(beforeRecords, writePlan, masters)
 	if recErr != nil {
-		return counts, skipped, changes, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, fmt.Errorf("failed to fetch player records for overpower calculation: %w", recErr)
+		return counts, skipped, changes, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, nil, fmt.Errorf("failed to build player records after registration: %w", recErr)
 	}
 	worldsendRecords, worldsendRecErr := us.worldsendRecRepo.FindByPlayerID(ctx, tx, playerID)
 	if worldsendRecErr != nil {
-		return counts, skipped, changes, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, fmt.Errorf("failed to fetch player worldsend records for statistics: %w", worldsendRecErr)
+		return counts, skipped, changes, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, nil, fmt.Errorf("failed to fetch player worldsend records for statistics: %w", worldsendRecErr)
 	}
 	afterStatistics, statisticsErr := service.CalculatePlayerRecordStatistics(records, worldsendRecords)
 	if statisticsErr != nil {
-		return counts, skipped, changes, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, fmt.Errorf("failed to aggregate player records after registration: %w", statisticsErr)
+		return counts, skipped, changes, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, nil, fmt.Errorf("failed to aggregate player records after registration: %w", statisticsErr)
 	}
 	lockedSongs, lockedErr := us.listLockedSongsForOverpower(ctx, tx, playerID)
 	if lockedErr != nil {
-		return counts, skipped, changes, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, fmt.Errorf("failed to fetch locked songs for overpower calculation: %w", lockedErr)
+		return counts, skipped, changes, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, nil, fmt.Errorf("failed to fetch locked songs for overpower calculation: %w", lockedErr)
 	}
 	overpowerSummary, err := calculateOverpowerSummaryFromPlayerRecords(ctx, records, lockedSongs, overpowerTargetStats.MaxOverpowerTotal)
 	if err != nil {
-		return counts, skipped, changes, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, fmt.Errorf("failed to aggregate overpower from player records: %w", err)
+		return counts, skipped, changes, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, nil, fmt.Errorf("failed to aggregate overpower from player records: %w", err)
 	}
 
-	return counts, skipped, changes, buildPlayerDataStatisticsDiff(beforeStatistics, afterStatistics), overpowerSummary, nil
+	return counts, skipped, changes, buildPlayerDataStatisticsDiff(beforeStatistics, afterStatistics), overpowerSummary, records, nil
 }
 
 func applyCourseScores(playerID int, entries []PlayerDataCourseEntry, masters *playerDataMaster, updatedAt time.Time) (api_internal.PlayerDataCounts, []api_internal.SkippedRecord, []repository.CourseRecordForUpsert) {

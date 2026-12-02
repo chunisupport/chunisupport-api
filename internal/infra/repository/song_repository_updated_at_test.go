@@ -53,27 +53,12 @@ func TestFindLatestUpdatedAt_ReturnsMaxAcrossSongRelatedTables(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Given
 			db := setupTestDB(t)
-			defer db.Close()
-
-			_, err := db.Exec(`
-				CREATE TABLE IF NOT EXISTS worldsend_charts (
-					id INTEGER PRIMARY KEY AUTOINCREMENT,
-					song_id INTEGER NOT NULL,
-					level_star INTEGER,
-					attribute TEXT,
-					notes INTEGER,
-					notes_designer TEXT,
-					updated_at TEXT,
-					FOREIGN KEY (song_id) REFERENCES songs(id) ON DELETE CASCADE
-				)
-			`)
-			require.NoError(t, err)
 
 			songIsDeleted := 0
 			if tt.songIsDeleted {
 				songIsDeleted = 1
 			}
-			_, err = db.Exec(`
+			_, err := db.Exec(`
 				INSERT INTO songs (id, display_id, title, artist, genre_id, bpm, released_at, official_idx, jacket, is_worldsend, is_new, is_deleted, updated_at)
 				VALUES
 					(1, 'DISPLAY001', 'Song 1', 'Artist 1', 1, 180, NULL, 'IDX001', NULL, 0, 0, ?, ?),
@@ -110,21 +95,6 @@ func TestFindLatestUpdatedAt_ReturnsMaxAcrossSongRelatedTables(t *testing.T) {
 
 func TestFindLatestUpdatedAt_ReturnsNilWhenNoUpdatedAtExists(t *testing.T) {
 	db := setupTestDB(t)
-	defer db.Close()
-
-	_, err := db.Exec(`
-		CREATE TABLE IF NOT EXISTS worldsend_charts (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			song_id INTEGER NOT NULL,
-			level_star INTEGER,
-			attribute TEXT,
-			notes INTEGER,
-			notes_designer TEXT,
-			updated_at TEXT,
-			FOREIGN KEY (song_id) REFERENCES songs(id) ON DELETE CASCADE
-		)
-	`)
-	require.NoError(t, err)
 
 	repo := &songRepository{db: db}
 

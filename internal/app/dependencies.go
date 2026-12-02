@@ -103,7 +103,7 @@ type routerDependencies struct {
 // ctx は管理画面から起動したバッチの寿命にもなるため、サーバー停止時にキャンセルされるものを渡します。
 func buildRouterDependencies(startupCtx, ctx context.Context, db *sqlx.DB, cfg config.Config, masterCache *masterdata.Cache, staticMasterCache *masterdata.StaticCache, firebaseTokenVerifier usecase.TokenVerifier, firebaseUserDeleter usecase.FirebaseUserDeleter, firebaseProviderFinder usecase.FirebaseProviderAccountFinder) (*routerDependencies, error) {
 	userRepo := infra.NewUserRepository(db)
-	playerRepo := infra.NewPlayerRepository(db)
+	playerRepo := infra.NewPlayerRepository()
 	playerRecordRepo := infra.NewPlayerRecordRepository(db)
 	worldsendRecordRepo := infra.NewWorldsendRecordRepository(db)
 	playerDataRepo := infra.NewPlayerDataRepository(db)
@@ -117,7 +117,7 @@ func buildRouterDependencies(startupCtx, ctx context.Context, db *sqlx.DB, cfg c
 	goalRepo := infra.NewGoalRepository(db)
 	goalGroupRepo := infra.NewGoalGroupRepository()
 	recordFilterRepo := infra.NewRecordFilterRepository()
-	honorRepo := infra.NewHonorRepository(db)
+	honorRepo := infra.NewHonorRepository()
 	versionRepo := infra.NewVersionRepository(db)
 	playerLockedSongRepo := infra.NewPlayerLockedSongRepository()
 	playerFavoriteSongRepo := infra.NewPlayerFavoriteSongRepository()
@@ -128,9 +128,8 @@ func buildRouterDependencies(startupCtx, ctx context.Context, db *sqlx.DB, cfg c
 	friendChartRankingQueryService := infra.NewFriendChartRankingQueryService()
 	friendScoreComparisonQueryService := infra.NewFriendScoreComparisonQueryService(db)
 	adminChartRankingQueryService := infra.NewAdminChartRankingQueryService(db)
-	bestSlotRankingQueryService := infra.NewBestSlotRankingQueryService(db)
-	overpowerDenominatorProvider := infra.NewOverpowerDenominatorProvider(db)
 	songCatalogProvider := infra.NewSongCatalogProvider(db)
+	bestSlotRankingQueryService := infra.NewBestSlotRankingQueryService(db, songCatalogProvider)
 	scorePercentileProvider := infra.NewScorePercentileProvider(db)
 	userUpdatedAtQuery := infra.NewUserUpdatedAtQueryService()
 	chunirecQuery := infra.NewChunirecQueryService(db)
@@ -147,17 +146,17 @@ func buildRouterDependencies(startupCtx, ctx context.Context, db *sqlx.DB, cfg c
 	if err != nil {
 		panic(fmt.Sprintf("failed to create username policy: %v", err))
 	}
-	userCredentialUsecase := usecase.NewUserCredentialUsecaseWithUsernamePolicy(db, tm, userRepo, playerRecordRepo, goalRepo, recentSignInVerifier, firebaseUserDeleter, masterCache, usernamePolicy)
+	userCredentialUsecase := usecase.NewUserCredentialUsecase(db, tm, userRepo, playerRecordRepo, goalRepo, recentSignInVerifier, firebaseUserDeleter, masterCache, usernamePolicy)
 	apiTokenUsecase := usecase.NewAPITokenUsecase(db, tm, apiTokenRepo, userRepo)
 	userUsecase := usecase.NewUserUsecase(
 		db, userRepo, playerRepo, playerRecordRepo, worldsendRecordRepo, songRepo, worldsendChartRepo, masterCache, friendshipRepo,
-		firebaseUserDeleter, playerLockedSongRepo, overpowerDenominatorProvider, userUpdatedAtQuery, songCatalogProvider, courseRepo, tm, goalRepo,
+		firebaseUserDeleter, playerLockedSongRepo, userUpdatedAtQuery, songCatalogProvider, courseRepo, tm, goalRepo,
 		scorePercentileProvider,
 	)
 	// 公開API v1 は top_percent を返さないため、上位%スナップショットの初回構築待ちや不要な算出を避ける。
 	v1UserUsecase := usecase.NewUserUsecase(
 		db, userRepo, playerRepo, playerRecordRepo, worldsendRecordRepo, songRepo, worldsendChartRepo, masterCache, friendshipRepo,
-		firebaseUserDeleter, playerLockedSongRepo, overpowerDenominatorProvider, userUpdatedAtQuery, songCatalogProvider, courseRepo, tm, goalRepo,
+		firebaseUserDeleter, playerLockedSongRepo, userUpdatedAtQuery, songCatalogProvider, courseRepo, tm, goalRepo,
 		nil,
 	)
 	chunirecUsecase := usecase.NewChunirecUsecase(db, userRepo, friendshipRepo, chunirecQuery)
@@ -168,7 +167,7 @@ func buildRouterDependencies(startupCtx, ctx context.Context, db *sqlx.DB, cfg c
 	playerMetricHistoryUsecase := usecase.NewPlayerMetricHistoryUsecase(db, userRepo, playerMetricHistoryQuery, friendshipRepo)
 	temporaryPlayerDataRepo := infra.NewTemporaryPlayerDataRepository(info.TempDataMaxEntriesPerIP, cfg.TempData.MaxTotalMB*1024*1024)
 	temporaryPlayerDataUsecase := usecase.NewTemporaryPlayerDataUsecase(db, temporaryPlayerDataRepo, playerDataUsecase, info.TempDataTTL, api_internal.DecodeTemporaryPlayerDataPayload)
-	songUsecase := usecase.NewSongUsecaseWithCascadeDelete(songRepo, masterCache, tm, db, overpowerDenominatorProvider, playerFavoriteSongRepo, playerLockedSongRepo, songCatalogProvider)
+	songUsecase := usecase.NewSongUsecaseWithCascadeDelete(songRepo, masterCache, tm, db, playerFavoriteSongRepo, playerLockedSongRepo, songCatalogProvider)
 	honorUsecase := usecase.NewHonorUsecase(honorRepo, masterCache, tm, db)
 	versionUsecase := usecase.NewVersionUsecase(versionRepo, masterCache, tm, db)
 	chartStatsMasterProvider := masterdata.NewChartStatsMasterProviderAdapter(staticMasterCache)
@@ -209,7 +208,6 @@ func buildRouterDependencies(startupCtx, ctx context.Context, db *sqlx.DB, cfg c
 		infradb.NewAdvisoryLockProvider(db),
 		infra.NewSongBatchJobRepository(db),
 		infrasongbatch.NewSongBatchUsecase(db, cfg.SongBatch.WikiBaseURL),
-		overpowerDenominatorProvider,
 		songCatalogProvider,
 	)
 	chartStatsBatchJobUsecase := usecase.NewChartStatsBatchJobUsecase(

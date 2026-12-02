@@ -152,10 +152,11 @@ func (us *playerDataUsecase) Register(ctx context.Context, user *entity.User, pa
 		summaryInput.ClassBaseID = baseID
 		summaryInput.PossessionID = resolvePossessionID(payload.Possession, masters)
 
-		playerID, previousPlayer, ensureErr := us.ensurePlayer(ctx, tx, lockedUser, existingPlayer, summaryInput, updatedAt)
-		if ensureErr != nil {
-			return ensureErr
+		player, previousPlayer, prepareErr := us.preparePlayer(ctx, tx, lockedUser, existingPlayer, summaryInput, updatedAt)
+		if prepareErr != nil {
+			return prepareErr
 		}
+		playerID := player.ID
 		result.PlayerID = playerID
 		replayed, identityErr := us.validatePlayerDataIdentity(ctx, tx, playerID, updatedAt, bodyHash)
 		if identityErr != nil {
@@ -196,7 +197,7 @@ func (us *playerDataUsecase) Register(ctx context.Context, user *entity.User, pa
 			newRecordTimes = buildPlayLogNewRecordTimes(resolvedPlayLogs, updatedAt)
 		}
 
-		counts, scoreSkipped, changes, statistics, overpowerSummary, scoreErr := us.applyScoresWithNewRecordTimes(ctx, tx, playerID, payload.Scores, masters, updatedAt, beforeStatistics, newRecordTimes)
+		counts, scoreSkipped, changes, statistics, overpowerSummary, afterRecords, scoreErr := us.applyScoresWithNewRecordTimes(ctx, tx, playerID, payload.Scores, masters, updatedAt, beforeRecords, beforeStatistics, newRecordTimes)
 		if scoreErr != nil {
 			return scoreErr
 		}
@@ -209,20 +210,16 @@ func (us *playerDataUsecase) Register(ctx context.Context, user *entity.User, pa
 		summaryInput.OverpowerValue = overpowerSummary.Value
 		summaryInput.OverpowerPercent = overpowerSummary.Percent
 
-		// 保存済みのプレイヤーを読み直し、処理済みの指標履歴を再保存しないようにします。
-		updatedPlayer, lockErr := us.playerRepo.FindByUserIDForUpdate(ctx, tx, lockedUser.ID)
-		if lockErr != nil {
-			return lockErr
-		}
-		playerID, _, ensureErr = us.ensurePlayer(ctx, tx, lockedUser, updatedPlayer, summaryInput, updatedAt)
-		if ensureErr != nil {
-			return ensureErr
-		}
-		result.PlayerID = playerID
-
-		ratingStats, ratingErr := us.calculateAndUpdateRatings(ctx, tx, playerID)
+		// 保存後のレコードからレーティングを求め、プレイヤーの保存をこの1回にまとめます。
+		// プレイヤー行は冒頭でロック済みのため、読み直さずに同じ集約へ反映します。
+		ratingStats, ratingErr := calculateRatingStats(afterRecords)
 		if ratingErr != nil {
 			return ratingErr
+		}
+		player.ChangeOverpower(summaryInput.OverpowerValue, summaryInput.OverpowerPercent)
+		player.ChangeCalculatedRatings(ratingStats.PlayerRating, ratingStats.BestAverage, ratingStats.NewAverage)
+		if saveErr := us.playerRepo.Save(ctx, tx, player); saveErr != nil {
+			return saveErr
 		}
 
 		result.Counts = counts
@@ -357,11 +354,13 @@ func parsePlayerDataJST(value string) (time.Time, error) {
 	return parsed.UTC(), err
 }
 
-// ensurePlayer はロック済みのプレイヤーを更新します。未登録なら作成し、IDと更新前の状態を返します。
-func (us *playerDataUsecase) ensurePlayer(ctx context.Context, tx repository.Executor, user *entity.User, existingPlayer *entity.Player, summary *PlayerDataSummaryInput, updatedAt time.Time) (int, *entity.Player, error) {
+// preparePlayer はロック済みのプレイヤーへ今回のプロフィールと公式指標を反映し、反映後と更新前の状態を返します。
+// 既存プレイヤーの保存は登録処理の最後に1回だけ行います。
+// 未登録の場合だけ、記録の外部キーに使うIDを確定するためここで作成して保存します。
+func (us *playerDataUsecase) preparePlayer(ctx context.Context, tx repository.Executor, user *entity.User, existingPlayer *entity.Player, summary *PlayerDataSummaryInput, updatedAt time.Time) (*entity.Player, *entity.Player, error) {
 	playerName, err := playername.NewPlayerName(summary.Name)
 	if err != nil {
-		return 0, nil, fmt.Errorf("invalid player name: %w", err)
+		return nil, nil, fmt.Errorf("invalid player name: %w", err)
 	}
 
 	player := existingPlayer
@@ -373,27 +372,28 @@ func (us *playerDataUsecase) ensurePlayer(ctx context.Context, tx repository.Exe
 		previousPlayer = &previous
 	}
 	player.ChangeProfileWithPossession(playerName, summary.Level, summary.ClassEmblemID, summary.ClassBaseID, summary.PossessionID, summary.LastPlayedAt)
-	player.ChangeOverpower(summary.OverpowerValue, summary.OverpowerPercent)
 	if summary.TeamResolved {
 		player.ChangeTeam(summary.Team)
 	}
 
 	if err := player.ChangeOfficialMetrics(summary.OfficialRating, summary.OfficialOverpower, summary.OfficialOverpowerPercent, updatedAt); err != nil {
-		return 0, nil, &PlayerDataConflictError{Reason: err.Error(), Err: err}
+		return nil, nil, &PlayerDataConflictError{Reason: err.Error(), Err: err}
 	}
 
-	if err := us.playerRepo.Save(ctx, tx, player); err != nil {
-		return 0, nil, err
+	if existingPlayer == nil {
+		if err := us.playerRepo.Save(ctx, tx, player); err != nil {
+			return nil, nil, err
+		}
 	}
 
 	if user.PlayerID == nil || *user.PlayerID != player.ID {
 		user.LinkPlayer(player.ID)
 		if err := us.userRepo.Save(ctx, tx, user); err != nil {
-			return 0, nil, err
+			return nil, nil, err
 		}
 	}
 
-	return player.ID, previousPlayer, nil
+	return player, previousPlayer, nil
 }
 
 func (us *playerDataUsecase) Delete(ctx context.Context, user *entity.User) error {

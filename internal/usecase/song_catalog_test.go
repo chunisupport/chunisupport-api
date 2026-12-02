@@ -82,7 +82,7 @@ func TestSongUsecase_GetSongsUpdatedAt_公開中の楽曲カタログの更新�
 	updatedAt := time.Date(2026, time.November, 13, 1, 2, 3, 0, time.UTC)
 	catalog := &stubSongCatalogProvider{catalog: songcatalog.New(3, nil, nil, &updatedAt)}
 	mockRepo := new(MockSongRepository)
-	uc := NewSongUsecaseWithCascadeDelete(mockRepo, nil, nil, nil, nil, nil, nil, catalog)
+	uc := NewSongUsecaseWithCascadeDelete(mockRepo, nil, nil, nil, nil, nil, catalog)
 
 	// When
 	result, err := uc.GetSongsUpdatedAt(context.Background())
@@ -100,7 +100,7 @@ func TestSongUsecase_GetSongsUpdatedAt_公開中の楽曲カタログの更新�
 func TestSongUsecase_GetSongsUpdatedAt_カタログを構築できない場合はエラーを返す(t *testing.T) {
 	// Given
 	catalog := &stubSongCatalogProvider{snapshotErr: repository.ErrRepositoryOperationFailed}
-	uc := NewSongUsecaseWithCascadeDelete(new(MockSongRepository), nil, nil, nil, nil, nil, nil, catalog)
+	uc := NewSongUsecaseWithCascadeDelete(new(MockSongRepository), nil, nil, nil, nil, nil, catalog)
 
 	// When
 	result, err := uc.GetSongsUpdatedAt(context.Background())
@@ -122,7 +122,7 @@ func newUserUsecaseWithSongCatalogForTest(
 ) UserUsecase {
 	return NewUserUsecase(
 		nil, userRepo, playerRepo, playerRecordRepo, worldsendRecordRepo,
-		nil, nil, masterProvider, nil, nil, nil, nil, nil,
+		nil, nil, masterProvider, nil, nil, nil, nil,
 		&stubSongCatalogProvider{catalog: songcatalog.New(1, songs, worldsendSongs, nil)},
 		nil, nil, nil, nil,
 	)
@@ -145,7 +145,7 @@ func TestSongUsecase_DeleteSong_保存成功後だけ楽曲カタログを再構
 			mockRepo := new(MockSongRepository)
 			mockExec := new(MockExecutor)
 			catalog := &stubSongCatalogProvider{}
-			uc := NewSongUsecaseWithCascadeDelete(mockRepo, nil, &passthroughTransactionManager{tx: mockExec}, mockExec, nil, nil, nil, catalog)
+			uc := NewSongUsecaseWithCascadeDelete(mockRepo, nil, &passthroughTransactionManager{tx: mockExec}, mockExec, nil, nil, catalog)
 			song := &entity.Song{ID: 1, DisplayID: "S001", Charts: []*entity.Chart{}}
 			mockRepo.On("FindByDisplayIDForChange", ctx, mockExec, "S001").Return(song, nil).Once()
 			mockRepo.On("Save", ctx, mockExec, song).Return(tt.saveErr).Once()
@@ -167,7 +167,7 @@ func TestSongUsecase_保存成功後に再構築が失敗しても保存結果�
 	mockRepo := new(MockSongRepository)
 	mockExec := new(MockExecutor)
 	catalog := &stubSongCatalogProvider{refreshErr: repository.ErrRepositoryOperationFailed}
-	uc := NewSongUsecaseWithCascadeDelete(mockRepo, nil, &passthroughTransactionManager{tx: mockExec}, mockExec, nil, nil, nil, catalog)
+	uc := NewSongUsecaseWithCascadeDelete(mockRepo, nil, &passthroughTransactionManager{tx: mockExec}, mockExec, nil, nil, catalog)
 	song := &entity.Song{ID: 1, DisplayID: "S001", IsDeleted: true, Charts: []*entity.Chart{}}
 	mockRepo.On("FindByDisplayIDForChange", ctx, mockExec, "S001").Return(song, nil).Once()
 	mockRepo.On("Save", ctx, mockExec, song).Return(nil).Once()
@@ -227,7 +227,7 @@ func TestSongBatchJobUsecase_同期に成功した場合だけ楽曲カタログ
 		t.Run(tt.name, func(t *testing.T) {
 			// Given
 			catalog := &stubSongCatalogProvider{}
-			uc := newTestSongBatchJobUsecase(context.Background(), &fakeSongBatchLockProvider{acquired: true}, newFakeSongBatchJobRepository(), tt.runner, nil)
+			uc := newTestSongBatchJobUsecase(context.Background(), &fakeSongBatchLockProvider{acquired: true}, newFakeSongBatchJobRepository(), tt.runner)
 			uc.songCatalog = catalog
 
 			// When
@@ -270,7 +270,7 @@ func TestSongBatchJobUsecase_キャッシュ反映後にジョブの完了を記
 				job := repo.only(t)
 				statusAtRefresh = job.Status()
 			}
-			uc := newTestSongBatchJobUsecase(context.Background(), &fakeSongBatchLockProvider{acquired: true}, repo, &fakeSongBatchRunner{}, nil)
+			uc := newTestSongBatchJobUsecase(context.Background(), &fakeSongBatchLockProvider{acquired: true}, repo, &fakeSongBatchRunner{})
 			uc.songCatalog = catalog
 
 			// When

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/chunisupport/chunisupport-api/internal/usecase"
 	"github.com/stretchr/testify/assert"
@@ -14,6 +15,14 @@ import (
 
 func TestFromUsecaseError_スコア履歴時刻競合を409へ変換する(t *testing.T) {
 	apiErr := FromUsecaseError(repository.ErrScoreHistoryTimestampConflict)
+
+	require.NotNil(t, apiErr)
+	assert.Equal(t, http.StatusConflict, apiErr.HTTPStatus)
+	assert.Equal(t, CodeConflict, apiErr.Code)
+}
+
+func TestFromUsecaseError_ユーザー更新競合を409へ変換する(t *testing.T) {
+	apiErr := FromUsecaseError(fmt.Errorf("save user: %w", repository.ErrUserConflict))
 
 	require.NotNil(t, apiErr)
 	assert.Equal(t, http.StatusConflict, apiErr.HTTPStatus)
@@ -451,6 +460,7 @@ func TestFromUsecaseError_エラーコードとステータスの対応(t *testi
 	}{
 		// リポジトリ層のエラー
 		{name: "楽曲未検出はsong_not_foundの404", err: repository.ErrSongNotFound, wantStatus: 404, wantCode: "song_not_found"},
+		{name: "一括更新の対象譜面未検出はchart_not_foundの404", err: fmt.Errorf("%w (song_id=1, difficulty_id=4)", entity.ErrChartNotFound), wantStatus: 404, wantCode: "chart_not_found"},
 		{name: "公式インデックス重複はduplicate_official_idxの409", err: repository.ErrDuplicateOfficialIdx, wantStatus: 409, wantCode: "duplicate_official_idx"},
 		{name: "リポジトリ側のコース未検出も汎用not_foundの404へ丸める", err: repository.ErrCourseNotFound, wantStatus: 404, wantCode: "not_found"},
 		{name: "未知のコースクラスはvalidation_failedの422へ丸める", err: repository.ErrCourseClassNotFound, wantStatus: 422, wantCode: "validation_failed"},

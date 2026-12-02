@@ -4,57 +4,64 @@ import (
 	"context"
 	"testing"
 
+	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	domainrepo "github.com/chunisupport/chunisupport-api/internal/domain/repository"
-	"github.com/jmoiron/sqlx"
+	"github.com/chunisupport/chunisupport-api/internal/domain/songcatalog"
+	"github.com/chunisupport/chunisupport-api/internal/domain/vo/chartconstant"
+	"github.com/chunisupport/chunisupport-api/internal/testutil/mysqltest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
 )
+
+// fixedSongCatalogProvider は固定の楽曲カタログを返す SongCatalogProvider です。
+type fixedSongCatalogProvider struct {
+	catalog *songcatalog.Catalog
+}
+
+func (p fixedSongCatalogProvider) Snapshot(context.Context) (*songcatalog.Catalog, error) {
+	return p.catalog, nil
+}
+
+func (p fixedSongCatalogProvider) Refresh(context.Context) error {
+	return nil
+}
 
 func TestBestSlotRankingQueryService_List_割合順で楽曲情報を一括結合する(t *testing.T) {
 	// Given
-	db, err := sqlx.Open("sqlite", ":memory:")
-	require.NoError(t, err)
-	defer db.Close()
+	db := mysqltest.NewDatabase(t, "")
+	seedCharts(t, db, 101, 102, 103, 104, 105)
 
-	_, err = db.Exec(`
-		CREATE TABLE songs (id INTEGER PRIMARY KEY, display_id TEXT, title TEXT, is_worldsend INTEGER, is_deleted INTEGER);
-		CREATE TABLE difficulties (id INTEGER PRIMARY KEY, name TEXT);
-		CREATE TABLE charts (id INTEGER PRIMARY KEY, song_id INTEGER, difficulty_id INTEGER, const REAL, is_const_unknown INTEGER);
-		INSERT INTO difficulties VALUES (4, 'MASTER');
-		INSERT INTO songs VALUES
-			(1, '0000000000000001', '楽曲A', 0, 0),
-			(2, '0000000000000002', '楽曲B', 0, 0),
-			(3, '0000000000000003', '楽曲C', 0, 0),
-			(4, '0000000000000004', '削除済み', 0, 1),
-			(5, '0000000000000005', 'WORLD''S END', 1, 0);
-		INSERT INTO charts VALUES
-			(101, 1, 4, 14.8, 0), (102, 2, 4, 14.7, 1), (103, 3, 4, 14.9, 0),
-			(104, 4, 4, 15.0, 0), (105, 5, 4, 15.0, 0);
-	`)
-	require.NoError(t, err)
-	_, err = db.Exec(`
-		CREATE TABLE chart_best_slot_stats_by_rating_band (
-			chart_id INTEGER, rating_band_id INTEGER, best_player_count INTEGER,
-			eligible_player_count INTEGER, best_player_percentage REAL
-		);
-		CREATE TABLE chart_stats_by_rating_band (
-			chart_id INTEGER, rating_band_id INTEGER, average_score REAL
-		);
-		INSERT INTO chart_best_slot_stats_by_rating_band VALUES
+	newSong := func(id int, displayID, title string, chartID int, value float64, isConstUnknown, isDeleted bool) *entity.Song {
+		constant, err := chartconstant.NewChartConstant(value)
+		require.NoError(t, err)
+		return &entity.Song{ID: id, DisplayID: displayID, Title: title, IsDeleted: isDeleted, Charts: []*entity.Chart{
+			{ID: chartID, SongID: id, DifficultyID: entity.DifficultyIDMaster, Const: constant, IsConstUnknown: isConstUnknown},
+		}}
+	}
+	// 譜面105はWORLD'S END譜面としてカタログの通常楽曲に含まれない
+	catalog := songcatalog.New(1, []*entity.Song{
+		newSong(1, "0000000000000001", "楽曲A", 101, 14.8, false, false),
+		newSong(2, "0000000000000002", "楽曲B", 102, 14.7, true, false),
+		newSong(3, "0000000000000003", "楽曲C", 103, 14.9, false, false),
+		newSong(4, "0000000000000004", "削除済み", 104, 15.0, false, true),
+	}, nil, nil)
+	_, err := db.Exec(`
+		UPDATE songs SET is_deleted = id = 104, is_worldsend = id = 105;
+		INSERT INTO chart_best_slot_stats_by_rating_band
+			(chart_id, rating_band_id, best_player_count, eligible_player_count, best_player_percentage) VALUES
 			(104, 22, 20, 40, 50.0),
 			(105, 22, 20, 40, 50.0),
 			(101, 22, 10, 40, 25.0),
 			(103, 22, 10, 40, 25.0),
 			(102, 22, 8, 40, 20.0);
-		INSERT INTO chart_stats_by_rating_band VALUES
+		INSERT INTO chart_stats_by_rating_band (chart_id, rating_band_id, average_score) VALUES
 			(101, 22, 1007500.5),
 			(103, 21, 999999.0),
 			(102, 22, 1005000.0);
 	`)
 	require.NoError(t, err)
 
-	service := NewBestSlotRankingQueryService(db)
+	service := NewBestSlotRankingQueryService(db, fixedSongCatalogProvider{catalog: catalog})
 
 	// When
 	page, err := service.List(context.Background(), 22, nil, 2)

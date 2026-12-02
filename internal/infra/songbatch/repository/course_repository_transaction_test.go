@@ -8,38 +8,22 @@ import (
 	apirepo "github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/chunisupport/chunisupport-api/internal/domain/songbatch/entity"
 	"github.com/chunisupport/chunisupport-api/internal/infra/transaction"
-	"github.com/jmoiron/sqlx"
-	_ "modernc.org/sqlite"
+	"github.com/chunisupport/chunisupport-api/internal/testutil/mysqltest"
 )
 
 // TestTransactional_Rollback はエラー時にロールバックされることを確認
 func TestTransactional_Rollback(t *testing.T) {
 	ctx := context.Background()
 
-	db, err := sqlx.Open("sqlite", ":memory:")
-	if err != nil {
-		t.Fatalf("failed to open db: %v", err)
-	}
-	defer db.Close()
-
-	// テーブル作成
-	_, err = db.ExecContext(ctx, `
-		CREATE TABLE test_table (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			value TEXT NOT NULL
-		)
-	`)
-	if err != nil {
-		t.Fatalf("failed to create test table: %v", err)
-	}
+	db := mysqltest.NewDatabase(t, "")
 
 	tm := transaction.NewTransactionManager(db)
 
 	expectedErr := errors.New("intentional error")
 
 	// トランザクション内で INSERT した後にエラーを返す
-	err = tm.Transactional(ctx, func(tx apirepo.Executor) error {
-		_, err := tx.ExecContext(ctx, "INSERT INTO test_table (value) VALUES (?)", "test_value")
+	err := tm.Transactional(ctx, func(tx apirepo.Executor) error {
+		_, err := tx.ExecContext(ctx, "INSERT INTO users (username) VALUES (?)", "test_value")
 		if err != nil {
 			return err
 		}
@@ -56,7 +40,7 @@ func TestTransactional_Rollback(t *testing.T) {
 
 	// 検証: データがロールバックされている
 	var count int
-	err = db.Get(&count, "SELECT COUNT(*) FROM test_table")
+	err = db.Get(&count, "SELECT COUNT(*) FROM users")
 	if err != nil {
 		t.Fatalf("failed to count rows: %v", err)
 	}
@@ -68,32 +52,14 @@ func TestTransactional_Rollback(t *testing.T) {
 
 func TestTransactional_CourseRepositoryFailureRollsBackEarlierWrites(t *testing.T) {
 	ctx := context.Background()
-	db, err := sqlx.Open("sqlite", ":memory:")
-	if err != nil {
-		t.Fatalf("failed to open db: %v", err)
-	}
-	defer db.Close()
-
-	if _, err := db.ExecContext(ctx, `
-		CREATE TABLE markers (value TEXT NOT NULL);
-		CREATE TABLE course_classes (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
-		CREATE TABLE courses (
-			display_id TEXT NOT NULL,
-			official_idx TEXT NOT NULL,
-			name TEXT NOT NULL,
-			course_class_id INTEGER NOT NULL,
-			is_deleted INTEGER NOT NULL
-		)
-	`); err != nil {
-		t.Fatalf("failed to create tables: %v", err)
-	}
+	db := mysqltest.NewDatabase(t, "")
 
 	course, err := entity.NewCourse("course-1", "Course", "unknown")
 	if err != nil {
 		t.Fatalf("NewCourse: %v", err)
 	}
 	err = transaction.NewTransactionManager(db).Transactional(ctx, func(tx apirepo.Executor) error {
-		if _, err := tx.ExecContext(ctx, `INSERT INTO markers (value) VALUES (?)`, "before-course-sync"); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO users (username) VALUES (?)`, "before-course-sync"); err != nil {
 			return err
 		}
 		return NewCourseRepository(tx).SaveAll(ctx, []entity.Course{course})
@@ -103,7 +69,7 @@ func TestTransactional_CourseRepositoryFailureRollsBackEarlierWrites(t *testing.
 	}
 
 	var count int
-	if err := db.GetContext(ctx, &count, `SELECT COUNT(*) FROM markers`); err != nil {
+	if err := db.GetContext(ctx, &count, `SELECT COUNT(*) FROM users`); err != nil {
 		t.Fatalf("failed to count markers: %v", err)
 	}
 	if count != 0 {

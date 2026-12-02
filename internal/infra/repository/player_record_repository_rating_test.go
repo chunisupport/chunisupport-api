@@ -17,17 +17,8 @@ import (
 func TestPlayerRecordRepository_FindByPlayerIDForRating_対象枠だけを順序付きで関連復元する(t *testing.T) {
 	// Given: 対象4枠、対象外枠、削除曲、他プレイヤーを混在させる。
 	db := setupTestDB(t)
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	setupPlayerRecordRepositoryDB(t, db)
+	seedPlayers(t, db, 10, 20)
 	_, err := db.Exec(`
-		CREATE TABLE clear_lamp_types (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
-		CREATE TABLE combo_lamp_types (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
-		CREATE TABLE full_chain_types (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
-		CREATE TABLE slots (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
-		INSERT INTO clear_lamp_types VALUES (5, 'ABSOLUTE');
-		INSERT INTO combo_lamp_types VALUES (3, 'ALL JUSTICE');
-		INSERT INTO full_chain_types VALUES (2, 'FULL CHAIN');
-		INSERT INTO slots VALUES (1, 'none'), (2, 'best'), (3, 'best_candidate'), (4, 'new'), (5, 'new_candidate');
 		INSERT INTO songs (id, display_id, title, artist, genre_id, bpm, official_idx, jacket, is_deleted) VALUES
 			(11, 'RATING001', '評価曲', '作曲者', 2, 187, '12345', 'rating.png', 0),
 			(12, 'DELETED001', '削除曲', '別作者', 1, NULL, '54321', NULL, 1),
@@ -36,7 +27,7 @@ func TestPlayerRecordRepository_FindByPlayerIDForRating_対象枠だけを順序
 			(101, 11, 4, 14.5, 0, 1234), (102, 11, 3, 13.0, 1, NULL),
 			(103, 11, 2, 10.0, 0, 800), (104, 11, 1, 5.0, 0, 400),
 			(105, 11, 5, 15.0, 0, 1600), (106, 12, 4, 14.0, 0, 1000), (999, 13, 3, 12.0, 0, 900);
-		INSERT INTO player_records VALUES
+		INSERT INTO player_records (player_id, chart_id, score, clear_lamp_id, combo_lamp_id, full_chain_id, slot_id, slot_order, updated_at) VALUES
 			(10, 101, 1001234, 5, 3, 2, 2, 2, '2026-11-01 10:00:00'),
 			(10, 102, 999999, 5, 3, 2, 2, 1, '2026-11-01 09:00:00'),
 			(10, 103, 998000, 5, 3, 2, 3, NULL, '2026-11-01 08:00:00'),
@@ -74,7 +65,7 @@ func TestPlayerRecordRepository_FindByPlayerIDForRating_対象枠だけを順序
 		Song:            &entity.Song{ID: 11, DisplayID: "RATING001", Title: "評価曲", Artist: "作曲者", GenreID: &genre, BPM: &bpm, OfficialIdx: "12345", Jacket: &jacket, Charts: []*entity.Chart{}},
 		ClearLamp:       &master.ClearLampType{ID: 5, Name: "ABSOLUTE"},
 		ComboLamp:       &master.ComboLampType{ID: 3, Name: "ALL JUSTICE"},
-		FullChain:       &master.FullChainType{ID: 2, Name: "FULL CHAIN"},
+		FullChain:       &master.FullChainType{ID: 2, Name: "FULL CHAIN GOLD"},
 		Slot:            &master.Slot{ID: 2, Name: "best"},
 		ChartDifficulty: &master.ChartDifficulty{ID: 4, Name: "MASTER"},
 	}, records[1])

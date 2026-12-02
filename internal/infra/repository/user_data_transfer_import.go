@@ -1,8 +1,6 @@
 package repository
 
 import (
-	"bytes"
-	"compress/gzip"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -20,6 +18,7 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/info"
 	"github.com/chunisupport/chunisupport-api/internal/infra/transaction"
 	"github.com/chunisupport/chunisupport-api/internal/usecase"
+	"github.com/chunisupport/chunisupport-api/internal/utils"
 )
 
 func (r *userDataTransferRepository) FindUnresolvedReferences(ctx context.Context, snapshot *entity.UserDataTransferSnapshot) ([]string, error) {
@@ -136,7 +135,7 @@ func (r *userDataTransferRepository) isDestinationEmpty(ctx context.Context, exe
 		(SELECT COUNT(*) FROM goal_groups WHERE user_id = users.id) AS group_count,
 		(SELECT COUNT(*) FROM record_filters WHERE user_id = users.id) AS filter_count
 		FROM users WHERE id = ?`
-	if lock && r.db.DriverName() != "sqlite" {
+	if lock {
 		query += ` FOR UPDATE`
 	}
 	var row struct {
@@ -219,7 +218,7 @@ func (r *userDataTransferRepository) importSnapshot(ctx context.Context, exec do
 	if err := saveTransferRecords(ctx, exec, playerID, snapshot, masters, slotAssignments); err != nil {
 		return 0, err
 	}
-	if err := saveTransferAuxiliaryData(ctx, exec, playerID, snapshot, masters, &honorRepository{db: r.db}); err != nil {
+	if err := saveTransferAuxiliaryData(ctx, exec, playerID, snapshot, masters, &honorRepository{}); err != nil {
 		return 0, err
 	}
 	if err := saveTransferGoals(ctx, exec, userID, snapshot, masters); err != nil {
@@ -517,7 +516,7 @@ func saveTransferRecordFilters(ctx context.Context, exec domainrepo.Executor, us
 		if err != nil {
 			return err
 		}
-		compressed, err := gzipTransferFilter(payload)
+		compressed, err := utils.GzipBytes(payload)
 		if err != nil {
 			return err
 		}
@@ -552,17 +551,6 @@ func transferPossessionID(name *string, values map[string]int) (int, error) {
 		return 0, err
 	}
 	return *id, nil
-}
-func gzipTransferFilter(value []byte) ([]byte, error) {
-	var buffer bytes.Buffer
-	writer := gzip.NewWriter(&buffer)
-	if _, err := writer.Write(value); err != nil {
-		return nil, err
-	}
-	if err := writer.Close(); err != nil {
-		return nil, err
-	}
-	return buffer.Bytes(), nil
 }
 func newTransferScore(value uint32) (score.Score, error) {
 	parsed, err := score.NewScore(value)

@@ -6,11 +6,10 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
-	"time"
 
 	appmiddleware "github.com/chunisupport/chunisupport-api/internal/app/middleware"
 	"github.com/chunisupport/chunisupport-api/internal/config"
-	"github.com/jmoiron/sqlx"
+	"github.com/chunisupport/chunisupport-api/internal/usecase"
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -60,37 +59,13 @@ func TestSecurityHeadersMiddleware_すべての応答にセキュリティヘッ
 
 func TestNewRouter_メンテナンス応答とCORSプリフライトにもセキュリティヘッダーを付与する(t *testing.T) {
 	// Given: メンテナンス中のルーター（応答を途中で返すミドルウェアを経由させる）
-	database, err := sqlx.Open("sqlite", ":memory:")
+	cfg := config.Config{CORS: config.CORS{AllowOrigins: []string{"https://example.com"}}}
+	router, err := newEcho(cfg, nil)
 	require.NoError(t, err)
-	t.Cleanup(func() {
-		require.NoError(t, database.Close())
-	})
-	_, err = database.Exec(`
-		CREATE TABLE system_maintenance (
-			id INTEGER NOT NULL PRIMARY KEY,
-			enabled BOOLEAN NOT NULL,
-			comment TEXT NOT NULL,
-			updated_by_user_id INTEGER NULL,
-			updated_at DATETIME NOT NULL
-		)
-	`)
-	require.NoError(t, err)
-	_, err = database.Exec(
-		`INSERT INTO system_maintenance (id, enabled, comment, updated_by_user_id, updated_at)
-		 VALUES (?, ?, ?, ?, ?)`,
-		1, true, "データ更新中です", nil, time.Date(2026, time.July, 26, 3, 30, 0, 0, time.UTC),
-	)
-	require.NoError(t, err)
-	router, err := NewRouter(
-		context.Background(),
-		database,
-		config.Config{DataTransferHMACSecret: testDataTransferHMACSecret,
-			Location: time.FixedZone("JST", 9*60*60),
-			CORS:     config.CORS{AllowOrigins: []string{"https://example.com"}},
-		},
-		nil, nil, tokenVerifierWithRecentSignIn{}, nil, nil, nil,
-	)
-	require.NoError(t, err)
+	auth := stubFirebaseAuthenticator{}
+	maintenance := stubMaintenanceUsecase{state: usecase.MaintenanceState{Enabled: true}}
+	registerSystemRoutes(router, auth, nil, maintenance, cfg)
+	registerRoutes(router, newAuthorizationTestHandlers(), auth, auth, nil, maintenance, cfg)
 
 	tests := []struct {
 		name       string

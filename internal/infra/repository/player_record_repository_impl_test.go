@@ -5,51 +5,15 @@ import (
 	"testing"
 	"time"
 
-	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func setupPlayerRecordRepositoryDB(t *testing.T, db *sqlx.DB) {
-	t.Helper()
-
-	_, err := db.Exec(`
-		CREATE TABLE IF NOT EXISTS player_records (
-			player_id INTEGER NOT NULL,
-			chart_id INTEGER NOT NULL,
-			score INTEGER NOT NULL,
-			clear_lamp_id INTEGER NOT NULL,
-			combo_lamp_id INTEGER NOT NULL,
-			full_chain_id INTEGER NOT NULL,
-			slot_id INTEGER NOT NULL,
-			slot_order INTEGER,
-			updated_at DATETIME NOT NULL,
-			PRIMARY KEY (player_id, chart_id)
-		);
-		CREATE TABLE IF NOT EXISTS player_worldsend_records (
-			player_id INTEGER NOT NULL,
-			worldsend_chart_id INTEGER NOT NULL,
-			score INTEGER NOT NULL,
-			clear_lamp_id INTEGER NOT NULL,
-			combo_lamp_id INTEGER NOT NULL,
-			full_chain_id INTEGER NOT NULL,
-			updated_at DATETIME NOT NULL,
-			PRIMARY KEY (player_id, worldsend_chart_id)
-		);
-		CREATE TABLE IF NOT EXISTS player_course_records (
-			player_id INTEGER NOT NULL,
-			course_id INTEGER NOT NULL,
-			updated_at DATETIME NOT NULL,
-			PRIMARY KEY (player_id, course_id)
-		);
-	`)
-	require.NoError(t, err)
-}
-
 func TestGetLastScoreUpdate_通常譜面とWORLDSEND譜面の最新時刻を比較して返す(t *testing.T) {
 	db := setupTestDB(t)
-	defer db.Close()
-	setupPlayerRecordRepositoryDB(t, db)
+	seedPlayers(t, db, 1, 2)
+	seedCharts(t, db, 101, 102, 201)
+	seedWorldsendCharts(t, db, 301, 302)
 
 	recordUpdatedAt := time.Date(2026, 4, 17, 9, 0, 0, 0, time.UTC)
 	worldsendUpdatedAt := recordUpdatedAt.Add(time.Hour)
@@ -84,8 +48,8 @@ func TestGetLastScoreUpdate_通常譜面とWORLDSEND譜面の最新時刻を比�
 
 func TestGetLastScoreUpdate_通常譜面だけ存在する場合はその最新時刻を返す(t *testing.T) {
 	db := setupTestDB(t)
-	defer db.Close()
-	setupPlayerRecordRepositoryDB(t, db)
+	seedPlayers(t, db, 1)
+	seedCharts(t, db, 101, 102)
 
 	recordUpdatedAt := time.Date(2026, 4, 17, 10, 0, 0, 0, time.UTC)
 
@@ -109,8 +73,6 @@ func TestGetLastScoreUpdate_通常譜面だけ存在する場合はその最新�
 
 func TestGetLastScoreUpdate_レコードが存在しない場合はnilを返す(t *testing.T) {
 	db := setupTestDB(t)
-	defer db.Close()
-	setupPlayerRecordRepositoryDB(t, db)
 
 	repo := &playerRecordRepository{db: db}
 
@@ -123,18 +85,8 @@ func TestGetLastScoreUpdate_レコードが存在しない場合はnilを返す(
 func TestPlayerRecordRepository_FindByPlayerIDAndSongDisplayID_指定楽曲だけを返す(t *testing.T) {
 	// Given
 	db := setupTestDB(t)
-	defer db.Close()
-	setupPlayerRecordRepositoryDB(t, db)
+	seedPlayers(t, db, 10)
 	_, err := db.Exec(`
-		ALTER TABLE difficulties ADD COLUMN sort_order INTEGER NOT NULL DEFAULT 0;
-		CREATE TABLE clear_lamp_types (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
-		CREATE TABLE combo_lamp_types (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
-		CREATE TABLE full_chain_types (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
-		CREATE TABLE slots (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
-		INSERT INTO clear_lamp_types VALUES (1, 'CLEAR');
-		INSERT INTO combo_lamp_types VALUES (1, 'NONE');
-		INSERT INTO full_chain_types VALUES (1, 'NONE');
-		INSERT INTO slots VALUES (1, 'best');
 		INSERT INTO songs (id, display_id, title, artist, genre_id, official_idx) VALUES
 			(1, 'SONG001', '曲1', 'artist', 1, 'IDX001'),
 			(2, 'SONG002', '曲2', 'artist', 1, 'IDX002');
@@ -161,8 +113,7 @@ func TestPlayerRecordRepository_FindByPlayerIDAndSongDisplayID_指定楽曲だ�
 func TestPlayerRecordRepository_FindOPTargetCandidatesByPlayerID_判定に必要な列だけを返す(t *testing.T) {
 	// Given
 	db := setupTestDB(t)
-	defer db.Close()
-	setupPlayerRecordRepositoryDB(t, db)
+	seedPlayers(t, db, 10, 20)
 	_, err := db.Exec(`
 		INSERT INTO songs (id, display_id, title, artist, genre_id, official_idx, is_deleted) VALUES
 			(1, 'SONG001', '曲1', 'artist', 1, 'IDX001', 0),
@@ -175,7 +126,7 @@ func TestPlayerRecordRepository_FindOPTargetCandidatesByPlayerID_判定に必要
 		VALUES
 			(10, 101, 1000000, 1, 2, 1, 1, CURRENT_TIMESTAMP),
 			(10, 102, 1005000, 1, 3, 1, 1, CURRENT_TIMESTAMP),
-			(20, 101, 1009000, 1, 4, 1, 1, CURRENT_TIMESTAMP);
+			(20, 101, 1009000, 1, 3, 1, 1, CURRENT_TIMESTAMP);
 	`)
 	require.NoError(t, err)
 

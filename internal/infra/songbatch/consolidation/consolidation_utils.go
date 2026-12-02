@@ -1,12 +1,10 @@
 package consolidation
 
 import (
-	"bytes"
 	"context"
 	"fmt"
 	"slices"
 	"strings"
-	"text/template"
 
 	"github.com/chunisupport/chunisupport-api/internal/info"
 	"github.com/jmoiron/sqlx"
@@ -54,155 +52,88 @@ type WorldsendChartNotesDesignerRecord struct {
 	NotesDesigner string `db:"notes_designer"`
 }
 
-// bulkUpdateChartNotesTpl は notes の一括更新用テンプレートです。
-// SQLiteでは UPDATE ... FROM 構文が使えないため、CASE を使います。
-// 差分検知により、既存の notes を 0 や null で上書きしないようにします。
-var bulkUpdateChartNotesTpl = template.Must(template.New("bulkUpdateChartNotes").Parse(`
-UPDATE charts SET notes = CASE
-	{{- range .}}
-	WHEN song_id = {{.SongID}} AND difficulty_id = {{.DifficultyID}} THEN {{.Notes}}
-	{{- end}}
-	ELSE notes
-END
-WHERE EXISTS (
-	SELECT 1 FROM (
-		{{- range $i, $e := .}}
-		{{- if $i}} UNION ALL{{end}}
-		SELECT {{.SongID}} AS song_id, {{.DifficultyID}} AS difficulty_id, {{.Notes}} AS new_notes
-		{{- end}}
-	) AS t
-	WHERE charts.song_id = t.song_id
-	  AND charts.difficulty_id = t.difficulty_id
-	  AND (charts.notes IS NULL OR charts.notes = 0)
-	  AND t.new_notes > 0
-)
-`))
+// bulkCaseUpdate は CASE 式で行ごとに値を差し替える一括 UPDATE の定義です。
+// 外部データ由来の文字列を SQL に埋め込まないよう、値はすべてプレースホルダー(?) で渡します。
+type bulkCaseUpdate struct {
+	table   string
+	column  string
+	keyCols []string
+	// cond は既存値を壊さないための追加条件です（空なら条件なし）。
+	cond string
+}
 
-// bulkUpdateChartNotesDesignerTpl は notes_designer の一括更新用テンプレートです。
-// 未設定(nullまたは空文字)のレコードにのみ譜面製作者を補完します。
-var bulkUpdateChartNotesDesignerTpl = template.Must(template.New("bulkUpdateChartNotesDesigner").Funcs(template.FuncMap{
-	"sqlString": escapeSQLiteStringLiteral,
-}).Parse(`
-UPDATE charts SET notes_designer = CASE
-	{{- range .}}
-	WHEN song_id = {{.SongID}} AND difficulty_id = {{.DifficultyID}} THEN '{{sqlString .NotesDesigner}}'
-	{{- end}}
-	ELSE notes_designer
-END
-WHERE EXISTS (
-	SELECT 1 FROM (
-		{{- range $i, $e := .}}
-		{{- if $i}} UNION ALL{{end}}
-		SELECT {{.SongID}} AS song_id, {{.DifficultyID}} AS difficulty_id, '{{sqlString .NotesDesigner}}' AS new_notes_designer
-		{{- end}}
-	) AS t
-	WHERE charts.song_id = t.song_id
-	  AND charts.difficulty_id = t.difficulty_id
-	  AND charts.notes_designer IS NULL
-	  AND t.new_notes_designer <> ''
-)
-`))
+// buildSQL は rowCount 行分の UPDATE 文を組み立てます。
+func (u bulkCaseUpdate) buildSQL(rowCount int) string {
+	var sb strings.Builder
+	sb.WriteString("UPDATE " + u.table + " SET " + u.column + " = CASE")
+	when := " WHEN " + strings.Join(u.keyCols, " = ? AND ") + " = ? THEN ?"
+	for range rowCount {
+		sb.WriteString(when)
+	}
+	sb.WriteString(" ELSE " + u.column + " END WHERE (" + strings.Join(u.keyCols, ", ") + ") IN (")
+	tuple := "(" + strings.TrimSuffix(strings.Repeat("?,", len(u.keyCols)), ",") + ")"
+	for i := range rowCount {
+		if i > 0 {
+			sb.WriteByte(',')
+		}
+		sb.WriteString(tuple)
+	}
+	sb.WriteByte(')')
+	if u.cond != "" {
+		sb.WriteString(" AND " + u.cond)
+	}
+	return sb.String()
+}
 
-var bulkUpdateSongBPMsTpl = template.Must(template.New("bulkUpdateSongBPMs").Parse(`
-UPDATE songs SET bpm = CASE id
-	{{- range .}}
-	WHEN {{.ID}} THEN {{.BPM}}
-	{{- end}}
-END
-WHERE id IN (
-	{{- range $i, $e := .}}
-	{{- if $i}},{{end}}{{.ID}}
-	{{- end -}}
-) AND (bpm IS NULL OR bpm = 0)
-`))
+// exec は rows（各要素は キー列の値..., 新しい値）を1文で更新し、更新行数を返します。
+func (u bulkCaseUpdate) exec(ctx context.Context, db sqlx.ExecerContext, rows [][]any) (int64, error) {
+	if len(rows) == 0 {
+		return 0, nil
+	}
+	args := make([]any, 0, len(rows)*(len(u.keyCols)*2+1))
+	for _, row := range rows {
+		args = append(args, row...)
+	}
+	for _, row := range rows {
+		args = append(args, row[:len(u.keyCols)]...)
+	}
+	result, err := db.ExecContext(ctx, u.buildSQL(len(rows)), args...)
+	if err != nil {
+		return 0, fmt.Errorf("failed to bulk update %s.%s: %w", u.table, u.column, err)
+	}
+	return result.RowsAffected()
+}
 
-var bulkUpdateSongUnlockRequiredTpl = template.Must(template.New("bulkUpdateSongUnlockRequired").Parse(`
-UPDATE songs SET unlock_required = CASE id
-	{{- range .}}
-	WHEN {{.ID}} THEN {{.UnlockRequired}}
-	{{- end}}
-END
-WHERE id IN (
-	{{- range $i, $e := .}}
-	{{- if $i}},{{end}}{{.ID}}
-	{{- end -}}
+var (
+	// 差分検知により、既存の notes を 0 や null で上書きしないようにします。
+	bulkUpdateChartNotes = bulkCaseUpdate{table: "charts", column: "notes", keyCols: []string{"song_id", "difficulty_id"}, cond: "(notes IS NULL OR notes = 0)"}
+	// 未設定(null)のレコードにのみ譜面製作者を補完します。
+	bulkUpdateChartNotesDesigner = bulkCaseUpdate{table: "charts", column: "notes_designer", keyCols: []string{"song_id", "difficulty_id"}, cond: "notes_designer IS NULL"}
+	bulkUpdateSongBPMs           = bulkCaseUpdate{table: "songs", column: "bpm", keyCols: []string{"id"}, cond: "(bpm IS NULL OR bpm = 0)"}
+	bulkUpdateSongUnlockRequired = bulkCaseUpdate{table: "songs", column: "unlock_required", keyCols: []string{"id"}}
+	// 他のデータソースで設定済みの値を壊さないよう、未設定(nullまたは空文字)のレコードにのみ補完します。
+	bulkUpdateSongWikiPageTitles          = bulkCaseUpdate{table: "songs", column: "wiki_page_title", keyCols: []string{"id"}, cond: "(wiki_page_title IS NULL OR wiki_page_title = '')"}
+	bulkUpdateWorldsendChartNotes         = bulkCaseUpdate{table: "worldsend_charts", column: "notes", keyCols: []string{"song_id"}, cond: "(notes IS NULL OR notes = 0)"}
+	bulkUpdateWorldsendChartNotesDesigner = bulkCaseUpdate{table: "worldsend_charts", column: "notes_designer", keyCols: []string{"song_id"}, cond: "(notes_designer IS NULL OR notes_designer = '')"}
 )
-`))
 
 func bulkUpdateSongUnlockRequiredInBatches(ctx context.Context, db sqlx.ExtContext, records []songUnlockRequiredRecord) (int64, error) {
 	var totalAffected int64
-	for i := 0; i < len(records); i += info.SongBatchSQLiteCompoundSelectLimit {
+	for chunk := range slices.Chunk(records, info.SongBatchBulkUpdateChunkSize) {
 		if err := ctx.Err(); err != nil {
 			return totalAffected, err
 		}
-		end := min(i+info.SongBatchSQLiteCompoundSelectLimit, len(records))
-		var buf bytes.Buffer
-		if err := bulkUpdateSongUnlockRequiredTpl.Execute(&buf, records[i:end]); err != nil {
-			return totalAffected, fmt.Errorf("failed to build song unlock_required update: %w", err)
+		rows := make([][]any, len(chunk))
+		for i, r := range chunk {
+			rows[i] = []any{r.ID, r.UnlockRequired}
 		}
-		result, err := db.ExecContext(ctx, buf.String())
-		if err != nil {
-			return totalAffected, fmt.Errorf("failed to update song unlock_required: %w", err)
-		}
-		affected, err := result.RowsAffected()
+		affected, err := bulkUpdateSongUnlockRequired.exec(ctx, db, rows)
 		if err != nil {
 			return totalAffected, err
 		}
 		totalAffected += affected
 	}
 	return totalAffected, nil
-}
-
-// bulkUpdateSongWikiPageTitlesTpl は wiki_page_title の一括更新用テンプレートです。
-// 他のデータソースで設定済みの値を壊さないよう、未設定(nullまたは空文字)のレコードにのみ補完します。
-var bulkUpdateSongWikiPageTitlesTpl = template.Must(template.New("bulkUpdateSongWikiPageTitles").Funcs(template.FuncMap{
-	"sqlString": escapeSQLiteStringLiteral,
-}).Parse(`
-UPDATE songs SET wiki_page_title = CASE id
-	{{- range .}}
-	WHEN {{.ID}} THEN '{{sqlString .WikiPageTitle}}'
-	{{- end}}
-	ELSE wiki_page_title
-END
-WHERE id IN (
-	{{- range $i, $e := .}}
-	{{- if $i}},{{end}}{{.ID}}
-	{{- end -}}
-) AND (wiki_page_title IS NULL OR wiki_page_title = '')
-`))
-
-var bulkUpdateWorldsendChartNotesTpl = template.Must(template.New("bulkUpdateWorldsendChartNotes").Parse(`
-UPDATE worldsend_charts SET notes = CASE song_id
-	{{- range .}}
-	WHEN {{.SongID}} THEN {{.Notes}}
-	{{- end}}
-	ELSE notes
-END
-WHERE song_id IN (
-	{{- range $i, $e := .}}
-	{{- if $i}},{{end}}{{.SongID}}
-	{{- end -}}
-) AND (notes IS NULL OR notes = 0)
-`))
-
-var bulkUpdateWorldsendChartNotesDesignerTpl = template.Must(template.New("bulkUpdateWorldsendChartNotesDesigner").Funcs(template.FuncMap{
-	"sqlString": escapeSQLiteStringLiteral,
-}).Parse(`
-UPDATE worldsend_charts SET notes_designer = CASE song_id
-	{{- range .}}
-	WHEN {{.SongID}} THEN '{{sqlString .NotesDesigner}}'
-	{{- end}}
-	ELSE notes_designer
-END
-WHERE song_id IN (
-	{{- range $i, $e := .}}
-	{{- if $i}},{{end}}{{.SongID}}
-	{{- end -}}
-) AND (notes_designer IS NULL OR notes_designer = '')
-`))
-
-func escapeSQLiteStringLiteral(value string) string {
-	return strings.ReplaceAll(value, "'", "''")
 }
 
 // LookupGenreID はジャンル名からジャンルIDを検索します。
@@ -267,17 +198,14 @@ func BuildOfficialIndexMap(ctx context.Context, db sqlx.QueryerContext) (map[str
 
 // ExecuteBulkUpdateChartNotes は charts テーブルの notes を1バッチ分まとめて更新します。
 func ExecuteBulkUpdateChartNotes(ctx context.Context, db sqlx.ExtContext, records []ChartNotesRecord) (int64, error) {
-	var buf bytes.Buffer
-	if err := bulkUpdateChartNotesTpl.Execute(&buf, records); err != nil {
-		return 0, fmt.Errorf("failed to execute bulk update chart notes template: %w", err)
+	// 0 以下の値で既存値を上書きしないよう、補完に使える値だけを渡します。
+	rows := make([][]any, 0, len(records))
+	for _, r := range records {
+		if r.Notes > 0 {
+			rows = append(rows, []any{r.SongID, r.DifficultyID, r.Notes})
+		}
 	}
-
-	result, err := db.ExecContext(ctx, buf.String())
-	if err != nil {
-		return 0, fmt.Errorf("failed to execute bulk update chart notes: %w", err)
-	}
-
-	return result.RowsAffected()
+	return bulkUpdateChartNotes.exec(ctx, db, rows)
 }
 
 // BulkUpdateChartNotesInBatches は notes をバッチに分割して一括更新します。
@@ -287,12 +215,12 @@ func BulkUpdateChartNotesInBatches(ctx context.Context, db sqlx.ExtContext, reco
 	}
 
 	var totalAffected int64
-	for i := 0; i < len(records); i += info.SongBatchSQLiteCompoundSelectLimit {
+	for i := 0; i < len(records); i += info.SongBatchBulkUpdateChunkSize {
 		if err := ctx.Err(); err != nil {
 			return totalAffected, err
 		}
 
-		end := min(i+info.SongBatchSQLiteCompoundSelectLimit, len(records))
+		end := min(i+info.SongBatchBulkUpdateChunkSize, len(records))
 		batch := records[i:end]
 
 		affected, err := ExecuteBulkUpdateChartNotes(ctx, db, batch)
@@ -307,17 +235,13 @@ func BulkUpdateChartNotesInBatches(ctx context.Context, db sqlx.ExtContext, reco
 
 // ExecuteBulkUpdateChartNotesDesigner は charts テーブルの notes_designer を1バッチ分まとめて更新します。
 func ExecuteBulkUpdateChartNotesDesigner(ctx context.Context, db sqlx.ExtContext, records []ChartNotesDesignerRecord) (int64, error) {
-	var buf bytes.Buffer
-	if err := bulkUpdateChartNotesDesignerTpl.Execute(&buf, records); err != nil {
-		return 0, fmt.Errorf("failed to execute bulk update chart notes_designer template: %w", err)
+	rows := make([][]any, 0, len(records))
+	for _, r := range records {
+		if r.NotesDesigner != "" {
+			rows = append(rows, []any{r.SongID, r.DifficultyID, r.NotesDesigner})
+		}
 	}
-
-	result, err := db.ExecContext(ctx, buf.String())
-	if err != nil {
-		return 0, fmt.Errorf("failed to execute bulk update chart notes_designer: %w", err)
-	}
-
-	return result.RowsAffected()
+	return bulkUpdateChartNotesDesigner.exec(ctx, db, rows)
 }
 
 // BulkUpdateChartNotesDesignerInBatches は notes_designer をバッチに分割して一括更新します。
@@ -327,12 +251,12 @@ func BulkUpdateChartNotesDesignerInBatches(ctx context.Context, db sqlx.ExtConte
 	}
 
 	var totalAffected int64
-	for i := 0; i < len(records); i += info.SongBatchSQLiteCompoundSelectLimit {
+	for i := 0; i < len(records); i += info.SongBatchBulkUpdateChunkSize {
 		if err := ctx.Err(); err != nil {
 			return totalAffected, err
 		}
 
-		end := min(i+info.SongBatchSQLiteCompoundSelectLimit, len(records))
+		end := min(i+info.SongBatchBulkUpdateChunkSize, len(records))
 		batch := records[i:end]
 
 		affected, err := ExecuteBulkUpdateChartNotesDesigner(ctx, db, batch)
@@ -348,38 +272,26 @@ func BulkUpdateChartNotesDesignerInBatches(ctx context.Context, db sqlx.ExtConte
 func ExecuteBulkUpdateSongBPMs(ctx context.Context, db sqlx.ExtContext, records []SongBPMRecord) (int64, error) {
 	var totalAffected int64
 	for chunk := range slices.Chunk(records, info.SongBatchBulkInsertChunkSize) {
-		var buf bytes.Buffer
-		if err := bulkUpdateSongBPMsTpl.Execute(&buf, chunk); err != nil {
-			return totalAffected, fmt.Errorf("failed to execute bulk update song bpms template: %w", err)
+		rows := make([][]any, len(chunk))
+		for i, r := range chunk {
+			rows[i] = []any{r.ID, r.BPM}
 		}
-
-		result, err := db.ExecContext(ctx, buf.String())
+		affected, err := bulkUpdateSongBPMs.exec(ctx, db, rows)
 		if err != nil {
-			return totalAffected, fmt.Errorf("failed to execute bulk update song bpms: %w", err)
-		}
-		affected, err := result.RowsAffected()
-		if err != nil {
-			return totalAffected, fmt.Errorf("failed to count updated song bpms: %w", err)
+			return totalAffected, err
 		}
 		totalAffected += affected
 	}
-
 	return totalAffected, nil
 }
 
 // ExecuteBulkUpdateWorldsendChartNotes は worldsend_charts テーブルの notes を1バッチ分まとめて更新します。
 func ExecuteBulkUpdateWorldsendChartNotes(ctx context.Context, db sqlx.ExtContext, records []WorldsendChartNotesRecord) (int64, error) {
-	var buf bytes.Buffer
-	if err := bulkUpdateWorldsendChartNotesTpl.Execute(&buf, records); err != nil {
-		return 0, fmt.Errorf("failed to execute bulk update worldsend chart notes template: %w", err)
+	rows := make([][]any, len(records))
+	for i, r := range records {
+		rows[i] = []any{r.SongID, r.Notes}
 	}
-
-	result, err := db.ExecContext(ctx, buf.String())
-	if err != nil {
-		return 0, fmt.Errorf("failed to execute bulk update worldsend chart notes: %w", err)
-	}
-
-	return result.RowsAffected()
+	return bulkUpdateWorldsendChartNotes.exec(ctx, db, rows)
 }
 
 // BulkUpdateWorldsendChartNotesInBatches は worldsend_charts.notes をバッチに分割して一括更新します。
@@ -389,12 +301,12 @@ func BulkUpdateWorldsendChartNotesInBatches(ctx context.Context, db sqlx.ExtCont
 	}
 
 	var totalAffected int64
-	for i := 0; i < len(records); i += info.SongBatchSQLiteCompoundSelectLimit {
+	for i := 0; i < len(records); i += info.SongBatchBulkUpdateChunkSize {
 		if err := ctx.Err(); err != nil {
 			return totalAffected, err
 		}
 
-		end := min(i+info.SongBatchSQLiteCompoundSelectLimit, len(records))
+		end := min(i+info.SongBatchBulkUpdateChunkSize, len(records))
 		batch := records[i:end]
 
 		affected, err := ExecuteBulkUpdateWorldsendChartNotes(ctx, db, batch)
@@ -409,17 +321,11 @@ func BulkUpdateWorldsendChartNotesInBatches(ctx context.Context, db sqlx.ExtCont
 
 // ExecuteBulkUpdateWorldsendChartNotesDesigner は worldsend_charts テーブルの notes_designer を1バッチ分まとめて更新します。
 func ExecuteBulkUpdateWorldsendChartNotesDesigner(ctx context.Context, db sqlx.ExtContext, records []WorldsendChartNotesDesignerRecord) (int64, error) {
-	var buf bytes.Buffer
-	if err := bulkUpdateWorldsendChartNotesDesignerTpl.Execute(&buf, records); err != nil {
-		return 0, fmt.Errorf("failed to execute bulk update worldsend chart notes_designer template: %w", err)
+	rows := make([][]any, len(records))
+	for i, r := range records {
+		rows[i] = []any{r.SongID, r.NotesDesigner}
 	}
-
-	result, err := db.ExecContext(ctx, buf.String())
-	if err != nil {
-		return 0, fmt.Errorf("failed to execute bulk update worldsend chart notes_designer: %w", err)
-	}
-
-	return result.RowsAffected()
+	return bulkUpdateWorldsendChartNotesDesigner.exec(ctx, db, rows)
 }
 
 // BulkUpdateWorldsendChartNotesDesignerInBatches は worldsend_charts.notes_designer をバッチに分割して一括更新します。
@@ -429,12 +335,12 @@ func BulkUpdateWorldsendChartNotesDesignerInBatches(ctx context.Context, db sqlx
 	}
 
 	var totalAffected int64
-	for i := 0; i < len(records); i += info.SongBatchSQLiteCompoundSelectLimit {
+	for i := 0; i < len(records); i += info.SongBatchBulkUpdateChunkSize {
 		if err := ctx.Err(); err != nil {
 			return totalAffected, err
 		}
 
-		end := min(i+info.SongBatchSQLiteCompoundSelectLimit, len(records))
+		end := min(i+info.SongBatchBulkUpdateChunkSize, len(records))
 		batch := records[i:end]
 
 		affected, err := ExecuteBulkUpdateWorldsendChartNotesDesigner(ctx, db, batch)
@@ -449,17 +355,11 @@ func BulkUpdateWorldsendChartNotesDesignerInBatches(ctx context.Context, db sqlx
 
 // ExecuteBulkUpdateSongWikiPageTitles は songs テーブルの wiki_page_title を1バッチ分まとめて更新します。
 func ExecuteBulkUpdateSongWikiPageTitles(ctx context.Context, db sqlx.ExtContext, records []SongWikiPageTitleRecord) (int64, error) {
-	var buf bytes.Buffer
-	if err := bulkUpdateSongWikiPageTitlesTpl.Execute(&buf, records); err != nil {
-		return 0, fmt.Errorf("failed to execute bulk update song wiki_page_title template: %w", err)
+	rows := make([][]any, len(records))
+	for i, r := range records {
+		rows[i] = []any{r.ID, r.WikiPageTitle}
 	}
-
-	result, err := db.ExecContext(ctx, buf.String())
-	if err != nil {
-		return 0, fmt.Errorf("failed to execute bulk update song wiki_page_title: %w", err)
-	}
-
-	return result.RowsAffected()
+	return bulkUpdateSongWikiPageTitles.exec(ctx, db, rows)
 }
 
 // BulkUpdateSongWikiPageTitlesInBatches は songs.wiki_page_title をバッチに分割して一括更新します。
@@ -469,12 +369,12 @@ func BulkUpdateSongWikiPageTitlesInBatches(ctx context.Context, db sqlx.ExtConte
 	}
 
 	var totalAffected int64
-	for i := 0; i < len(records); i += info.SongBatchSQLiteCompoundSelectLimit {
+	for i := 0; i < len(records); i += info.SongBatchBulkUpdateChunkSize {
 		if err := ctx.Err(); err != nil {
 			return totalAffected, err
 		}
 
-		end := min(i+info.SongBatchSQLiteCompoundSelectLimit, len(records))
+		end := min(i+info.SongBatchBulkUpdateChunkSize, len(records))
 		batch := records[i:end]
 
 		affected, err := ExecuteBulkUpdateSongWikiPageTitles(ctx, db, batch)

@@ -7,10 +7,10 @@ import (
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/gamedate"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/master"
+	"github.com/chunisupport/chunisupport-api/internal/testutil/mysqltest"
 	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
 )
 
 func TestCache_GetAccountTypeNameByID(t *testing.T) {
@@ -190,8 +190,7 @@ func TestCache_GetPossessionNameByID(t *testing.T) {
 func TestPreload_AchievementTypesUsesCodeColumn(t *testing.T) {
 	const achievementTypeID = 8
 	const achievementCode = "overpower_percent"
-	db := setupPreloadSQLite(t)
-	insertPreloadMasterRows(t, db, achievementTypeID, achievementCode)
+	db := mysqltest.NewDatabase(t, "")
 
 	cache, err := Preload(context.Background(), db)
 
@@ -213,86 +212,21 @@ func TestPreload_AchievementTypesUsesCodeColumn(t *testing.T) {
 
 func TestPreload_ジャンルとバージョンの超ショート名を読み込む(t *testing.T) {
 	// Given
-	db := setupPreloadSQLite(t)
-	insertPreloadMasterRows(t, db, 1, "score_count")
+	db := mysqltest.NewDatabase(t, "")
 
 	// When
 	cache, err := Preload(context.Background(), db)
 
 	// Then
 	require.NoError(t, err)
-	assert.Equal(t, "P&A", cache.Genres["POPS&ANIME"].ShortName)
+	assert.Equal(t, "P&A", cache.Genres["POPS & ANIME"].ShortName)
 	masterDataMasters := cache.MasterDataMasters()
 	require.NotNil(t, masterDataMasters)
-	assert.Equal(t, "P&A", masterDataMasters.Genres["POPS&ANIME"].ShortName)
-	assert.Equal(t, "VRS", masterDataMasters.Versions[1].ShortName)
+	assert.Equal(t, "P&A", masterDataMasters.Genres["POPS & ANIME"].ShortName)
+	assert.Equal(t, "VRS", masterDataMasters.Versions[19].ShortName)
 	goalMasters := cache.GoalMasters()
 	require.NotNil(t, goalMasters)
-	assert.Equal(t, "VRS", goalMasters.VersionsByID[1].ShortName)
-}
-
-func setupPreloadSQLite(t *testing.T) *sqlx.DB {
-	t.Helper()
-
-	db, err := sqlx.Open("sqlite", ":memory:")
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		require.NoError(t, db.Close())
-	})
-
-	schema := []string{
-		`CREATE TABLE name_folders (id INTEGER PRIMARY KEY, code TEXT NOT NULL, name TEXT NOT NULL, sort_order INTEGER NOT NULL)`,
-		`CREATE TABLE class_emblems (id INTEGER PRIMARY KEY, name TEXT NOT NULL, sort_order INTEGER NOT NULL)`,
-		`CREATE TABLE class_emblem_bases (id INTEGER PRIMARY KEY, name TEXT NOT NULL, sort_order INTEGER NOT NULL)`,
-		`CREATE TABLE clear_lamp_types (id INTEGER PRIMARY KEY, name TEXT NOT NULL, sort_order INTEGER NOT NULL)`,
-		`CREATE TABLE combo_lamp_types (id INTEGER PRIMARY KEY, name TEXT NOT NULL, sort_order INTEGER NOT NULL)`,
-		`CREATE TABLE full_chain_types (id INTEGER PRIMARY KEY, name TEXT NOT NULL, sort_order INTEGER NOT NULL)`,
-		`CREATE TABLE slots (id INTEGER PRIMARY KEY, name TEXT NOT NULL)`,
-		`CREATE TABLE honor_types (id INTEGER PRIMARY KEY, name TEXT NOT NULL)`,
-		`CREATE TABLE possessions (id INTEGER PRIMARY KEY, name TEXT NOT NULL)`,
-		`CREATE TABLE difficulties (id INTEGER PRIMARY KEY, name TEXT NOT NULL, sort_order INTEGER NOT NULL)`,
-		`CREATE TABLE genres (id INTEGER PRIMARY KEY, name TEXT NOT NULL, short_name TEXT NOT NULL, sort_order INTEGER NOT NULL)`,
-		`CREATE TABLE account_types (id INTEGER PRIMARY KEY, name TEXT NOT NULL)`,
-		`CREATE TABLE versions (id INTEGER PRIMARY KEY, name TEXT NOT NULL, short_name TEXT NOT NULL, released_at DATE NOT NULL)`,
-		`CREATE TABLE achievement_types (id INTEGER PRIMARY KEY, code TEXT NOT NULL)`,
-	}
-
-	for _, stmt := range schema {
-		_, err := db.Exec(stmt)
-		require.NoError(t, err)
-	}
-
-	return db
-}
-
-func insertPreloadMasterRows(t *testing.T, db *sqlx.DB, achievementTypeID int, achievementCode string) {
-	t.Helper()
-
-	releasedAt := time.Date(2026, 4, 1, 0, 0, 0, 0, time.UTC).Format(time.DateOnly)
-
-	statements := []struct {
-		query string
-		args  []any
-	}{
-		{query: `INSERT INTO class_emblems (id, name, sort_order) VALUES (?, ?, ?)`, args: []any{1, "Bronze", 1}},
-		{query: `INSERT INTO class_emblem_bases (id, name, sort_order) VALUES (?, ?, ?)`, args: []any{1, "I", 1}},
-		{query: `INSERT INTO clear_lamp_types (id, name, sort_order) VALUES (?, ?, ?)`, args: []any{1, "clear", 1}},
-		{query: `INSERT INTO combo_lamp_types (id, name, sort_order) VALUES (?, ?, ?)`, args: []any{1, "fullcombo", 1}},
-		{query: `INSERT INTO full_chain_types (id, name, sort_order) VALUES (?, ?, ?)`, args: []any{1, "fullchain", 1}},
-		{query: `INSERT INTO slots (id, name) VALUES (?, ?)`, args: []any{1, "main"}},
-		{query: `INSERT INTO honor_types (id, name) VALUES (?, ?)`, args: []any{1, "normal"}},
-		{query: `INSERT INTO possessions (id, name) VALUES (?, ?)`, args: []any{1, "normal"}},
-		{query: `INSERT INTO difficulties (id, name, sort_order) VALUES (?, ?, ?)`, args: []any{1, "MASTER", 1}},
-		{query: `INSERT INTO genres (id, name, short_name, sort_order) VALUES (?, ?, ?, ?)`, args: []any{1, "POPS&ANIME", "P&A", 1}},
-		{query: `INSERT INTO account_types (id, name) VALUES (?, ?)`, args: []any{1, "PLAYER"}},
-		{query: `INSERT INTO versions (id, name, short_name, released_at) VALUES (?, ?, ?, ?)`, args: []any{1, "VERSE", "VRS", releasedAt}},
-		{query: `INSERT INTO achievement_types (id, code) VALUES (?, ?)`, args: []any{achievementTypeID, achievementCode}},
-	}
-
-	for _, stmt := range statements {
-		_, err := db.Exec(stmt.query, stmt.args...)
-		require.NoError(t, err)
-	}
+	assert.Equal(t, "VRS", goalMasters.VersionsByID[19].ShortName)
 }
 
 func TestPreload_ExcludesFutureVersions(t *testing.T) {
@@ -302,7 +236,7 @@ func TestPreload_ExcludesFutureVersions(t *testing.T) {
 	pastDate := today.AddDate(0, 0, -1)
 	futureDate := today.AddDate(0, 0, 1)
 
-	db := setupPreloadSQLite(t)
+	db := mysqltest.NewDatabase(t, "")
 	insertVersionRows(t, db, pastDate, today, futureDate)
 
 	// When
@@ -312,31 +246,31 @@ func TestPreload_ExcludesFutureVersions(t *testing.T) {
 	require.NoError(t, err)
 	require.NotNil(t, cache)
 
-	_, pastByIDOK := cache.VersionsByID[1]
+	_, pastByIDOK := cache.VersionsByID[101]
 	assert.True(t, pastByIDOK, "過去版は VersionsByID に含まれるべき")
-	_, todayByIDOK := cache.VersionsByID[2]
+	_, todayByIDOK := cache.VersionsByID[102]
 	assert.True(t, todayByIDOK, "当日版は VersionsByID に含まれるべき")
-	_, futureByIDOK := cache.VersionsByID[3]
+	_, futureByIDOK := cache.VersionsByID[103]
 	assert.False(t, futureByIDOK, "未リリース版は VersionsByID に含まれるべき")
 
 	// MasterDataMasters でも未リリース版が除外されていることを確認
 	masterDataMasters := cache.MasterDataMasters()
 	require.NotNil(t, masterDataMasters)
-	_, masterPastOK := masterDataMasters.Versions[1]
+	_, masterPastOK := masterDataMasters.Versions[101]
 	assert.True(t, masterPastOK, "過去版は MasterDataMasters.Versions に含まれるべき")
-	_, masterTodayOK := masterDataMasters.Versions[2]
+	_, masterTodayOK := masterDataMasters.Versions[102]
 	assert.True(t, masterTodayOK, "当日版は MasterDataMasters.Versions に含まれるべき")
-	_, masterFutureOK := masterDataMasters.Versions[3]
+	_, masterFutureOK := masterDataMasters.Versions[103]
 	assert.False(t, masterFutureOK, "未リリース版は MasterDataMasters.Versions に含まれるべき")
 
 	// GoalMasters でも未リリース版が除外されていることを確認
 	goalMasters := cache.GoalMasters()
 	require.NotNil(t, goalMasters)
-	_, goalPastOK := goalMasters.VersionsByID[1]
+	_, goalPastOK := goalMasters.VersionsByID[101]
 	assert.True(t, goalPastOK, "過去版は GoalMasters.VersionsByID に含まれるべき")
-	_, goalTodayOK := goalMasters.VersionsByID[2]
+	_, goalTodayOK := goalMasters.VersionsByID[102]
 	assert.True(t, goalTodayOK, "当日版は GoalMasters.VersionsByID に含まれるべき")
-	_, goalFutureOK := goalMasters.VersionsByID[3]
+	_, goalFutureOK := goalMasters.VersionsByID[103]
 	assert.False(t, goalFutureOK, "未リリース版は GoalMasters.VersionsByID に含まれるべき")
 }
 
@@ -377,21 +311,14 @@ func TestCache_PublicVersionsByID_稼働日のJST7時で未来版を切り替え
 }
 
 func TestCache_PublicVersionsByID_古い状態ならDBから再読込する(t *testing.T) {
-	db, err := sqlx.Open("sqlite", ":memory:")
-	require.NoError(t, err)
-	db.SetMaxOpenConns(1)
-	_, err = db.Exec(`CREATE TABLE versions (id INTEGER PRIMARY KEY, name TEXT NOT NULL, short_name TEXT NOT NULL, released_at DATE NOT NULL)`)
-	require.NoError(t, err)
-	_, err = db.Exec(`INSERT INTO versions (id, name, short_name, released_at) VALUES (?, ?, ?, ?)`, 1, "CHUNITHM VERSE", "VRS", time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC))
-	require.NoError(t, err)
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	db := mysqltest.NewDatabase(t, "")
 	cache := &Cache{db: db, now: time.Now, allVersions: map[string]Version{}, allVersionsByID: map[int]Version{}, versionsStale: true}
 
 	versions := cache.PublicVersionsByID()
 
-	require.Contains(t, versions, 1)
-	assert.Equal(t, "CHUNITHM VERSE", versions[1].Name)
-	assert.Equal(t, "VRS", versions[1].ShortName)
+	require.Contains(t, versions, 19)
+	assert.Equal(t, "CHUNITHM VERSE", versions[19].Name)
+	assert.Equal(t, "VRS", versions[19].ShortName)
 	assert.False(t, cache.versionsStale)
 }
 
@@ -405,11 +332,8 @@ func TestCache_PublicVersionsByID_stale再読込失敗時は旧値を保持し�
 	fixedNow := time.Date(2026, 1, 2, 7, 0, 0, 0, jst)
 	releasedOld := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
 	releasedNew := time.Date(2025, 2, 1, 0, 0, 0, 0, time.UTC)
-	db, err := sqlx.Open("sqlite", ":memory:")
-	require.NoError(t, err)
-	db.SetMaxOpenConns(1)
-	t.Cleanup(func() { require.NoError(t, db.Close()) })
-	_, err = db.Exec(`CREATE TABLE versions (id INTEGER PRIMARY KEY, name TEXT NOT NULL, short_name TEXT NOT NULL, released_at DATE NOT NULL)`)
+	db := mysqltest.NewDatabase(t, "")
+	_, err := db.Exec(`DELETE FROM versions`)
 	require.NoError(t, err)
 	_, err = db.Exec(`INSERT INTO versions (id, name, short_name, released_at) VALUES (?, ?, ?, ?)`, 1, "CHUNITHM VERSE", "VRS", releasedOld)
 	require.NoError(t, err)
@@ -427,7 +351,7 @@ func TestCache_PublicVersionsByID_stale再読込失敗時は旧値を保持し�
 
 	// When: DB障害を起こしてstale化し、公開メソッドから再読込させる。
 	// 基点にMarkVersionsStale相当の公開メソッドは無いため、既存成功テストと同様にstale化を直接表す。
-	_, err = db.Exec(`DROP TABLE versions`)
+	_, err = db.Exec(`RENAME TABLE versions TO unavailable_versions`)
 	require.NoError(t, err)
 	cache.versionsStale = true
 	failed := cache.PublicVersionsByID()
@@ -440,9 +364,7 @@ func TestCache_PublicVersionsByID_stale再読込失敗時は旧値を保持し�
 	assert.Len(t, failed, 1)
 
 	// When: DBを復旧して新版ID2を追加し、次回参照で再読込させる。
-	_, err = db.Exec(`CREATE TABLE versions (id INTEGER PRIMARY KEY, name TEXT NOT NULL, short_name TEXT NOT NULL, released_at DATE NOT NULL)`)
-	require.NoError(t, err)
-	_, err = db.Exec(`INSERT INTO versions (id, name, short_name, released_at) VALUES (?, ?, ?, ?)`, 1, "CHUNITHM VERSE", "VRS", releasedOld)
+	_, err = db.Exec(`RENAME TABLE unavailable_versions TO versions`)
 	require.NoError(t, err)
 	_, err = db.Exec(`INSERT INTO versions (id, name, short_name, released_at) VALUES (?, ?, ?, ?)`, 2, "CHUNITHM NEW", "NEW", releasedNew)
 	require.NoError(t, err)
@@ -460,39 +382,15 @@ func TestCache_PublicVersionsByID_stale再読込失敗時は旧値を保持し�
 func insertVersionRows(t *testing.T, db *sqlx.DB, pastDate, today, futureDate time.Time) {
 	t.Helper()
 
-	// 他のマスタテーブルも投入（Preload が通るように）
-	minimalMasters := []struct {
-		query string
-		args  []any
-	}{
-		{query: `INSERT INTO class_emblems (id, name, sort_order) VALUES (?, ?, ?)`, args: []any{1, "Bronze", 1}},
-		{query: `INSERT INTO class_emblem_bases (id, name, sort_order) VALUES (?, ?, ?)`, args: []any{1, "I", 1}},
-		{query: `INSERT INTO clear_lamp_types (id, name, sort_order) VALUES (?, ?, ?)`, args: []any{1, "clear", 1}},
-		{query: `INSERT INTO combo_lamp_types (id, name, sort_order) VALUES (?, ?, ?)`, args: []any{1, "fullcombo", 1}},
-		{query: `INSERT INTO full_chain_types (id, name, sort_order) VALUES (?, ?, ?)`, args: []any{1, "fullchain", 1}},
-		{query: `INSERT INTO slots (id, name) VALUES (?, ?)`, args: []any{1, "main"}},
-		{query: `INSERT INTO honor_types (id, name) VALUES (?, ?)`, args: []any{1, "normal"}},
-		{query: `INSERT INTO possessions (id, name) VALUES (?, ?)`, args: []any{1, "normal"}},
-		{query: `INSERT INTO difficulties (id, name, sort_order) VALUES (?, ?, ?)`, args: []any{1, "MASTER", 1}},
-		{query: `INSERT INTO genres (id, name, short_name, sort_order) VALUES (?, ?, ?, ?)`, args: []any{1, "POPS&ANIME", "P&A", 1}},
-		{query: `INSERT INTO account_types (id, name) VALUES (?, ?)`, args: []any{1, "PLAYER"}},
-		{query: `INSERT INTO achievement_types (id, code) VALUES (?, ?)`, args: []any{1, "score_count"}},
-	}
-
-	for _, stmt := range minimalMasters {
-		_, err := db.Exec(stmt.query, stmt.args...)
-		require.NoError(t, err)
-	}
-
 	// 過去版・当日版・未リリース版のバージョンを投入
 	versionStatements := []struct {
 		id         int
 		name       string
 		releasedAt string
 	}{
-		{id: 1, name: "PAST_VER", releasedAt: pastDate.Format(time.DateOnly)},
-		{id: 2, name: "TODAY_VER", releasedAt: today.Format(time.DateOnly)},
-		{id: 3, name: "FUTURE_VER", releasedAt: futureDate.Format(time.DateOnly)},
+		{id: 101, name: "PAST_VER", releasedAt: pastDate.Format(time.DateOnly)},
+		{id: 102, name: "TODAY_VER", releasedAt: today.Format(time.DateOnly)},
+		{id: 103, name: "FUTURE_VER", releasedAt: futureDate.Format(time.DateOnly)},
 	}
 
 	for _, v := range versionStatements {

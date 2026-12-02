@@ -18,25 +18,24 @@ import (
 
 // userUsecase は UserUsecase の実装です。
 type userUsecase struct {
-	db                           repository.Executor
-	userRepo                     repository.UserRepository
-	playerRepo                   repository.PlayerRepository
-	playerRecordRepo             repository.PlayerRecordRepository
-	worldsendRecordRepo          repository.WorldsendRecordRepository
-	courseRepo                   repository.CourseRepository
-	songRepo                     repository.SongRepository
-	worldsendChartRepo           repository.WorldsendChartRepository
-	playerLockedSongRepo         repository.PlayerLockedSongRepository
-	friendshipRepo               repository.FriendshipRepository
-	overpowerDenominatorProvider repository.OverpowerDenominatorProvider
-	userUpdatedAtQuery           repository.UserUpdatedAtQueryService
-	songCatalog                  repository.SongCatalogProvider
-	recordCompletionSvc          *service.RecordCompletionService
-	masterProvider               userMasterProvider
-	firebaseDeleter              FirebaseUserDeleter
-	transactionManager           TransactionManager
-	goalRepo                     repository.GoalRepository
-	scorePercentiles             repository.ScorePercentileProvider
+	db                   repository.Executor
+	userRepo             repository.UserRepository
+	playerRepo           repository.PlayerRepository
+	playerRecordRepo     repository.PlayerRecordRepository
+	worldsendRecordRepo  repository.WorldsendRecordRepository
+	courseRepo           repository.CourseRepository
+	songRepo             repository.SongRepository
+	worldsendChartRepo   repository.WorldsendChartRepository
+	playerLockedSongRepo repository.PlayerLockedSongRepository
+	friendshipRepo       repository.FriendshipRepository
+	userUpdatedAtQuery   repository.UserUpdatedAtQueryService
+	songCatalog          repository.SongCatalogProvider
+	recordCompletionSvc  *service.RecordCompletionService
+	masterProvider       userMasterProvider
+	firebaseDeleter      FirebaseUserDeleter
+	transactionManager   TransactionManager
+	goalRepo             repository.GoalRepository
+	scorePercentiles     repository.ScorePercentileProvider
 }
 
 type userMasterProvider interface {
@@ -71,7 +70,6 @@ func NewUserUsecase(
 	friendshipRepo repository.FriendshipRepository,
 	firebaseDeleter FirebaseUserDeleter,
 	playerLockedSongRepo repository.PlayerLockedSongRepository,
-	overpowerDenominatorProvider repository.OverpowerDenominatorProvider,
 	userUpdatedAtQuery repository.UserUpdatedAtQueryService,
 	songCatalog repository.SongCatalogProvider,
 	courseRepo repository.CourseRepository,
@@ -83,25 +81,24 @@ func NewUserUsecase(
 		firebaseDeleter = noopFirebaseUserDeleter{}
 	}
 	return &userUsecase{
-		db:                           db,
-		userRepo:                     userRepo,
-		playerRepo:                   playerRepo,
-		playerRecordRepo:             playerRecordRepo,
-		worldsendRecordRepo:          worldsendRecordRepo,
-		courseRepo:                   courseRepo,
-		songRepo:                     songRepo,
-		worldsendChartRepo:           worldsendChartRepo,
-		playerLockedSongRepo:         playerLockedSongRepo,
-		friendshipRepo:               friendshipRepo,
-		overpowerDenominatorProvider: overpowerDenominatorProvider,
-		userUpdatedAtQuery:           userUpdatedAtQuery,
-		songCatalog:                  songCatalog,
-		recordCompletionSvc:          service.NewRecordCompletionService(),
-		masterProvider:               masterProvider,
-		firebaseDeleter:              firebaseDeleter,
-		transactionManager:           transactionManager,
-		goalRepo:                     goalRepo,
-		scorePercentiles:             scorePercentiles,
+		db:                   db,
+		userRepo:             userRepo,
+		playerRepo:           playerRepo,
+		playerRecordRepo:     playerRecordRepo,
+		worldsendRecordRepo:  worldsendRecordRepo,
+		courseRepo:           courseRepo,
+		songRepo:             songRepo,
+		worldsendChartRepo:   worldsendChartRepo,
+		playerLockedSongRepo: playerLockedSongRepo,
+		friendshipRepo:       friendshipRepo,
+		userUpdatedAtQuery:   userUpdatedAtQuery,
+		songCatalog:          songCatalog,
+		recordCompletionSvc:  service.NewRecordCompletionService(),
+		masterProvider:       masterProvider,
+		firebaseDeleter:      firebaseDeleter,
+		transactionManager:   transactionManager,
+		goalRepo:             goalRepo,
+		scorePercentiles:     scorePercentiles,
 	}
 }
 
@@ -986,16 +983,16 @@ func (s *userUsecase) getOptionalPlayer(ctx context.Context, user *entity.User) 
 }
 
 func (s *userUsecase) applyDynamicOverpowerPercent(ctx context.Context, player *UserPlayerOutput, playerID int) error {
-	if player == nil || player.Player == nil || player.Player.OverpowerValue == nil || s.overpowerDenominatorProvider == nil {
+	if player == nil || player.Player == nil || player.Player.OverpowerValue == nil || s.songCatalog == nil {
 		return nil
 	}
 
-	snapshot, err := s.overpowerDenominatorProvider.Snapshot(ctx)
+	catalog, err := s.songCatalog.Snapshot(ctx)
 	if err != nil {
 		return err
 	}
 
-	denominator := snapshot.GlobalTotal
+	denominator := catalog.OverpowerTotal()
 	if s.playerLockedSongRepo != nil {
 		lockedSongs, err := s.playerLockedSongRepo.ListByPlayerID(ctx, s.db, playerID)
 		if err != nil {
@@ -1004,19 +1001,14 @@ func (s *userUsecase) applyDynamicOverpowerPercent(ctx context.Context, player *
 		lockedSet := service.NewPlayerLockedSongSet(lockedSongs)
 		// 未解禁設定がない場合はどの楽曲も対象のままなので、全楽曲の分母走査を省略する。
 		if !lockedSet.IsEmpty() {
-			for songID, maxOP := range snapshot.SongMaxOP {
+			for songID, maxOP := range catalog.SongMaxOverpowers() {
 				switch {
 				case lockedSet.IsSongLocked(songID):
 					// 通常譜面群が未解禁の楽曲は分子にも残らないため、楽曲最大OPを分母から丸ごと除く。
-					denominator -= maxOP
+					denominator -= maxOP.All
 				case lockedSet.IsUltimaLocked(songID):
 					// ULTIMAだけが未解禁の楽曲は通常譜面の最大OPだけを残す。
-					maxOPWithoutUltima, ok := snapshot.SongMaxOPWithoutUltima[songID]
-					if !ok {
-						slog.WarnContext(ctx, "applyDynamicOverpowerPercent: locked Ultima song not found in snapshot.SongMaxOPWithoutUltima", "song_id", songID, "player_id", playerID)
-						continue
-					}
-					denominator -= maxOP - maxOPWithoutUltima
+					denominator -= maxOP.All - maxOP.WithoutUltima
 				}
 			}
 		}
