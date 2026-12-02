@@ -3,6 +3,7 @@ package transaction
 import (
 	"context"
 	"database/sql"
+	"errors"
 	"fmt"
 	"log/slog"
 
@@ -47,13 +48,13 @@ func (tm *transactionManager) run(ctx context.Context, opts *sql.TxOptions, f fu
 	defer func() {
 		if p := recover(); p != nil {
 			slog.DebugContext(ctx, "Rolling back transaction due to panic")
-			if rbErr := tx.Rollback(); rbErr != nil {
+			if rbErr := tx.Rollback(); rbErr != nil && !errors.Is(rbErr, sql.ErrTxDone) {
 				slog.ErrorContext(ctx, "Failed to rollback transaction after panic", "error", rbErr)
 			}
 			panic(p)
 		} else if err != nil {
 			slog.DebugContext(ctx, "Rolling back transaction due to error", "error", err)
-			if rbErr := tx.Rollback(); rbErr != nil {
+			if rbErr := tx.Rollback(); rbErr != nil && !errors.Is(rbErr, sql.ErrTxDone) {
 				slog.ErrorContext(ctx, "Failed to rollback transaction", "error", rbErr)
 			}
 		} else {
