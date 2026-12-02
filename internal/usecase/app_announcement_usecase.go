@@ -24,6 +24,7 @@ type AppAnnouncementInput struct {
 	StartsAt  time.Time
 	ExpiresAt time.Time
 	Pinned    bool
+	AutoPopup *bool
 }
 
 // AdminAppAnnouncementUsecase はADMIN専用のお知らせ管理を提供します。
@@ -78,7 +79,7 @@ func (u *appAnnouncementUsecase) Create(ctx context.Context, input AppAnnounceme
 	if err != nil {
 		return nil, err
 	}
-	announcement, err := restoreAppAnnouncementInput(id, input, 1)
+	announcement, err := restoreAppAnnouncementInput(id, input, 1, false)
 	if err != nil {
 		return nil, err
 	}
@@ -104,7 +105,7 @@ func (u *appAnnouncementUsecase) Update(ctx context.Context, id string, input Ap
 		if bumpRevision {
 			revision++
 		}
-		announcement, err = restoreAppAnnouncementInput(displayID.String(), input, revision)
+		announcement, err = restoreAppAnnouncementInput(displayID.String(), input, revision, current.AutoPopup)
 		if err != nil {
 			return err
 		}
@@ -136,11 +137,15 @@ func parseAppAnnouncementID(id string) (displayid.DisplayID, error) {
 
 // restoreAppAnnouncementInput は入力を検証し、検証エラーを入力エラーとして包みます。
 // id は採番済みまたは検証済みのため、ここでのエラーはすべて入力の誤りです。
-func restoreAppAnnouncementInput(id string, input AppAnnouncementInput, revision int) (*entity.AppAnnouncement, error) {
+func restoreAppAnnouncementInput(id string, input AppAnnouncementInput, revision int, defaultAutoPopup bool) (*entity.AppAnnouncement, error) {
 	announcement, err := entity.RestoreAppAnnouncement(id, input.Kind, input.Title, input.Body, input.TargetURL, input.StartsAt, input.ExpiresAt, revision)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrInvalidAppAnnouncementInput, err)
 	}
 	announcement.Pinned = input.Pinned
+	announcement.AutoPopup = defaultAutoPopup
+	if input.AutoPopup != nil {
+		announcement.AutoPopup = *input.AutoPopup
+	}
 	return announcement, nil
 }
