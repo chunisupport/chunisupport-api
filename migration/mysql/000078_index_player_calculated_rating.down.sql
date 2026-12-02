@@ -1,0 +1,1 @@
+DROP INDEX idx_players_calculated_player_rating ON players;

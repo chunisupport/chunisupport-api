@@ -19,6 +19,7 @@ import (
 )
 
 type stubPlayerRepositoryForPlayerData struct {
+	repository.PlayerRepository
 	foundPlayer *entity.Player
 	savedPlayer *entity.Player
 	saveCalls   int

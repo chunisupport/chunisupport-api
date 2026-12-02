@@ -209,6 +209,7 @@ func registerInternalUserRoutes(internal *echo.Group, handlers *Handlers, mw int
 	publicUsersGroup := internal.Group("/users")
 	publicUsersGroup.Use(mw.optionalFirebaseAuthReadOptimized, mw.anonymousRateLimit, mw.authenticatedReadRateLimit)
 	publicUsersGroup.GET("/:username/updated-at", handlers.User.GetUserUpdatedAt)
+	publicUsersGroup.GET("/:username/profile/rating-rank", handlers.User.GetUserRatingRank)
 	publicUsersGroup.GET("/:username/profile", handlers.User.GetUserProfile)
 	if cfg.FeatureFlags.Enabled(featureflag.ProfileComment) {
 		publicUsersGroup.GET("/:username/comment", handlers.UserProfileComment.Get)

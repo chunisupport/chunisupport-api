@@ -59,6 +59,7 @@ func (s *stubUserRepoForFav) Save(ctx context.Context, exec repository.Executor,
 }
 
 type stubPlayerRepoForFav struct {
+	repository.PlayerRepository
 	player *entity.Player
 	err    error
 }

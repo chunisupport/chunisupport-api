@@ -42,6 +42,20 @@ func (h *UserHandler) GetUserProfile(c *echo.Context) error {
 	return c.JSON(http.StatusOK, toUserProfileDTO(result))
 }
 
+// GetUserRatingRank は順位を表示する画面だけが集計を要求できるよう、プロフィールとは別に返します。
+func (h *UserHandler) GetUserRatingRank(c *echo.Context) error {
+	username, apiErr := handler.ValidateUsername(c.Param("username"))
+	if apiErr != nil {
+		return apiErr
+	}
+	rank, err := h.userUsecase.GetUserRatingRank(c.Request().Context(), username, handler.Requester(c))
+	if err != nil {
+		return h.handleUserProfileError(c.Request().Context(), err, username, "user rating rank")
+	}
+	c.Response().Header().Set(echo.HeaderCacheControl, "private, no-store")
+	return c.JSON(http.StatusOK, dto_internal.UserRatingRankDTO{RatingRank: rank})
+}
+
 // GetUserUpdatedAt はユーザー関連データの updated_at のみを返す軽量なハンドラです。
 func (h *UserHandler) GetUserUpdatedAt(c *echo.Context) error {
 	username, apiErr := handler.ValidateUsername(c.Param("username"))

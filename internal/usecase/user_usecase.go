@@ -18,6 +18,9 @@ type UserUsecase interface {
 	// 対象ユーザーが非公開設定の場合、閲覧者が本人または承認済みフレンドでなければ ErrUserPrivate を返します。
 	GetUserProfile(ctx context.Context, username string, requester *entity.User) (*UserProfileOutput, error)
 
+	// GetUserRatingRank はプロフィールを閲覧できる場合に計算レート順位を返します。
+	GetUserRatingRank(ctx context.Context, username string, requester *entity.User) (*int, error)
+
 	// GetUserUpdatedAt はユーザーのプロフィールとレコードの updated_at のうち新しい方を取得します。
 	// 対象ユーザーが非公開設定の場合、閲覧者が本人または承認済みフレンドでなければ ErrUserPrivate を返します。
 	GetUserUpdatedAt(ctx context.Context, username string, requester *entity.User) (*UserUpdatedAtOutput, error)
