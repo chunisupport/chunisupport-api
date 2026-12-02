@@ -2,6 +2,7 @@ package service
 
 import (
 	"cmp"
+	"math"
 	"slices"
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/constants"
@@ -118,5 +119,29 @@ func AggregateOfficialRating(best, newRecords []RatingSlotRecord) RatingStats {
 		PlayerRating: scaledAverage(bestSum+newSum, playerRatingSlotCount),
 		BestAverage:  scaledAverage(bestSum, len(bestRatings)),
 		NewAverage:   scaledAverage(newSum, len(newRatings)),
+	}
+}
+
+// PaddingRatingStatsBelow は表示用のレートと枠平均に矛盾が出ないよう、同じ合計から三値を算出します。
+func PaddingRatingStatsBelow(previousRating float64, bestAverage, newAverage *float64, extraSteps int) RatingStats {
+	const bestCount = constants.BestSlotMaxCount
+	const newCount = constants.NewSlotMaxCount
+	const aggregateUnitsPerRatingSum = aggregateRatingScale / ratingScale / int64(playerRatingSlotCount)
+
+	previousUnits := int64(math.Round(previousRating * float64(aggregateRatingScale)))
+	total := max(0, (previousUnits-1)/aggregateUnitsPerRatingSum-int64(extraSteps))
+	bestShare := float64(bestCount) / float64(playerRatingSlotCount)
+	if bestAverage != nil && newAverage != nil {
+		bestWeight := *bestAverage * bestCount
+		totalWeight := bestWeight + *newAverage*newCount
+		if totalWeight > 0 {
+			bestShare = bestWeight / totalWeight
+		}
+	}
+	bestSum := int64(math.Round(float64(total) * bestShare))
+	return RatingStats{
+		PlayerRating: scaledAverage(total, playerRatingSlotCount),
+		BestAverage:  scaledAverage(bestSum, bestCount),
+		NewAverage:   scaledAverage(total-bestSum, newCount),
 	}
 }
