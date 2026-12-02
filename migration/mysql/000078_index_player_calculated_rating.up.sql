@@ -1,0 +1,1 @@
+CREATE INDEX idx_players_calculated_player_rating ON players (calculated_player_rating);

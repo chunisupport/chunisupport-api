@@ -23,6 +23,8 @@ type PlayerRepository interface {
 	FindByUserID(ctx context.Context, exec Executor, userID int) (*entity.Player, error)
 	// FindByUserIDForUpdate はユーザーIDでプレイヤーを検索し、更新用に行ロックします。
 	FindByUserIDForUpdate(ctx context.Context, exec Executor, userID int) (*entity.Player, error)
+	// FindRatingRank は計算済みレートでの順位を返します。対象が未登録または未計算なら nil を返します。
+	FindRatingRank(ctx context.Context, exec Executor, playerID int) (*int, error)
 	// Save はプロフィール・公式指標・計算指標・取得日時をまとめて保存します。
 	// 既存集約は更新用検索で取得し、関連レコードの読み書きからSaveまで同じトランザクションでロックを保持します。
 	// 新規集約は所有ユーザーのロック、またはuser_idの一意制約で重複を防ぎます。

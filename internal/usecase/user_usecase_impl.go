@@ -119,6 +119,18 @@ func (s *userUsecase) GetUserProfile(ctx context.Context, username string, reque
 	}, nil
 }
 
+// GetUserRatingRank はプロフィールと順位で公開範囲がずれないよう、同じ閲覧判定を使います。
+func (s *userUsecase) GetUserRatingRank(ctx context.Context, username string, requester *entity.User) (*int, error) {
+	user, err := s.getAccessibleUser(ctx, username, requester)
+	if err != nil {
+		return nil, err
+	}
+	if user.PlayerID == nil {
+		return nil, nil
+	}
+	return s.playerRepo.FindRatingRank(ctx, s.db, *user.PlayerID)
+}
+
 // GetUserUpdatedAt はユーザーのプロフィールとレコードの updated_at のうち新しい方と、公開中の統計世代を返します。
 func (s *userUsecase) GetUserUpdatedAt(ctx context.Context, username string, requester *entity.User) (*UserUpdatedAtOutput, error) {
 	if s.userUpdatedAtQuery != nil {

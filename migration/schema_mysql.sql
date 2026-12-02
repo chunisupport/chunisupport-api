@@ -558,6 +558,7 @@ CREATE TABLE `players` (
   KEY `idx_players_possession_id` (`possession_id`),
   KEY `idx_players_player_name` (`player_name`),
   KEY `idx_players_team_code` (`team_code`),
+  KEY `idx_players_calculated_player_rating` (`calculated_player_rating`),
   CONSTRAINT `fk_players_user_id` FOREIGN KEY (`user_id`) REFERENCES `users` (`id`) ON DELETE CASCADE,
   CONSTRAINT `players_ibfk_1` FOREIGN KEY (`class_emblem_id`) REFERENCES `class_emblems` (`id`),
   CONSTRAINT `players_ibfk_2` FOREIGN KEY (`class_emblem_base_id`) REFERENCES `class_emblem_bases` (`id`),

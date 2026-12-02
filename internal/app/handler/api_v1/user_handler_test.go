@@ -17,6 +17,7 @@ import (
 )
 
 type mockV1UserUsecase struct {
+	usecase.UserUsecase
 	getUserProfileWithRecordsFunc func(ctx context.Context, username string, requester *entity.User) (*usecase.UserProfileWithRecordsOutput, error)
 	getUserProfileRatingViewFunc  func(ctx context.Context, username string, requester *entity.User) (*usecase.UserProfileRatingViewOutput, error)
 }

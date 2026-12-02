@@ -21,6 +21,7 @@ func TestUserHandler_閲覧者をusecaseに渡す(t *testing.T) {
 		extra              []any
 	}{
 		{"プロフィール", "GetUserProfile", "/", (*api_internal.UserHandler).GetUserProfile, nil},
+		{"レート順位", "GetUserRatingRank", "/", (*api_internal.UserHandler).GetUserRatingRank, nil},
 		{"更新日時", "GetUserUpdatedAt", "/", (*api_internal.UserHandler).GetUserUpdatedAt, nil},
 		{"レート", "GetUserProfileRatingView", "/", (*api_internal.UserHandler).GetUserRating, nil},
 		{"レコード", "GetUserProfileRecordView", "/", (*api_internal.UserHandler).GetUserRecord, nil},

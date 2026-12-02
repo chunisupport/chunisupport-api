@@ -19,6 +19,7 @@ import (
 )
 
 type stubPlayerLockedSongPlayerRepository struct {
+	repository.PlayerRepository
 	player              *entity.Player
 	lockedPlayer        *entity.Player
 	gotUserID           int
