@@ -109,6 +109,10 @@ const (
 	LogAttrRequestID          = "request_id"
 	VersionCacheReloadTimeout = 5 * time.Second
 
+	RatingNeighborLimit = 5
+	RatingDecimalPlaces = 4
+	RatingDecimalScale  = 10_000
+
 	// Goal関連の理論値計算定数
 	TheoreticalScore            = constants.TheoreticalScore
 	TheoreticalSingleRatingAdd  = int64(215)

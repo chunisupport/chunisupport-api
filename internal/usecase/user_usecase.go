@@ -18,6 +18,8 @@ type UserUsecase interface {
 	// 対象ユーザーが非公開設定の場合、閲覧者が本人または承認済みフレンドでなければ ErrUserPrivate を返します。
 	GetUserProfile(ctx context.Context, username string, requester *entity.User) (*UserProfileOutput, error)
 
+	// GetMyRatingNeighbors は認証ユーザー自身の順位とその前後を返します。
+	GetMyRatingNeighbors(ctx context.Context, userID int) (*MyRatingNeighborsOutput, error)
 	// GetUserRatingRank はプロフィールを閲覧できる場合に計算レート順位を返します。
 	GetUserRatingRank(ctx context.Context, username string, requester *entity.User) (*int, error)
 

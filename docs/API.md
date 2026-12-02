@@ -307,6 +307,7 @@ Content-Type: application/json
 | `/internal/friend-comparisons/:username/worldsend` | GET | Firebase Bearer | 承認済みフレンドとのWORLD'S ENDスコア比較 |
 | `/internal/player-data/temp` | POST | なし | 未ログインでプレイヤーデータを一時受付（gzip JSON） |
 | `/internal/player-data/commit` | POST | Firebase Bearer | 一時受付したプレイヤーデータを確定保存 |
+| `/internal/me/rating-rank/neighbors` | GET | Firebase Bearer | 自分の計算レート順位と前後のプレイヤーを取得 |
 | `/internal/me/goals` | GET | Firebase Bearer | 目標一覧を取得 |
 | `/internal/me/goals` | POST | Firebase Bearer | 目標を作成 |
 | `/internal/me/goals/order` | PUT | Firebase Bearer | 目標を並び替え |
@@ -3355,6 +3356,14 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
   - 404 Not Found (`user_not_found`): 存在しないユーザー、または閲覧できない非公開ユーザー
   - 429 Too Many Requests (`too_many_requests`): レート制限超過
   - 500 Internal Server Error (`internal_error`): 取得失敗
+
+### GET `/internal/me/rating-rank/neighbors`
+
+- **認証**は Firebase Bearer 必須です。認証した本人が基準です。
+- **レスポンス**の `self` に本人の行、`above` と `below` に前後の行の配列を返します。行の例は `{"rank":1234,"calculated_rating":"16.4216","best_average":"16.5000","new_average":"16.3040","username":"example","player_name":"EXAMPLE"}` です。計算レートと枠平均は小数点以下4桁の文字列です。保存済みの枠平均がない場合、その項目は `null` です。
+- `above` と `below` は計算レートの降順で、本人の前後それぞれ最大5人を返します。同レートは同順位で、表示順は固定です。
+- 閲覧権限のないプレイヤーと下側の補完行は、同じ形式で順位、計算レート、ベスト枠平均、新曲枠平均を返します。ユーザー名とプレイヤー名は省略します。`below` は補完を含めて常に5行です。
+- 本人がプレイヤー未連携またはレート未計算の場合は `{"self":null,"above":[],"below":[]}` を返します。
 
 ### GET `/internal/users/:username/profile/rating-rank`
 

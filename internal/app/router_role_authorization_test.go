@@ -44,6 +44,7 @@ func routeRolePolicies() map[string]string {
 		"GET /internal/me":                                                   "",
 		"GET /internal/me/player-data/latest-update":                         "",
 		"GET /internal/me/player-data/updates":                               "",
+		"GET /internal/me/rating-rank/neighbors":                             "",
 		"GET /internal/me/goals":                                             "",
 		"GET /internal/me/goal-groups":                                       "",
 		"GET /internal/me/record-filters":                                    "",
