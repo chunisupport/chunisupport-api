@@ -209,16 +209,16 @@ Playerの既存データは、同一トランザクション内で更新用検�
 
 ## テスト
 
-Go Task と Docker が使えるローカル環境では、次のコマンドで MySQL 8.4 を一時起動して全テストを実行します。テスト終了時にコンテナを削除します。
+全テストの実行には MySQL 8.4 が必要です。Docker が使えるローカル環境では、次のコマンドで MySQL 8.4 を一時起動できます。
 
 ```bash
-task test:mysql
+docker run --rm -d --name chunisupport-test-mysql -e MYSQL_ROOT_PASSWORD=local-ci-test-only -e MYSQL_ROOT_HOST=% --tmpfs /var/lib/mysql -p 127.0.0.1:3307:3306 mysql:8.4
 ```
 
-検証用の MySQL 8.4 が稼働済みなら、接続先を `TEST_MYSQL_DSN` に指定できます。Go Task を使わずに実行する場合は、次のコマンドを使います。
+起動を待ってから、接続先を `TEST_MYSQL_DSN` に指定して全テストを実行します。稼働済みの MySQL 8.4 を使う場合も同じです。終わったら `docker rm -f chunisupport-test-mysql` でコンテナを削除します。
 
 ```bash
-TEST_MYSQL_DSN='user:password@tcp(127.0.0.1:3306)/' go test -count=1 -timeout=20m ./...
+TEST_MYSQL_DSN='root:local-ci-test-only@tcp(127.0.0.1:3307)/' go test -count=1 -timeout=20m ./...
 ```
 
 テストごとに専用データベースを作り、`migration/mysql` の全 up マイグレーションを適用します。終了時には作成したデータベースを削除します。接続ユーザーにはデータベースの作成・削除、マイグレーションの適用（EVENT を含む）、並行更新テスト用の `performance_schema.data_lock_waits` / `data_locks` の参照権限が必要です。CI も専用の MySQL 8.4 サービスで全テストを実行します。
