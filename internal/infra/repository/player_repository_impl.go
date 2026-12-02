@@ -18,25 +18,32 @@ func NewPlayerRepository() repository.PlayerRepository {
 	return &playerRepository{}
 }
 
-// FindRatingRank は同じレートのプレイヤーを同順位にするため、対象より高いレートだけを数えます。
-func (r *playerRepository) FindRatingRank(ctx context.Context, exec repository.Executor, playerID int) (*int, error) {
+// FindProfileRanks は各指標で対象より高い値だけを数え、同値を同順位にします。
+func (r *playerRepository) FindProfileRanks(ctx context.Context, exec repository.Executor, playerID int) (repository.PlayerProfileRanks, error) {
 	const query = `
-		SELECT (
-			SELECT COUNT(*) + 1
-			FROM players
-			WHERE calculated_player_rating > target.calculated_player_rating
-		)
+		SELECT
+			CASE WHEN target.calculated_player_rating IS NOT NULL THEN (
+				SELECT COUNT(*) + 1 FROM players
+				WHERE calculated_player_rating > target.calculated_player_rating
+			) END AS rating_rank,
+			CASE WHEN target.overpower_value IS NOT NULL THEN (
+				SELECT COUNT(*) + 1 FROM players
+				WHERE overpower_value > target.overpower_value
+			) END AS overpower_rank
 		FROM players AS target
-		WHERE target.id = ? AND target.calculated_player_rating IS NOT NULL
+		WHERE target.id = ?
 	`
-	var rank int
-	if err := exec.GetContext(ctx, &rank, query, playerID); err != nil {
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, nil
-		}
-		return nil, err
+	var row struct {
+		RatingRank    *int `db:"rating_rank"`
+		OverpowerRank *int `db:"overpower_rank"`
 	}
-	return &rank, nil
+	if err := exec.GetContext(ctx, &row, query, playerID); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return repository.PlayerProfileRanks{}, nil
+		}
+		return repository.PlayerProfileRanks{}, err
+	}
+	return repository.PlayerProfileRanks(row), nil
 }
 
 // FindByID はIDでプレイヤーを検索します。関連する全てのフィールドを含むエンティティを返します。

@@ -48,12 +48,15 @@ func (h *UserHandler) GetUserRatingRank(c *echo.Context) error {
 	if apiErr != nil {
 		return apiErr
 	}
-	rank, err := h.userUsecase.GetUserRatingRank(c.Request().Context(), username, handler.Requester(c))
+	ranks, err := h.userUsecase.GetUserRatingRank(c.Request().Context(), username, handler.Requester(c))
 	if err != nil {
 		return h.handleUserProfileError(c.Request().Context(), err, username, "user rating rank")
 	}
 	c.Response().Header().Set(echo.HeaderCacheControl, "private, no-store")
-	return c.JSON(http.StatusOK, dto_internal.UserRatingRankDTO{RatingRank: rank})
+	return c.JSON(http.StatusOK, dto_internal.UserRatingRankDTO{
+		RatingRank:    ranks.RatingRank,
+		OverpowerRank: ranks.OverpowerRank,
+	})
 }
 
 // GetUserUpdatedAt はユーザー関連データの updated_at のみを返す軽量なハンドラです。

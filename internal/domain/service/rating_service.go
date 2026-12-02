@@ -10,7 +10,7 @@ import (
 const (
 	ratingScale          = int64(100)
 	aggregateRatingScale = int64(10_000)
-	overpowerScale       = int64(1_000)
+	overpowerScale       = int64(constants.OverpowerDecimalScale)
 	percentScale         = int64(100_000)
 )
 
@@ -136,7 +136,7 @@ func calcSingleOverpowerThousandths(score uint32, chartConst float64, comboLampI
 
 	unit := int64(50)
 	if score >= 975_000 {
-		unit = 5
+		unit = constants.OverpowerMinStep
 	}
 	return max(overpower/unit*unit, 0)
 }
