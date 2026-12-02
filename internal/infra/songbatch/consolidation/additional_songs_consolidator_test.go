@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/chunisupport/chunisupport-api/internal/infra/songbatch/songchart"
+	"github.com/chunisupport/chunisupport-api/internal/infra/songbatch/songchart/songcharttest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -13,7 +14,7 @@ import (
 func TestAdditionalSongsConsolidator_BulkUpsertSongs_分割と既存値保持(t *testing.T) {
 	// Given
 	ctx := context.Background()
-	workspace, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{DSN: "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)"})
+	workspace, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{Genres: songcharttest.Genres(), Difficulties: songcharttest.Difficulties(), DSN: "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)"})
 	require.NoError(t, err)
 	defer workspace.Close()
 	_, err = workspace.DB().ExecContext(ctx, `
@@ -63,7 +64,7 @@ func TestAdditionalSongsConsolidator_BulkUpsertSongs_分割と既存値保持(t 
 func TestAdditionalSongsConsolidator_BulkUpsertCharts_未設定ノーツを保持する(t *testing.T) {
 	// Given
 	ctx := context.Background()
-	workspace, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{DSN: "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)"})
+	workspace, err := songchart.NewSongChartWorkspace(ctx, songchart.Config{Genres: songcharttest.Genres(), Difficulties: songcharttest.Difficulties(), DSN: "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)"})
 	require.NoError(t, err)
 	defer workspace.Close()
 	_, err = workspace.DB().ExecContext(ctx, `

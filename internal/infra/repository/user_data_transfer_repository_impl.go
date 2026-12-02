@@ -1,14 +1,11 @@
 package repository
 
 import (
-	"bytes"
-	"compress/gzip"
 	"context"
 	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"time"
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
@@ -17,6 +14,7 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/playername"
 	"github.com/chunisupport/chunisupport-api/internal/info"
 	"github.com/chunisupport/chunisupport-api/internal/usecase"
+	"github.com/chunisupport/chunisupport-api/internal/utils"
 	"github.com/jmoiron/sqlx"
 )
 
@@ -359,7 +357,10 @@ func (r *userDataTransferRepository) exportRecordFilters(ctx context.Context, ex
 		return err
 	}
 	for _, row := range rows {
-		raw, err := gunzipTransferFilter(row.Value)
+		raw, err := utils.GunzipBytes(row.Value, info.RecordFilterMaxPayloadBytes)
+		if errors.Is(err, utils.ErrGunzipSizeExceeded) {
+			return fmt.Errorf("record filter exceeds size limit: %w", err)
+		}
 		if err != nil {
 			return err
 		}
@@ -386,22 +387,6 @@ func transferUTCOptional(value *time.Time) *time.Time {
 	}
 	normalized := transferUTC(*value)
 	return &normalized
-}
-
-func gunzipTransferFilter(value []byte) ([]byte, error) {
-	reader, err := gzip.NewReader(bytes.NewReader(value))
-	if err != nil {
-		return nil, err
-	}
-	defer reader.Close()
-	raw, err := io.ReadAll(io.LimitReader(reader, int64(info.RecordFilterMaxPayloadBytes)+1))
-	if err != nil {
-		return nil, err
-	}
-	if len(raw) > info.RecordFilterMaxPayloadBytes {
-		return nil, fmt.Errorf("record filter exceeds size limit")
-	}
-	return raw, nil
 }
 
 var _ domainrepo.UserDataTransferRepository = (*userDataTransferRepository)(nil)

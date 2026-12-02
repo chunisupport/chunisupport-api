@@ -8,50 +8,15 @@ import (
 	domainrepo "github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/chunisupport/chunisupport-api/internal/info"
 	"github.com/chunisupport/chunisupport-api/internal/testutil/mysqltest"
-	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func TestSavePlayerDataSQLite_差分書き込み(t *testing.T) {
-	db := setupTestDB(t)
-	defer db.Close()
-	testRecordWrites(t, db)
-}
-
-// 本番と同じON UPDATEを持つMySQLでも、SQLiteと共通の保存契約を検証します。
 func TestSavePlayerDataMySQL_差分書き込み(t *testing.T) {
 	db := mysqltest.NewDatabase(t, "")
-	db.SetMaxOpenConns(1)
-	_, err := db.Exec("SET timestamp = ?", time.Date(2026, 11, 12, 0, 0, 0, 0, time.UTC).Unix())
-	require.NoError(t, err)
-	testRecordWrites(t, db)
-}
-
-func setupRecordWriteTables(t *testing.T, db *sqlx.DB) {
-	t.Helper()
-	// 他のマスタに依存しない最小テーブルで、書き込み内容とトランザクション境界を検証します。
-	_, err := db.Exec(`DROP TABLE IF EXISTS player_records; DROP TABLE IF EXISTS player_worldsend_records;
- CREATE TABLE player_records (
- player_id INTEGER NOT NULL, chart_id INTEGER NOT NULL, score INTEGER NOT NULL,
- clear_lamp_id INTEGER NOT NULL, combo_lamp_id INTEGER NOT NULL, full_chain_id INTEGER NOT NULL,
- slot_id INTEGER NOT NULL, slot_order INTEGER, updated_at TIMESTAMP NOT NULL,
- PRIMARY KEY(player_id,chart_id));
- CREATE TABLE player_worldsend_records (
- player_id INTEGER NOT NULL, worldsend_chart_id INTEGER NOT NULL, score INTEGER NOT NULL,
- clear_lamp_id INTEGER NOT NULL, combo_lamp_id INTEGER NOT NULL, full_chain_id INTEGER NOT NULL,
- updated_at TIMESTAMP NOT NULL, PRIMARY KEY(player_id,worldsend_chart_id));`)
-	require.NoError(t, err)
-	if db.DriverName() == "mysql" {
-		_, err = db.Exec(`ALTER TABLE player_records MODIFY updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP;
-  ALTER TABLE player_worldsend_records MODIFY updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP;`)
-		require.NoError(t, err)
-	}
-}
-
-func testRecordWrites(t *testing.T, db *sqlx.DB) {
-	t.Helper()
-	setupRecordWriteTables(t, db)
+	seedPlayers(t, db, 10, 20)
+	seedCharts(t, db, 101, 102, 103, 104, 999)
+	seedWorldsendCharts(t, db, 201, 202)
 	ctx := context.Background()
 	repo := NewPlayerDataRepository(db)
 	before := time.Date(2026, 9, 1, 10, 0, 0, 0, time.UTC)
@@ -120,7 +85,7 @@ func testRecordWrites(t *testing.T, db *sqlx.DB) {
 	newRow := full[0]
 	newRow.ChartID = 999
 	err = repo.SavePlayerData(ctx, tx, domainrepo.PlayerDataSaveInput{FullRecordsToInsert: []domainrepo.PlayerRecordForUpsert{newRow}, WorldsendRecordsToUpdate: []domainrepo.WorldsendRecordForUpsert{changedWE}})
-	require.Error(t, err)
+	require.ErrorContains(t, err, "player_worldsend_records")
 	require.NoError(t, tx.Rollback())
 	var count int
 	require.NoError(t, db.Get(&count, "SELECT COUNT(*) FROM player_records WHERE chart_id = 999"))
@@ -133,17 +98,23 @@ func testRecordWrites(t *testing.T, db *sqlx.DB) {
 
 func TestSavePlayerDataMySQL_チャンク境界(t *testing.T) {
 	db := mysqltest.NewDatabase(t, "")
-	setupRecordWriteTables(t, db)
+	seedPlayers(t, db, 1)
 	ctx := context.Background()
 	repo := NewPlayerDataRepository(db)
 	full := make([]domainrepo.PlayerRecordForUpsert, info.BulkInsertChunkSize+1)
 	we := make([]domainrepo.WorldsendRecordForUpsert, len(full))
 	slots := make([]domainrepo.PlayerRecordSlotUpdate, len(full))
+	chartIDs := make([]int, len(full))
+	worldsendIDs := make([]int, len(we))
 	for i := range full {
-		full[i] = domainrepo.PlayerRecordForUpsert{PlayerID: 1, ChartID: i + 1, State: domainrepo.PlayerRecordState{Score: 1, SlotID: 1, UpdatedAt: time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)}}
-		we[i] = domainrepo.WorldsendRecordForUpsert{PlayerID: 1, ChartID: i + 1, State: domainrepo.WorldsendRecordState{Score: 1, UpdatedAt: full[i].State.UpdatedAt}}
-		slots[i] = domainrepo.PlayerRecordSlotUpdate{PlayerID: 1, ChartID: i + 1, SlotID: 3, SlotOrder: new(i + 1)}
+		chartIDs[i] = i + 1
+		worldsendIDs[i] = len(full) + i + 1
+		full[i] = domainrepo.PlayerRecordForUpsert{PlayerID: 1, ChartID: chartIDs[i], State: domainrepo.PlayerRecordState{Score: 1, ClearLampID: 1, ComboLampID: 1, FullChainID: 1, SlotID: 1, UpdatedAt: time.Date(2026, 9, 1, 0, 0, 0, 0, time.UTC)}}
+		we[i] = domainrepo.WorldsendRecordForUpsert{PlayerID: 1, ChartID: worldsendIDs[i], State: domainrepo.WorldsendRecordState{Score: 1, ClearLampID: 1, ComboLampID: 1, FullChainID: 1, UpdatedAt: full[i].State.UpdatedAt}}
+		slots[i] = domainrepo.PlayerRecordSlotUpdate{PlayerID: 1, ChartID: i + 1, SlotID: 3, SlotOrder: new(i%255 + 1)}
 	}
+	seedCharts(t, db, chartIDs...)
+	seedWorldsendCharts(t, db, worldsendIDs...)
 	tx, err := db.BeginTxx(ctx, nil)
 	require.NoError(t, err)
 	defer tx.Rollback()
@@ -156,7 +127,7 @@ func TestSavePlayerDataMySQL_チャンク境界(t *testing.T) {
 	require.NoError(t, repo.SavePlayerData(ctx, tx, domainrepo.PlayerDataSaveInput{FullRecordSlotsToUpdate: slots}))
 	require.NoError(t, tx.Commit())
 	var count int
-	require.NoError(t, db.Get(&count, "SELECT COUNT(*) FROM player_records WHERE score=2 AND slot_id=3 AND slot_order=chart_id"))
+	require.NoError(t, db.Get(&count, "SELECT COUNT(*) FROM player_records WHERE score=2 AND slot_id=3 AND slot_order=MOD(chart_id - 1, 255) + 1"))
 	assert.Equal(t, len(full), count)
 	require.NoError(t, db.Get(&count, "SELECT COUNT(*) FROM player_worldsend_records WHERE score=2"))
 	assert.Equal(t, len(we), count)

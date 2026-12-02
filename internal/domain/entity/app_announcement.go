@@ -56,6 +56,9 @@ type AppAnnouncement struct {
 	ExpiresAt time.Time
 	// Revision は閉じた利用者にも再表示させたいときに運営が増やす値です。
 	Revision int
+	// Pinned が true のお知らせは利用者が閉じられません（アンケートなど必ず目に入れたい告知用）。
+	// 検証が不要な値のため、RestoreAppAnnouncement の引数にせず復元後に設定します。
+	Pinned bool
 }
 
 // RestoreAppAnnouncement はお知らせを検証して生成・復元します。

@@ -8,17 +8,14 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/chunisupport/chunisupport-api/internal/infra/models"
-	"github.com/jmoiron/sqlx"
 )
 
 // playerRepository は PlayerRepository の実装です。
-type playerRepository struct {
-	db *sqlx.DB
-}
+type playerRepository struct{}
 
 // NewPlayerRepository は PlayerRepository の実装を生成します。
-func NewPlayerRepository(db *sqlx.DB) repository.PlayerRepository {
-	return &playerRepository{db: db}
+func NewPlayerRepository() repository.PlayerRepository {
+	return &playerRepository{}
 }
 
 // FindByID はIDでプレイヤーを検索します。関連する全てのフィールドを含むエンティティを返します。
@@ -43,7 +40,7 @@ func (r *playerRepository) findByID(ctx context.Context, exec repository.Executo
 		FROM players
 		WHERE id = ?
 	`
-	if forUpdate && r.db.DriverName() != "sqlite" {
+	if forUpdate {
 		query += " FOR UPDATE"
 	}
 	var playerModel models.PlayerModel
@@ -124,39 +121,6 @@ func (r *playerRepository) FindByIDWithHonors(ctx context.Context, exec reposito
 	return result, nil
 }
 
-// FindHonorsByPlayerID はプレイヤーIDで称号情報を取得します。スロット順（1,2,3）でソートされます。
-func (r *playerRepository) FindHonorsByPlayerID(ctx context.Context, exec repository.Executor, playerID int) ([]*entity.PlayerHonor, error) {
-	query := `
-		SELECT ph.slot, h.name, ht.name AS type_name, NULLIF(h.image_url, '') AS image_url
-		FROM player_honors ph
-		INNER JOIN honors h ON ph.honor_id = h.id
-		INNER JOIN honor_types ht ON h.honor_type_id = ht.id
-		WHERE ph.player_id = ?
-		ORDER BY ph.slot
-	`
-	var rows []struct {
-		Slot     int     `db:"slot"`
-		Name     string  `db:"name"`
-		TypeName string  `db:"type_name"`
-		ImageURL *string `db:"image_url"`
-	}
-	if err := exec.SelectContext(ctx, &rows, query, playerID); err != nil {
-		return nil, err
-	}
-
-	var honors []*entity.PlayerHonor
-	for _, h := range rows {
-		honors = append(honors, &entity.PlayerHonor{
-			Slot:     h.Slot,
-			Name:     h.Name,
-			TypeName: h.TypeName,
-			ImageURL: h.ImageURL,
-		})
-	}
-
-	return honors, nil
-}
-
 // FindByUserID はユーザーIDでプレイヤーを検索します。見つからない場合は(nil, nil)を返します。
 func (r *playerRepository) FindByUserID(ctx context.Context, exec repository.Executor, userID int) (*entity.Player, error) {
 	return r.findByUserID(ctx, exec, userID, false)
@@ -180,7 +144,7 @@ func (r *playerRepository) findByUserID(ctx context.Context, exec repository.Exe
 		FROM players
 		WHERE user_id = ?
 	`
-	if forUpdate && r.db.DriverName() != "sqlite" {
+	if forUpdate {
 		query += " FOR UPDATE"
 	}
 	var playerModel models.PlayerModel
@@ -241,7 +205,7 @@ func (r *playerRepository) update(ctx context.Context, exec repository.Executor,
 		if err := insertPlayerMetricHistory(ctx, exec, *history); err != nil {
 			return err
 		}
-		if err := prunePlayerMetricHistories(ctx, exec, r.db.DriverName(), player.ID); err != nil {
+		if err := prunePlayerMetricHistories(ctx, exec, player.ID); err != nil {
 			return err
 		}
 	}

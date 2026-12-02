@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/songbatch"
+	"github.com/chunisupport/chunisupport-api/internal/infra/songbatch/songchart/songcharttest"
 
 	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/assert"
@@ -17,7 +18,7 @@ import (
 
 func TestBulkSyncSongUnlockRequired(t *testing.T) {
 	ctx := context.Background()
-	ws, err := NewSongChartWorkspace(ctx, Config{DSN: "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)"})
+	ws, err := NewSongChartWorkspace(ctx, Config{Genres: songcharttest.Genres(), Difficulties: songcharttest.Difficulties(), DSN: "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)"})
 	require.NoError(t, err)
 	defer ws.Close()
 	_, err = ws.DB().ExecContext(ctx, `ALTER TABLE songs ADD COLUMN name_folder_id INTEGER NOT NULL DEFAULT 17`)
@@ -171,7 +172,9 @@ func TestNewSongChartWorkspace(t *testing.T) {
 
 	ctx := context.Background()
 	ws, err := NewSongChartWorkspace(ctx, Config{
-		DSN: "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
+		Genres:       songcharttest.Genres(),
+		Difficulties: songcharttest.Difficulties(),
+		DSN:          "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
 	})
 	if err != nil {
 		t.Fatalf("failed to create workspace: %v", err)
@@ -224,7 +227,7 @@ func TestNewSongChartWorkspace_デフォルトDSNも接続数を1に制限する
 	ctx := context.Background()
 
 	// When
-	ws, err := NewSongChartWorkspace(ctx, Config{})
+	ws, err := NewSongChartWorkspace(ctx, Config{Genres: songcharttest.Genres(), Difficulties: songcharttest.Difficulties()})
 	require.NoError(t, err)
 	defer ws.Close()
 
@@ -234,13 +237,30 @@ func TestNewSongChartWorkspace_デフォルトDSNも接続数を1に制限する
 	assert.NoError(t, err)
 }
 
+func TestNewSongChartWorkspace_MySQLから渡したジャンルを外部キーの参照先にする(t *testing.T) {
+	// Given: MySQL に新ジャンル（ID 8）が追加された状態
+	ctx := context.Background()
+	genres := append(songcharttest.Genres(), songbatch.Genre{ID: 8, Name: "新ジャンル"})
+
+	// When
+	ws, err := NewSongChartWorkspace(ctx, Config{Genres: genres, Difficulties: songcharttest.Difficulties()})
+	require.NoError(t, err)
+	defer ws.Close()
+	_, err = ws.DB().ExecContext(ctx, `INSERT INTO songs (display_id, title, artist, genre_id, official_idx) VALUES ('new-genre', 'Title', 'Artist', 8, 'NEW')`)
+
+	// Then: 新ジャンルの楽曲も外部キー違反にならない
+	assert.NoError(t, err)
+}
+
 // TestLoadWorkspaceSongs はワークスペースからの楽曲読み込みを確認
 func TestLoadWorkspaceSongs(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
 	ws, err := NewSongChartWorkspace(ctx, Config{
-		DSN: "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
+		Genres:       songcharttest.Genres(),
+		Difficulties: songcharttest.Difficulties(),
+		DSN:          "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
 	})
 	if err != nil {
 		t.Fatalf("failed to create workspace: %v", err)
@@ -286,7 +306,9 @@ func TestLoadWorkspaceCharts(t *testing.T) {
 	// Given: NULL・0・実際の値が区別できる3件の譜面を用意する
 	ctx := context.Background()
 	ws, err := NewSongChartWorkspace(ctx, Config{
-		DSN: "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
+		Genres:       songcharttest.Genres(),
+		Difficulties: songcharttest.Difficulties(),
+		DSN:          "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
 	})
 	require.NoError(t, err)
 	defer ws.Close()
@@ -555,7 +577,7 @@ func TestResolveChartUpdatePreservesComplementaryValuesWhileApplyingValidUpdate(
 func TestBulkUpdateMySQLSongs_PreservesExistingReadingWhenSourceIsEmpty(t *testing.T) {
 	// Given
 	ctx := context.Background()
-	ws, err := NewSongChartWorkspace(ctx, Config{DSN: "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)"})
+	ws, err := NewSongChartWorkspace(ctx, Config{Genres: songcharttest.Genres(), Difficulties: songcharttest.Difficulties(), DSN: "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)"})
 	require.NoError(t, err)
 	defer ws.Close()
 	_, err = ws.DB().ExecContext(ctx, `
@@ -815,7 +837,9 @@ func TestBulkUpdateMySQLWorldsendCharts_PreservesExistingNotesDesigner(t *testin
 
 	ctx := context.Background()
 	ws, err := NewSongChartWorkspace(ctx, Config{
-		DSN: "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
+		Genres:       songcharttest.Genres(),
+		Difficulties: songcharttest.Difficulties(),
+		DSN:          "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
 	})
 	if err != nil {
 		t.Fatalf("ワークスペースの作成に失敗しました: %v", err)
@@ -867,7 +891,9 @@ func TestBulkUpdateMySQLSongs_PreservesExistingWikiPageTitle(t *testing.T) {
 
 	ctx := context.Background()
 	ws, err := NewSongChartWorkspace(ctx, Config{
-		DSN: "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
+		Genres:       songcharttest.Genres(),
+		Difficulties: songcharttest.Difficulties(),
+		DSN:          "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
 	})
 	if err != nil {
 		t.Fatalf("ワークスペースの作成に失敗しました: %v", err)
@@ -911,11 +937,11 @@ func TestSyncToMySQLResolvesNameFolderIDsFromDatabase(t *testing.T) {
 	t.Parallel()
 
 	ctx := context.Background()
-	source, err := NewSongChartWorkspace(ctx, Config{DSN: "file:" + t.Name() + "_source?mode=memory&cache=shared&_pragma=foreign_keys(ON)"})
+	source, err := NewSongChartWorkspace(ctx, Config{Genres: songcharttest.Genres(), Difficulties: songcharttest.Difficulties(), DSN: "file:" + t.Name() + "_source?mode=memory&cache=shared&_pragma=foreign_keys(ON)"})
 	require.NoError(t, err)
 	defer source.Close()
 
-	target, err := NewSongChartWorkspace(ctx, Config{DSN: "file:" + t.Name() + "_target?mode=memory&cache=shared&_pragma=foreign_keys(ON)"})
+	target, err := NewSongChartWorkspace(ctx, Config{Genres: songcharttest.Genres(), Difficulties: songcharttest.Difficulties(), DSN: "file:" + t.Name() + "_target?mode=memory&cache=shared&_pragma=foreign_keys(ON)"})
 	require.NoError(t, err)
 	defer target.Close()
 
@@ -1018,11 +1044,11 @@ func TestSyncToMySQLFillMissingReleaseDate(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Given
 			ctx := context.Background()
-			source, err := NewSongChartWorkspace(ctx, Config{DSN: "file:" + strings.ReplaceAll(t.Name(), "/", "_") + "_source?mode=memory&cache=shared&_pragma=foreign_keys(ON)"})
+			source, err := NewSongChartWorkspace(ctx, Config{Genres: songcharttest.Genres(), Difficulties: songcharttest.Difficulties(), DSN: "file:" + strings.ReplaceAll(t.Name(), "/", "_") + "_source?mode=memory&cache=shared&_pragma=foreign_keys(ON)"})
 			require.NoError(t, err)
 			defer source.Close()
 
-			target, err := NewSongChartWorkspace(ctx, Config{DSN: "file:" + strings.ReplaceAll(t.Name(), "/", "_") + "_target?mode=memory&cache=shared&_pragma=foreign_keys(ON)"})
+			target, err := NewSongChartWorkspace(ctx, Config{Genres: songcharttest.Genres(), Difficulties: songcharttest.Difficulties(), DSN: "file:" + strings.ReplaceAll(t.Name(), "/", "_") + "_target?mode=memory&cache=shared&_pragma=foreign_keys(ON)"})
 			require.NoError(t, err)
 			defer target.Close()
 
@@ -1080,10 +1106,10 @@ func createSongCatalogRevisionTable(ctx context.Context, t *testing.T, db *sqlx.
 func TestSyncToMySQL_同じトランザクションで楽曲カタログの世代を進める(t *testing.T) {
 	// Given
 	ctx := context.Background()
-	source, err := NewSongChartWorkspace(ctx, Config{DSN: "file:" + t.Name() + "_source?mode=memory&cache=shared&_pragma=foreign_keys(ON)"})
+	source, err := NewSongChartWorkspace(ctx, Config{Genres: songcharttest.Genres(), Difficulties: songcharttest.Difficulties(), DSN: "file:" + t.Name() + "_source?mode=memory&cache=shared&_pragma=foreign_keys(ON)"})
 	require.NoError(t, err)
 	defer source.Close()
-	target, err := NewSongChartWorkspace(ctx, Config{DSN: "file:" + t.Name() + "_target?mode=memory&cache=shared&_pragma=foreign_keys(ON)"})
+	target, err := NewSongChartWorkspace(ctx, Config{Genres: songcharttest.Genres(), Difficulties: songcharttest.Difficulties(), DSN: "file:" + t.Name() + "_target?mode=memory&cache=shared&_pragma=foreign_keys(ON)"})
 	require.NoError(t, err)
 	defer target.Close()
 	_, err = target.DB().ExecContext(ctx, `ALTER TABLE songs ADD COLUMN name_folder_id INTEGER NOT NULL DEFAULT 17`)

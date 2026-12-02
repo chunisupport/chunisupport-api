@@ -97,12 +97,13 @@ func TestAppAnnouncementUsecase_Create(t *testing.T) {
 	uc := &appAnnouncementUsecase{repo: repo, clock: fixedClock{}}
 
 	// When
-	got, err := uc.Create(context.Background(), AppAnnouncementInput{Kind: "message", Title: "お知らせ", Body: &body, StartsAt: startsAt, ExpiresAt: startsAt.Add(time.Hour)})
+	got, err := uc.Create(context.Background(), AppAnnouncementInput{Kind: "message", Title: "お知らせ", Body: &body, StartsAt: startsAt, ExpiresAt: startsAt.Add(time.Hour), Pinned: true})
 
 	// Then: IDを採番し、revision 1 で保存する
 	require.NoError(t, err)
 	assert.True(t, got.DisplayID.IsValid())
 	assert.Equal(t, 1, got.Revision)
+	assert.True(t, got.Pinned)
 	assert.Same(t, got, repo.saved)
 }
 

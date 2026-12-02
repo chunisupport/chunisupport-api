@@ -10,15 +10,13 @@ import (
 	domainrepo "github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/username"
 	"github.com/chunisupport/chunisupport-api/internal/info"
-	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 func TestUserRepositorySaveProtectsFirebaseUIDFromPartialEntity(t *testing.T) {
 	// Given
-	db := setupUserRepositoryTestDB(t)
-	defer db.Close()
+	db := setupTestDB(t)
 	ctx := context.Background()
 
 	_, err := db.Exec(`
@@ -52,8 +50,7 @@ func TestUserRepositorySaveProtectsFirebaseUIDFromPartialEntity(t *testing.T) {
 
 func TestUserRepositorySaveUpdatesMutableFieldsWhenFirebaseUIDMatches(t *testing.T) {
 	// Given
-	db := setupUserRepositoryTestDB(t)
-	defer db.Close()
+	db := setupTestDB(t)
 	ctx := context.Background()
 	existingUID := "linked-uid"
 
@@ -92,8 +89,7 @@ func TestUserRepositorySaveUpdatesMutableFieldsWhenFirebaseUIDMatches(t *testing
 
 func TestUserRepositorySaveProtectsAccountTypeIDFromPartialEntity(t *testing.T) {
 	// Given
-	db := setupUserRepositoryTestDB(t)
-	defer db.Close()
+	db := setupTestDB(t)
 	ctx := context.Background()
 
 	_, err := db.Exec(`
@@ -125,13 +121,10 @@ func TestUserRepositorySaveProtectsAccountTypeIDFromPartialEntity(t *testing.T) 
 
 func TestUserRepositorySaveUpdatesAccountTypeFromPersistedAggregate(t *testing.T) {
 	// Given
-	db := setupUserRepositoryTestDB(t)
-	defer db.Close()
+	db := setupTestDB(t)
 	ctx := context.Background()
 
-	_, err := db.Exec(`INSERT INTO account_types (id, name) VALUES (2, 'EDITOR')`)
-	require.NoError(t, err)
-	_, err = db.Exec(`
+	_, err := db.Exec(`
 		INSERT INTO users (id, username, firebase_uid, account_type_id, is_private, is_suspicious)
 		VALUES (1, 'user01', NULL, 1, 0, 0)
 	`)
@@ -155,8 +148,7 @@ func TestUserRepositorySaveUpdatesAccountTypeFromPersistedAggregate(t *testing.T
 
 func TestUserRepositorySaveReturnsErrUserNotFoundWhenTargetMissing(t *testing.T) {
 	// Given
-	db := setupUserRepositoryTestDB(t)
-	defer db.Close()
+	db := setupTestDB(t)
 	ctx := context.Background()
 
 	user := newUserForRepositorySaveTest(t, 999, "user01")
@@ -173,14 +165,14 @@ func TestUserRepositorySaveReturnsErrUserNotFoundWhenTargetMissing(t *testing.T)
 
 func TestUserRepositorySaveCreatesUserWithAggregateTimestamps(t *testing.T) {
 	// Given
-	db := setupUserRepositoryTestDB(t)
-	defer db.Close()
+	db := setupTestDB(t)
 	ctx := context.Background()
 
 	user := newUserForRepositorySaveTest(t, 0, "user01")
 	user.CreatedAt = time.Date(2026, 4, 5, 15, 0, 0, 0, time.UTC)
 	user.UpdatedAt = time.Date(2026, 4, 5, 15, 1, 0, 0, time.UTC)
 	playerID := 123
+	seedPlayers(t, db, playerID)
 	user.PlayerID = &playerID
 	user.IsSuspicious = true
 
@@ -243,8 +235,7 @@ func TestUserRepositoryLinkFirebaseUID(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Given
-			db := setupUserRepositoryTestDB(t)
-			defer db.Close()
+			db := setupTestDB(t)
 			ctx := context.Background()
 			var err error
 
@@ -292,14 +283,12 @@ type userLockQueryExecutor struct {
 
 func (e *userLockQueryExecutor) GetContext(ctx context.Context, dest any, query string, args ...any) error {
 	e.query, e.args = query, args
-	// SQLiteは行ロック構文に対応しないため、検証対象の句を記録してから除去する。
-	return e.Executor.GetContext(ctx, dest, strings.TrimSuffix(query, " FOR UPDATE"), args...)
+	return e.Executor.GetContext(ctx, dest, query, args...)
 }
 
 func TestUserRepository_CountAdminsForUpdate(t *testing.T) {
 	// Given
-	db := setupUserRepositoryTestDB(t)
-	defer db.Close()
+	db := setupTestDB(t)
 	_, err := db.Exec(`
 		INSERT INTO users (id, username, account_type_id) VALUES
 			(1, 'admin01', 3),
@@ -321,34 +310,6 @@ func TestUserRepository_CountAdminsForUpdate(t *testing.T) {
 	assert.Equal(t, []any{info.AccountTypeAdmin}, exec.args)
 }
 
-func setupUserRepositoryTestDB(t *testing.T) *sqlx.DB {
-	t.Helper()
-
-	db := setupTestDB(t)
-	_, err := db.Exec(`
-		CREATE TABLE IF NOT EXISTS account_types (
-			id INTEGER PRIMARY KEY,
-			name TEXT NOT NULL UNIQUE
-		);
-		INSERT INTO account_types (id, name) VALUES (1, 'PLAYER');
-
-		CREATE TABLE IF NOT EXISTS users (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			username TEXT NOT NULL UNIQUE,
-			firebase_uid TEXT UNIQUE,
-			created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			updated_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-			account_type_id INTEGER NOT NULL DEFAULT 1,
-			player_id INTEGER,
-			is_private INTEGER NOT NULL DEFAULT 0,
-			is_suspicious INTEGER NOT NULL DEFAULT 0
-		);
-	`)
-	require.NoError(t, err)
-
-	return db
-}
-
 func newUserForRepositorySaveTest(t *testing.T, id int, name string) *entity.User {
 	t.Helper()
 
@@ -362,8 +323,7 @@ func newUserForRepositorySaveTest(t *testing.T, id int, name string) *entity.Use
 }
 
 func TestUserRepositorySaveRejectsStalePermission(t *testing.T) {
-	db := setupUserRepositoryTestDB(t)
-	defer db.Close()
+	db := setupTestDB(t)
 	ctx := context.Background()
 	_, err := db.Exec(`INSERT INTO users (id, username, account_type_id) VALUES (1, 'user01', 3)`)
 	require.NoError(t, err)

@@ -419,7 +419,7 @@ func TestDeleteSong_DeletesFavoritesWhenFavoriteRepoIsSet(t *testing.T) {
 	mockMasterCache := new(MockSongMasterProvider)
 	mockExec := new(MockExecutor)
 	tm := &passthroughTransactionManager{tx: mockExec}
-	uc := NewSongUsecaseWithCascadeDelete(mockRepo, mockMasterCache, tm, mockExec, nil, mockFavoriteRepo, nil, nil)
+	uc := NewSongUsecaseWithCascadeDelete(mockRepo, mockMasterCache, tm, mockExec, mockFavoriteRepo, nil, nil)
 	ctx := context.Background()
 
 	song := &entity.Song{
@@ -448,7 +448,7 @@ func TestDeleteSong_DeletesLockedSongsWhenLockedRepoIsSet(t *testing.T) {
 	mockMasterCache := new(MockSongMasterProvider)
 	mockExec := new(MockExecutor)
 	tm := &passthroughTransactionManager{tx: mockExec}
-	uc := NewSongUsecaseWithCascadeDelete(mockRepo, mockMasterCache, tm, mockExec, nil, nil, mockLockedRepo, nil)
+	uc := NewSongUsecaseWithCascadeDelete(mockRepo, mockMasterCache, tm, mockExec, nil, mockLockedRepo, nil)
 	ctx := context.Background()
 
 	song := &entity.Song{
@@ -478,7 +478,7 @@ func TestDeleteSong_DeletesBothFavoritesAndLockedSongs(t *testing.T) {
 	mockMasterCache := new(MockSongMasterProvider)
 	mockExec := new(MockExecutor)
 	tm := &passthroughTransactionManager{tx: mockExec}
-	uc := NewSongUsecaseWithCascadeDelete(mockRepo, mockMasterCache, tm, mockExec, nil, mockFavoriteRepo, mockLockedRepo, nil)
+	uc := NewSongUsecaseWithCascadeDelete(mockRepo, mockMasterCache, tm, mockExec, mockFavoriteRepo, mockLockedRepo, nil)
 	ctx := context.Background()
 
 	song := &entity.Song{
@@ -541,7 +541,7 @@ func TestDeleteSong_カスケード削除失敗時は原因エラーを返し後
 			mockMasterCache := new(MockSongMasterProvider)
 			mockExec := new(MockExecutor)
 			tm := &passthroughTransactionManager{tx: mockExec}
-			uc := NewSongUsecaseWithCascadeDelete(mockRepo, mockMasterCache, tm, mockExec, nil, mockFavoriteRepo, mockLockedRepo, nil)
+			uc := NewSongUsecaseWithCascadeDelete(mockRepo, mockMasterCache, tm, mockExec, mockFavoriteRepo, mockLockedRepo, nil)
 			ctx := context.Background()
 
 			song := &entity.Song{

@@ -45,7 +45,7 @@ func (h *SystemMaintenanceHandler) Status(c *echo.Context) error {
 
 // Update はADMINが指定したメンテナンス状態を保存します。
 func (h *SystemMaintenanceHandler) Update(c *echo.Context) error {
-	user, err := getUserEntityFromContext(c)
+	user, err := getUser(c)
 	if err != nil {
 		return err
 	}

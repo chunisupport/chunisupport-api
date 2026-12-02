@@ -8,15 +8,14 @@ import (
 	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
 )
 
 // クライアント切断をエラーハンドラーが 499 として判定できるよう、
 // リポジトリ操作エラーが原因エラー (context.Canceled) を保持していることを検証します。
 func TestRepositoryOperationError_原因エラーを保持する(t *testing.T) {
-	db, err := sqlx.Open("sqlite", ":memory:")
+	db, err := sqlx.Open("mysql", "")
 	require.NoError(t, err)
-	defer db.Close()
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
 
 	tests := []struct {
 		name string
@@ -34,13 +33,6 @@ func TestRepositoryOperationError_原因エラーを保持する(t *testing.T) {
 			name: "ベスト枠ランキングの統計行取得",
 			run: func(ctx context.Context) error {
 				_, err := findBestSlotRankingRows(ctx, db, 1)
-				return err
-			},
-		},
-		{
-			name: "ベスト枠ランキングの譜面取得",
-			run: func(ctx context.Context) error {
-				_, err := findBestSlotRankingCharts(ctx, db)
 				return err
 			},
 		},

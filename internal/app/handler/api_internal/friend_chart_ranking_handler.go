@@ -20,7 +20,7 @@ func NewFriendChartRankingHandler(u usecase.FriendChartRankingUsecase) *FriendCh
 }
 
 func (h *FriendChartRankingHandler) GetStandard(c *echo.Context) error {
-	user, err := getUserEntityFromContext(c)
+	user, err := getUser(c)
 	if err != nil {
 		return err
 	}
@@ -41,7 +41,7 @@ func (h *FriendChartRankingHandler) GetStandard(c *echo.Context) error {
 }
 
 func (h *FriendChartRankingHandler) GetWorldsend(c *echo.Context) error {
-	user, err := getUserEntityFromContext(c)
+	user, err := getUser(c)
 	if err != nil {
 		return err
 	}

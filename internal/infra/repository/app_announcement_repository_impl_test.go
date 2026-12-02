@@ -120,6 +120,7 @@ func TestAppAnnouncementRepositoryMySQL_管理操作(t *testing.T) {
 	// When: 種別を変えて上書きする
 	updated, err := entity.RestoreAppAnnouncement("000000000000000b", "message", "改訂", &body, nil, startsAt, startsAt.Add(2*time.Hour), 2)
 	require.NoError(t, err)
+	updated.Pinned = true
 	tm := transaction.NewTransactionManager(db)
 	var got *entity.AppAnnouncement
 	err = tm.Transactional(ctx, func(tx domainrepo.Executor) error {
@@ -138,6 +139,7 @@ func TestAppAnnouncementRepositoryMySQL_管理操作(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, entity.AppAnnouncementKindMessage, got.Kind)
 	assert.Equal(t, "改訂", got.Title)
+	assert.True(t, got.Pinned)
 	assert.Nil(t, got.TargetURL)
 	assert.Equal(t, 2, got.Revision)
 

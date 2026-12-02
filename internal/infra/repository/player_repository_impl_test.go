@@ -15,7 +15,6 @@ import (
 	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
 )
 
 type baseExecutor struct{}
@@ -174,83 +173,11 @@ func TestGoalDelete_ReturnsErrGoalNotFoundWhenNoRowsAffected(t *testing.T) {
 	require.ErrorIs(t, err, domainrepo.ErrGoalNotFound)
 }
 
-func setupPlayerRepositorySQLite(t *testing.T) *sqlx.DB {
-	t.Helper()
-
-	db, err := sqlx.Open("sqlite", ":memory:")
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		require.NoError(t, db.Close())
-	})
-
-	setupPlayerRepositorySchema(t, db)
-	return db
-}
-
-func setupPlayerRepositorySchema(t *testing.T, db *sqlx.DB) {
-	t.Helper()
-
-	schema := []string{
-		`CREATE TABLE players (
-			id INTEGER PRIMARY KEY,
-			user_id INTEGER NOT NULL,
-			player_name TEXT NOT NULL,
-			player_level INTEGER NOT NULL,
-			official_player_rating REAL NULL,
-			calculated_player_rating REAL NULL,
-			new_average_rating REAL NULL,
-			best_average_rating REAL NULL,
-			class_emblem_id INTEGER NULL,
-			class_emblem_base_id INTEGER NULL,
-			possession_id INTEGER NOT NULL DEFAULT 1,
-			team_code TEXT NULL,
-			team_name TEXT NULL,
-			team_color TEXT NULL,
-			last_played_at DATETIME NULL,
-			overpower_value REAL NULL,
-			official_overpower REAL NULL,
-			official_overpower_percent REAL NULL,
-			data_collected_at DATETIME NULL,
-			created_at DATETIME NOT NULL,
-			updated_at DATETIME NOT NULL,
-			recalculated_master_fingerprint TEXT NULL
-		)`,
-		`CREATE TABLE player_metric_histories (
-			player_id INTEGER NOT NULL,
-			official_rating REAL NOT NULL,
-			official_overpower REAL NOT NULL,
-			official_overpower_percent REAL NULL,
-			data_collected_at DATETIME NOT NULL,
-			PRIMARY KEY (player_id, data_collected_at)
-		)`,
-		`CREATE TABLE honor_types (
-			id INTEGER PRIMARY KEY,
-			name TEXT NOT NULL
-		)`,
-		`CREATE TABLE honors (
-			id INTEGER PRIMARY KEY,
-			name TEXT NOT NULL,
-			honor_type_id INTEGER NOT NULL,
-			image_url TEXT NULL
-		)`,
-		`CREATE TABLE player_honors (
-			player_id INTEGER NOT NULL,
-			honor_id INTEGER NOT NULL,
-			slot INTEGER NOT NULL
-		)`,
-	}
-
-	for _, stmt := range schema {
-		_, err := db.Exec(stmt)
-		require.NoError(t, err)
-	}
-
-}
-
 func TestPlayerRepository_Save_公式指標履歴と現在値を同一トランザクションで保存する(t *testing.T) {
-	db := setupPlayerRepositorySQLite(t)
+	db := setupTestDB(t)
+	seedUsers(t, db, 20)
 	now := seedPlayerWithHonors(t, db, 1, false)
-	repo := &playerRepository{db: db}
+	repo := &playerRepository{}
 	player, err := repo.FindByID(context.Background(), db, 1)
 	require.NoError(t, err)
 	require.NoError(t, player.ChangeOfficialMetrics(16.26, 1240.12, 98.76, now.Add(time.Hour)))
@@ -272,9 +199,10 @@ func TestPlayerRepository_Save_公式指標履歴と現在値を同一トラン�
 }
 
 func TestPlayerRepository_Save_ポゼッションを保存して復元する(t *testing.T) {
-	db := setupPlayerRepositorySQLite(t)
+	db := setupTestDB(t)
+	seedUsers(t, db, 20)
 	seedPlayerWithHonors(t, db, 1, false)
-	repo := &playerRepository{db: db}
+	repo := &playerRepository{}
 	player, err := repo.FindByID(context.Background(), db, 1)
 	require.NoError(t, err)
 
@@ -302,11 +230,12 @@ func TestPlayerRepository_Save_所属チームを保存して復元する(t *tes
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Given
-			db := setupPlayerRepositorySQLite(t)
+			db := setupTestDB(t)
+			seedUsers(t, db, 20)
 			seedPlayerWithHonors(t, db, 1, false)
 			_, err := db.Exec(`UPDATE players SET team_code = 'ZZZZZZ', team_name = '旧チーム', team_color = 'gold' WHERE id = 1`)
 			require.NoError(t, err)
-			repo := &playerRepository{db: db}
+			repo := &playerRepository{}
 			player, err := repo.FindByID(context.Background(), db, 1)
 			require.NoError(t, err)
 			var team *entity.PlayerTeam
@@ -342,8 +271,9 @@ func TestPlayerRepository_Save_所属チームを保存して復元する(t *tes
 
 func TestPlayerRepository_Save_新規作成時に所属チームを保存する(t *testing.T) {
 	// Given
-	db := setupPlayerRepositorySQLite(t)
-	repo := &playerRepository{db: db}
+	db := setupTestDB(t)
+	seedUsers(t, db, 30)
+	repo := &playerRepository{}
 	player := entity.NewPlayer(30, playernametest.New(t, "新規"))
 	team, err := entity.NewPlayerTeam(teamcodetest.New(t, "AB12CD"), "チーム名", "green")
 	require.NoError(t, err)
@@ -370,11 +300,12 @@ func TestPlayerRepository_Save_再計算済みフィンガープリントを保�
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Given
-			db := setupPlayerRepositorySQLite(t)
+			db := setupTestDB(t)
+			seedUsers(t, db, 20)
 			seedPlayerWithHonors(t, db, 1, false)
 			_, err := db.Exec(`UPDATE players SET recalculated_master_fingerprint = ? WHERE id = 1`, masterfingerprint.Compute([]byte("old")).String())
 			require.NoError(t, err)
-			repo := &playerRepository{db: db}
+			repo := &playerRepository{}
 			player, err := repo.FindByID(context.Background(), db, 1)
 			require.NoError(t, err)
 			player.RecalculatedMasterFingerprint = tt.expected
@@ -398,8 +329,9 @@ func TestPlayerRepository_Save_再計算済みフィンガープリントを保�
 
 func TestPlayerRepository_Save_新規作成時に再計算済みフィンガープリントを保存する(t *testing.T) {
 	// Given
-	db := setupPlayerRepositorySQLite(t)
-	repo := &playerRepository{db: db}
+	db := setupTestDB(t)
+	seedUsers(t, db, 30)
+	repo := &playerRepository{}
 	player := entity.NewPlayer(30, playernametest.New(t, "新規"))
 	fingerprint := masterfingerprint.Compute([]byte("master"))
 	player.MarkRecalculated(fingerprint)
@@ -425,20 +357,18 @@ func seedPlayerWithHonors(t *testing.T, db *sqlx.DB, playerID int, withHonors bo
 			class_emblem_id, class_emblem_base_id, possession_id, last_played_at,
 			overpower_value, official_overpower, official_overpower_percent, data_collected_at, created_at, updated_at
 		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-	`, playerID, 20, "テストプレイヤー", 30, 16.25, nil, nil, nil, nil, nil, 1, nil, nil, 1234.567, 98.75, now, now, now)
+	`, playerID, 20, "テストプレイヤー", 30, 16.25, nil, nil, nil, nil, nil, 1, nil, nil, 1234.57, 98.75, now, now, now)
 	require.NoError(t, err)
 
 	if !withHonors {
 		return now
 	}
 
-	_, err = db.Exec(`INSERT INTO honor_types (id, name) VALUES (1, 'normal'), (2, 'gold')`)
-	require.NoError(t, err)
 	_, err = db.Exec(`
 		INSERT INTO honors (id, name, honor_type_id, image_url) VALUES
-		(10, '称号B', 2, 'https://example.com/b.png'),
+		(10, '称号B', 4, 'https://example.com/b.png'),
 		(11, '称号A', 1, 'https://example.com/a.png'),
-		(12, '称号C', 2, NULL)
+		(12, '称号C', 4, NULL)
 	`)
 	require.NoError(t, err)
 	_, err = db.Exec(`
@@ -453,8 +383,9 @@ func seedPlayerWithHonors(t *testing.T, db *sqlx.DB, playerID int, withHonors bo
 }
 
 func TestFindByIDWithHonors_ReturnsPlayerWithSortedHonors(t *testing.T) {
-	db := setupPlayerRepositorySQLite(t)
+	db := setupTestDB(t)
 	repo := &playerRepository{}
+	seedUsers(t, db, 20)
 	now := seedPlayerWithHonors(t, db, 1, true)
 
 	result, err := repo.FindByIDWithHonors(context.Background(), db, 1)
@@ -463,7 +394,7 @@ func TestFindByIDWithHonors_ReturnsPlayerWithSortedHonors(t *testing.T) {
 	require.NotNil(t, result.Player)
 	require.Equal(t, 1, result.Player.ID)
 	require.Equal(t, "テストプレイヤー", result.Player.Name.String())
-	require.Equal(t, 1234.567, result.Player.OfficialOverpower)
+	require.Equal(t, 1234.57, result.Player.OfficialOverpower)
 	require.NotNil(t, result.Player.DataCollectedAt)
 	require.True(t, result.Player.DataCollectedAt.Equal(now))
 	require.True(t, result.Player.UpdatedAt.Equal(now))
@@ -477,8 +408,9 @@ func TestFindByIDWithHonors_ReturnsPlayerWithSortedHonors(t *testing.T) {
 }
 
 func TestFindByIDWithHonors_ReturnsEmptyHonorsWhenNotAssigned(t *testing.T) {
-	db := setupPlayerRepositorySQLite(t)
+	db := setupTestDB(t)
 	repo := &playerRepository{}
+	seedUsers(t, db, 20)
 	seedPlayerWithHonors(t, db, 2, false)
 
 	result, err := repo.FindByIDWithHonors(context.Background(), db, 2)
@@ -489,7 +421,7 @@ func TestFindByIDWithHonors_ReturnsEmptyHonorsWhenNotAssigned(t *testing.T) {
 }
 
 func TestFindByIDWithHonors_ReturnsNoRowsWhenPlayerMissing(t *testing.T) {
-	db := setupPlayerRepositorySQLite(t)
+	db := setupTestDB(t)
 	repo := &playerRepository{}
 
 	result, err := repo.FindByIDWithHonors(context.Background(), db, 999)
@@ -504,9 +436,11 @@ func TestPlayerRepository_Save_Aggregate(t *testing.T) {
 			name = "新規"
 		}
 		t.Run(name, func(t *testing.T) {
-			db := setupPlayerRepositorySQLite(t)
+			db := setupTestDB(t)
+			seedUsers(t, db, 20)
 			seedPlayerWithHonors(t, db, 1, false)
-			repo := &playerRepository{db: db}
+			seedUsers(t, db, 21)
+			repo := &playerRepository{}
 			ctx := context.Background()
 			tx, err := db.Beginx()
 			require.NoError(t, err)

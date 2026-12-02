@@ -39,6 +39,7 @@ CREATE TABLE `app_announcements` (
   `expires_at` datetime NOT NULL,
   `revision` tinyint unsigned NOT NULL DEFAULT '1',
   `updated_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  `pinned` tinyint(1) NOT NULL DEFAULT '0',
   PRIMARY KEY (`id`),
   KEY `idx_app_announcements_expires_at` (`expires_at`),
   CONSTRAINT `chk_app_announcements_period` CHECK ((`starts_at` < `expires_at`)),

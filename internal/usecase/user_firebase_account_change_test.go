@@ -31,7 +31,7 @@ func TestUserCredentialUsecase_ChangeFirebaseAccount(t *testing.T) {
 	newUID := "new-firebase-uid"
 
 	newUsecase := func(repo *MockUserRepository, verifier *mockRecentSignInVerifier, deleter *recordingFirebaseUserDeleter) UserCredentialUsecase {
-		uc := NewUserCredentialUsecaseWithFirebaseServices(&MockExecutor{}, &mockTransactionManager{}, repo, &stubPlayerRecordRepository{}, &stubGoalRepo{}, verifier, deleter, newMockMasterCache())
+		uc := NewUserCredentialUsecase(&MockExecutor{}, &mockTransactionManager{}, repo, &stubPlayerRecordRepository{}, &stubGoalRepo{}, verifier, deleter, newMockMasterCache(), allowAllUsernamePolicy{})
 		uc.(*userCredentialUsecaseImpl).clock = fixedClock{now: currentTime}
 		return uc
 	}

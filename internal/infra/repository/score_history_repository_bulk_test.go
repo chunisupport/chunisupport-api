@@ -11,6 +11,7 @@ import (
 
 	domainrepo "github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/go-sql-driver/mysql"
+	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -55,6 +56,16 @@ func historyBulkVariants() []historyBulkVariant {
 	}
 }
 
+func seedHistoryBulkRows(t *testing.T, db *sqlx.DB, variant historyBulkVariant) {
+	t.Helper()
+	seedPlayers(t, db, 7)
+	if variant.chartColumn == "worldsend_chart_id" {
+		seedWorldsendCharts(t, db, 41)
+		return
+	}
+	seedCharts(t, db, 41)
+}
+
 func historyBulkRows(count int) []domainrepo.PlayerRecordHistory {
 	rows := make([]domainrepo.PlayerRecordHistory, count)
 	for i := range rows {
@@ -76,7 +87,8 @@ func TestScoreHistoryRepository_BulkInsert_境界と具体保存値(t *testing.T
 		} {
 			t.Run(fmt.Sprintf("%s/%d件", variant.name, tt.count), func(t *testing.T) {
 				// Given
-				db := newTransferRepositoryTestDB(t)
+				db := setupTestDB(t)
+				seedHistoryBulkRows(t, db, variant)
 				exec := &historyBulkExecutor{Executor: db}
 				repo := NewScoreHistoryRepository(db)
 
@@ -127,7 +139,8 @@ func TestScoreHistoryRepository_BulkInsert_途中失敗は原因を保持して�
 		} {
 			t.Run(variant.name+"/"+tt.name, func(t *testing.T) {
 				// Given: 3チャンクのうち2番目で失敗させ、最初のSQLは実行する。
-				db := newTransferRepositoryTestDB(t)
+				db := setupTestDB(t)
+				seedHistoryBulkRows(t, db, variant)
 				exec := &historyBulkExecutor{Executor: db, failAt: 2, cause: tt.cause}
 
 				// When

@@ -47,13 +47,19 @@ type userCredentialUsecaseImpl struct {
 	usernamePolicy       service.UsernamePolicy
 }
 
+// NewUserCredentialUsecase は UserCredentialUsecase を生成します。
+// recentSignInVerifier は Firebase 未設定の環境では nil になり、再認証が必要な操作は内部エラーになります。
+// firebaseDeleter が nil の場合は Firebase アカウントを削除しない実装を使います。
 func NewUserCredentialUsecase(
 	db repository.Executor,
 	tm TransactionManager,
 	userRepo repository.UserRepository,
 	playerRecordRepo repository.PlayerRecordRepository,
 	goalRepo repository.GoalRepository,
+	recentSignInVerifier RecentSignInVerifier,
+	firebaseDeleter FirebaseUserDeleter,
 	masterCache AccountTypeProvider,
+	usernamePolicy service.UsernamePolicy,
 ) UserCredentialUsecase {
 	if db == nil {
 		panic("executor is nil")
@@ -73,6 +79,12 @@ func NewUserCredentialUsecase(
 	if masterCache == nil {
 		panic("master cache is nil")
 	}
+	if usernamePolicy == nil {
+		panic("username policy is nil")
+	}
+	if firebaseDeleter == nil {
+		firebaseDeleter = noopFirebaseUserDeleter{}
+	}
 
 	return &userCredentialUsecaseImpl{
 		db:                   db,
@@ -80,56 +92,12 @@ func NewUserCredentialUsecase(
 		userRepo:             userRepo,
 		playerRecordRepo:     playerRecordRepo,
 		goalRepo:             goalRepo,
-		recentSignInVerifier: nil,
-		firebaseDeleter:      noopFirebaseUserDeleter{},
+		recentSignInVerifier: recentSignInVerifier,
+		firebaseDeleter:      firebaseDeleter,
 		masterCache:          masterCache,
 		clock:                systemClock{},
+		usernamePolicy:       usernamePolicy,
 	}
-}
-
-// NewUserCredentialUsecaseWithFirebaseServices は recent sign-in 検証と Firebase 削除連携付きの UserCredentialUsecase を生成します。
-func NewUserCredentialUsecaseWithFirebaseServices(
-	db repository.Executor,
-	tm TransactionManager,
-	userRepo repository.UserRepository,
-	playerRecordRepo repository.PlayerRecordRepository,
-	goalRepo repository.GoalRepository,
-	recentSignInVerifier RecentSignInVerifier,
-	firebaseDeleter FirebaseUserDeleter,
-	masterCache AccountTypeProvider,
-) UserCredentialUsecase {
-	usecase := NewUserCredentialUsecase(db, tm, userRepo, playerRecordRepo, goalRepo, masterCache)
-	impl, ok := usecase.(*userCredentialUsecaseImpl)
-	if !ok {
-		return usecase
-	}
-	if recentSignInVerifier != nil {
-		impl.recentSignInVerifier = recentSignInVerifier
-	}
-	if firebaseDeleter != nil {
-		impl.firebaseDeleter = firebaseDeleter
-	}
-	return impl
-}
-
-// NewUserCredentialUsecaseWithUsernamePolicy は再認証を伴うユーザー名変更を利用可能なユースケースを生成します。
-func NewUserCredentialUsecaseWithUsernamePolicy(
-	db repository.Executor,
-	tm TransactionManager,
-	userRepo repository.UserRepository,
-	playerRecordRepo repository.PlayerRecordRepository,
-	goalRepo repository.GoalRepository,
-	recentSignInVerifier RecentSignInVerifier,
-	firebaseDeleter FirebaseUserDeleter,
-	masterCache AccountTypeProvider,
-	usernamePolicy service.UsernamePolicy,
-) UserCredentialUsecase {
-	if usernamePolicy == nil {
-		panic("username policy is nil")
-	}
-	usecase := NewUserCredentialUsecaseWithFirebaseServices(db, tm, userRepo, playerRecordRepo, goalRepo, recentSignInVerifier, firebaseDeleter, masterCache)
-	usecase.(*userCredentialUsecaseImpl).usernamePolicy = usernamePolicy
-	return usecase
 }
 
 func (s *userCredentialUsecaseImpl) GetUser(ctx context.Context, id int) (*UserOutput, error) {
@@ -185,9 +153,6 @@ func (s *userCredentialUsecaseImpl) UpdateUsername(ctx context.Context, userID i
 		}
 		if user.Username == newUsername {
 			return nil
-		}
-		if s.usernamePolicy == nil {
-			return errors.Join(ErrInternalError, errors.New("username policy is nil"))
 		}
 		if err := s.usernamePolicy.Validate(newUsername); err != nil {
 			if errors.Is(err, service.ErrUsernameForbidden) {

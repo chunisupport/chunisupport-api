@@ -44,10 +44,12 @@ func registerRoutes(
 	maintenanceStateProvider usecase.MaintenanceStateProvider,
 	cfg config.Config,
 ) {
-	registerInternalRoutes(e, handlers, firebaseAuthenticatorStrict, firebaseAuthenticatorReadOptimized, maintenanceStateProvider, cfg)
+	// 重い参照処理の同時実行枠は API 群をまたいで共有し、DB 接続プールの枯渇を防ぎます。
+	heavyReadConcurrencyLimit := middleware.ConcurrencyLimitMiddleware(info.HeavyReadConcurrencyPerClient, info.HeavyReadConcurrencyGlobal)
+	registerInternalRoutes(e, handlers, firebaseAuthenticatorStrict, firebaseAuthenticatorReadOptimized, maintenanceStateProvider, heavyReadConcurrencyLimit, cfg)
 	registerBadgeRoutes(e, handlers, firebaseAuthenticatorStrict, maintenanceStateProvider)
-	registerV1Routes(e, handlers, apiTokenUsecase, maintenanceStateProvider)
-	registerChunirecRoutes(e, handlers, apiTokenUsecase, maintenanceStateProvider)
+	registerV1Routes(e, handlers, apiTokenUsecase, maintenanceStateProvider, heavyReadConcurrencyLimit)
+	registerChunirecRoutes(e, handlers, apiTokenUsecase, maintenanceStateProvider, heavyReadConcurrencyLimit)
 	registerReiwaRoutes(e, handlers, apiTokenUsecase, maintenanceStateProvider)
 }
 
@@ -94,6 +96,7 @@ func registerV1Routes(
 	handlers *Handlers,
 	apiTokenUsecase usecase.APITokenUsecase,
 	maintenanceStateProvider usecase.MaintenanceStateProvider,
+	heavyReadConcurrencyLimit echo.MiddlewareFunc,
 ) {
 	requireEditor := middleware.RequireRole(info.AccountTypeEditor)
 	requireAdmin := middleware.RequireRole(info.AccountTypeAdmin)
@@ -112,7 +115,7 @@ func registerV1Routes(
 	apiV1.GET("/songs/:id/stats/:difficulty", handlers.V1Song.GetChartStatsByDifficulty)
 	apiV1.GET("/worldsend-songs", handlers.V1Worldsend.GetWorldsendSongs)
 	apiV1.GET("/worldsend-songs/:id", handlers.V1Worldsend.GetWorldsendSong)
-	apiV1.GET("/users/:username", handlers.V1User.GetUser)
+	apiV1.GET("/users/:username", handlers.V1User.GetUser, heavyReadConcurrencyLimit)
 	apiV1.GET("/users/:username/rating", handlers.V1User.GetUserRating)
 	apiV1.GET("/users/:username/records/courses", handlers.V1Course.GetUserRecords)
 	apiV1.GET("/courses", handlers.V1Course.List)
@@ -131,6 +134,7 @@ func registerChunirecRoutes(
 	handlers *Handlers,
 	apiTokenUsecase usecase.APITokenUsecase,
 	maintenanceStateProvider usecase.MaintenanceStateProvider,
+	heavyReadConcurrencyLimit echo.MiddlewareFunc,
 ) {
 	chunirecGroup := e.Group("/compat/chunirec/2.0")
 	// 後続ミドルウェアのエラーも互換形式で返すため、最初に適用します。
@@ -139,7 +143,7 @@ func registerChunirecRoutes(
 	useAPITokenGroupMiddlewares(chunirecGroup, apiTokenUsecase, maintenanceStateProvider)
 	chunirecGroup.GET("/music/showall", handlers.Chunirec.GetMusicShowAll)
 	chunirecGroup.GET("/music/show", handlers.Chunirec.GetMusicShow)
-	chunirecGroup.GET("/records/showall", handlers.Chunirec.GetRecordsShowAll)
+	chunirecGroup.GET("/records/showall", handlers.Chunirec.GetRecordsShowAll, heavyReadConcurrencyLimit)
 	chunirecGroup.GET("/records/profile", handlers.Chunirec.GetRecordsProfile)
 	chunirecGroup.GET("/users/show", handlers.Chunirec.GetUserShow)
 }

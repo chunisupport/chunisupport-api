@@ -16,11 +16,17 @@ type AppAnnouncementModel struct {
 	StartsAt  time.Time `db:"starts_at"`
 	ExpiresAt time.Time `db:"expires_at"`
 	Revision  int       `db:"revision"`
+	Pinned    bool      `db:"pinned"`
 }
 
 // ToEntity は永続化モデルを検証済みのお知らせへ変換します。
 func (m *AppAnnouncementModel) ToEntity() (*entity.AppAnnouncement, error) {
-	return entity.RestoreAppAnnouncement(m.ID, m.Kind, m.Title, m.Body, m.TargetURL, m.StartsAt, m.ExpiresAt, m.Revision)
+	announcement, err := entity.RestoreAppAnnouncement(m.ID, m.Kind, m.Title, m.Body, m.TargetURL, m.StartsAt, m.ExpiresAt, m.Revision)
+	if err != nil {
+		return nil, err
+	}
+	announcement.Pinned = m.Pinned
+	return announcement, nil
 }
 
 // FromAppAnnouncementEntity はお知らせを永続化モデルへ変換します。日時はUTCで保存します。
@@ -34,5 +40,6 @@ func FromAppAnnouncementEntity(announcement *entity.AppAnnouncement) *AppAnnounc
 		StartsAt:  announcement.StartsAt.UTC(),
 		ExpiresAt: announcement.ExpiresAt.UTC(),
 		Revision:  announcement.Revision,
+		Pinned:    announcement.Pinned,
 	}
 }

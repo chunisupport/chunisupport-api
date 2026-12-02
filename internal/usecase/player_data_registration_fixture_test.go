@@ -65,6 +65,8 @@ type registrationPlayerRepository struct {
 	player *entity.Player
 	locked bool
 	saved  bool
+	// saveCalls は Register がプレイヤー集約の保存を1回にまとめていることを検証するための保存回数です。
+	saveCalls int
 }
 
 func (r *registrationPlayerRepository) FindByUserIDForUpdate(_ context.Context, tx repository.Executor, id int) (*entity.Player, error) {
@@ -73,15 +75,11 @@ func (r *registrationPlayerRepository) FindByUserIDForUpdate(_ context.Context, 
 	r.locked = true
 	return r.player, nil
 }
-func (r *registrationPlayerRepository) FindByIDForUpdate(_ context.Context, tx repository.Executor, id int) (*entity.Player, error) {
-	assert.Same(r.t, r.tx, tx)
-	assert.Equal(r.t, r.player.ID, id)
-	return r.player, nil
-}
 func (r *registrationPlayerRepository) Save(_ context.Context, tx repository.Executor, player *entity.Player) error {
 	assert.Same(r.t, r.tx, tx)
 	r.player = player
 	r.saved = true
+	r.saveCalls++
 	return nil
 }
 
@@ -101,13 +99,19 @@ func (r *registrationDataRepository) LoadMasterData(_ context.Context, exec repo
 
 type registrationRecordRepository struct {
 	*stubPlayerRecordRepositoryForApplyScoresTest
-	t             *testing.T
-	tx            repository.Executor
-	ratingRecords []*entity.PlayerRecord
+	t                   *testing.T
+	tx                  repository.Executor
+	ratingRecords       []*entity.PlayerRecord
+	findByPlayerIDCalls int
 }
 
-func (r *registrationRecordRepository) FindByPlayerIDForRating(_ context.Context, tx repository.Executor, id int) ([]*entity.PlayerRecord, error) {
+// FindByPlayerID は登録前のレコードを返し、呼び出し回数を記録します。
+func (r *registrationRecordRepository) FindByPlayerID(_ context.Context, tx repository.Executor, id int) ([]*entity.PlayerRecord, error) {
 	assert.Same(r.t, r.tx, tx)
 	assert.Equal(r.t, 77, id)
+	r.findByPlayerIDCalls++
+	if r.err != nil {
+		return nil, r.err
+	}
 	return r.ratingRecords, nil
 }

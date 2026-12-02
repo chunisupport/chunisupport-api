@@ -207,16 +207,23 @@ Playerの既存データは、同一トランザクション内で更新用検�
 
 バッチは一覧取得時とPlayerロック取得後の `data_collected_at` を比較し、異なる場合は競合、行がない場合は削除済みとしてスキップします。取得日時を変えない未解禁曲更新は競合扱いにせず、Playerロック取得後の最新状態で再計算します。再計算値が保存済みの値と同じ場合も成功とし、スロットの変更とPlayer保存は一緒にコミットまたはロールバックします。
 
-MySQL結合テストは、検証用サーバーへの接続先を `TEST_MYSQL_DSN` に設定して実行します。
+## テスト
+
+全テストの実行には MySQL 8.4 が必要です。Docker が使えるローカル環境では、次のコマンドで MySQL 8.4 を一時起動できます。
 
 ```bash
-TEST_MYSQL_DSN='user:password@tcp(127.0.0.1:3306)/' \
-  go test ./internal/infra/repository -run MySQL -count=1
+docker run --rm -d --name chunisupport-test-mysql -e MYSQL_ROOT_PASSWORD=test-only-password -e MYSQL_ROOT_HOST=% --tmpfs /var/lib/mysql -p 127.0.0.1:3307:3306 mysql:8.4
 ```
 
-テストごとに専用データベースを作り、`migration/mysql` の全upを適用します。既存データベースは変更せず、終了時には作成したデータベースだけを削除します。接続ユーザーにはデータベースの作成・削除、マイグレーションの適用（EVENTを含む）、並行更新テスト用の `performance_schema.data_lock_waits` / `data_locks` の参照権限が必要です。CIではMySQL 8.4の専用サービスで実行します。
+起動を待ってから、接続先を `TEST_MYSQL_DSN` に指定して全テストを実行します。稼働済みの MySQL 8.4 を使う場合も同じです。終わったら `docker rm -f chunisupport-test-mysql` でコンテナを削除します。
 
-接続先が未設定のローカル実行ではMySQL結合テストをスキップします。従来の `PLAYER_PERSISTENCE_MYSQL_DSN` と `COURSE_CONCURRENCY_MYSQL_DSN` も、それぞれプレイヤーとコースの並行更新テスト用に引き続き利用できます。`TEST_MYSQL_DSN` が設定されている場合はそちらを優先します。
+```bash
+TEST_MYSQL_DSN='root:test-only-password@tcp(127.0.0.1:3307)/' go test -count=1 -timeout=20m ./...
+```
+
+テストごとに専用データベースを作り、`migration/mysql` の全 up マイグレーションを適用します。終了時には作成したデータベースを削除します。接続ユーザーにはデータベースの作成・削除、マイグレーションの適用（EVENT を含む）、並行更新テスト用の `performance_schema.data_lock_waits` / `data_locks` の参照権限が必要です。CI も専用の MySQL 8.4 サービスで全テストを実行します。
+
+`TEST_MYSQL_DSN` を設定せずに `go test ./...` を実行すると、MySQL 結合テストはスキップされます。従来の `PLAYER_PERSISTENCE_MYSQL_DSN` と `COURSE_CONCURRENCY_MYSQL_DSN` も、それぞれプレイヤーとコースの並行更新テストで引き続き利用できます。`TEST_MYSQL_DSN` が設定されている場合はそちらを優先します。
 
 ## 楽曲名順フォルダの所属設定
 

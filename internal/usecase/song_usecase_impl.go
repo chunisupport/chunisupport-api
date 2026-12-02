@@ -19,14 +19,13 @@ import (
 
 // songUsecaseImpl は SongUsecase の実装です。
 type songUsecaseImpl struct {
-	songRepo                     repository.SongRepository
-	masterCache                  repository.SongMasterProvider
-	tm                           TransactionManager
-	defaultExecutor              repository.Executor
-	overpowerDenominatorProvider repository.OverpowerDenominatorProvider
-	favoriteRepo                 repository.PlayerFavoriteSongRepository
-	lockedRepo                   repository.PlayerLockedSongRepository
-	songCatalog                  repository.SongCatalogProvider
+	songRepo        repository.SongRepository
+	masterCache     repository.SongMasterProvider
+	tm              TransactionManager
+	defaultExecutor repository.Executor
+	favoriteRepo    repository.PlayerFavoriteSongRepository
+	lockedRepo      repository.PlayerLockedSongRepository
+	songCatalog     repository.SongCatalogProvider
 }
 
 // NewSongUsecase は新しい SongUsecase を生成します。
@@ -44,23 +43,6 @@ func NewSongUsecase(
 	}
 }
 
-// NewSongUsecaseWithOverpowerDenominator はOVER POWER分母キャッシュの無効化付きで SongUsecase を生成します。
-func NewSongUsecaseWithOverpowerDenominator(
-	songRepo repository.SongRepository,
-	masterCache repository.SongMasterProvider,
-	tm TransactionManager,
-	defaultExecutor repository.Executor,
-	overpowerDenominatorProvider repository.OverpowerDenominatorProvider,
-) SongUsecase {
-	usecase := NewSongUsecase(songRepo, masterCache, tm, defaultExecutor)
-	impl, ok := usecase.(*songUsecaseImpl)
-	if !ok {
-		panic("NewSongUsecaseWithOverpowerDenominator: NewSongUsecase returned unexpected type, expected *songUsecaseImpl")
-	}
-	impl.overpowerDenominatorProvider = overpowerDenominatorProvider
-	return impl
-}
-
 // NewSongUsecaseWithCascadeDelete はお気に入り・未解禁設定の楽曲削除カスケード連携付きで SongUsecase を生成します。
 // songCatalog は updated-at の参照元で、保存成功後に同期的に再構築します。
 func NewSongUsecaseWithCascadeDelete(
@@ -68,20 +50,19 @@ func NewSongUsecaseWithCascadeDelete(
 	masterCache repository.SongMasterProvider,
 	tm TransactionManager,
 	defaultExecutor repository.Executor,
-	overpowerDenominatorProvider repository.OverpowerDenominatorProvider,
 	favoriteRepo repository.PlayerFavoriteSongRepository,
 	lockedRepo repository.PlayerLockedSongRepository,
 	songCatalog repository.SongCatalogProvider,
 ) SongUsecase {
-	usecase := NewSongUsecaseWithOverpowerDenominator(songRepo, masterCache, tm, defaultExecutor, overpowerDenominatorProvider)
-	impl, ok := usecase.(*songUsecaseImpl)
-	if !ok {
-		panic("NewSongUsecaseWithCascadeDelete: NewSongUsecaseWithOverpowerDenominator returned unexpected type, expected *songUsecaseImpl")
+	return &songUsecaseImpl{
+		songRepo:        songRepo,
+		masterCache:     masterCache,
+		tm:              tm,
+		defaultExecutor: defaultExecutor,
+		favoriteRepo:    favoriteRepo,
+		lockedRepo:      lockedRepo,
+		songCatalog:     songCatalog,
 	}
-	impl.favoriteRepo = favoriteRepo
-	impl.lockedRepo = lockedRepo
-	impl.songCatalog = songCatalog
-	return impl
 }
 
 // GetAllSongsExcludingWorldsend はWORLD'S END以外の全楽曲を取得します。
@@ -200,12 +181,16 @@ func (s *songUsecaseImpl) UpdateSongs(ctx context.Context, requests []*UpdateSon
 
 	updates, err := s.convertRequestsToUpdates(requests, masters)
 	if err != nil {
-		return fmt.Errorf("failed to convert requests to entities: %w", err)
+		return fmt.Errorf("%w: %w", ErrInvalidSongInput, err)
 	}
 
 	if err := s.tm.Transactional(ctx, func(tx repository.Executor) error {
 		return s.songRepo.UpdateSongs(ctx, tx, updates)
 	}); err != nil {
+		// リクエスト内の display_id 重複は入力ミスなので 400 として扱えるよう包みます。
+		if errors.Is(err, repository.ErrDuplicateDisplayID) {
+			return fmt.Errorf("%w: %w", ErrInvalidSongInput, err)
+		}
 		return err
 	}
 	s.afterSongDataSaved(ctx)
@@ -458,8 +443,5 @@ func (s *songUsecaseImpl) CreateSong(ctx context.Context, input *CreateSongInput
 
 // afterSongDataSaved は楽曲データのコミット後に、楽曲データから作るプロセス内キャッシュを更新します。
 func (s *songUsecaseImpl) afterSongDataSaved(ctx context.Context) {
-	if s.overpowerDenominatorProvider != nil {
-		s.overpowerDenominatorProvider.Invalidate(ctx)
-	}
 	refreshSongCatalog(ctx, s.songCatalog)
 }

@@ -13,7 +13,6 @@ import (
 func TestFriendScoreComparisonQueryService_FindAcceptedFriendPair_双方向acceptedだけを返す(t *testing.T) {
 	// Given
 	db := setupTestDB(t)
-	defer db.Close()
 	setupFriendScoreComparisonDB(t, db)
 	insertFriendScoreComparisonUsers(t, db)
 	query := NewFriendScoreComparisonQueryService(db)
@@ -60,7 +59,6 @@ func TestFriendScoreComparisonQueryService_FindAcceptedFriendPair_双方向accep
 func TestFriendScoreComparisonQueryService_ListChartRecords_指定難易度の有効譜面だけをマスタ順で返す(t *testing.T) {
 	// Given
 	db := setupTestDB(t)
-	defer db.Close()
 	setupFriendScoreComparisonDB(t, db)
 	insertFriendScoreComparisonCharts(t, db)
 	query := NewFriendScoreComparisonQueryService(db)
@@ -103,7 +101,6 @@ func TestFriendScoreComparisonQueryService_ListChartRecords_指定難易度の�
 func TestFriendScoreComparisonQueryService_ListChartRecords_他難易度と対象外楽曲を除外する(t *testing.T) {
 	// Given
 	db := setupTestDB(t)
-	defer db.Close()
 	setupFriendScoreComparisonDB(t, db)
 	insertFriendScoreComparisonCharts(t, db)
 	query := NewFriendScoreComparisonQueryService(db)
@@ -122,15 +119,9 @@ func TestFriendScoreComparisonQueryService_ListChartRecords_他難易度と対�
 
 func TestFriendScoreComparisonQueryService_ListWorldsendChartRecords_有効譜面と記録を返す(t *testing.T) {
 	db := setupTestDB(t)
-	defer db.Close()
 	setupFriendScoreComparisonDB(t, db)
+	seedPlayers(t, db, 101, 102)
 	_, err := db.Exec(`
-		CREATE TABLE worldsend_charts (id INTEGER PRIMARY KEY, song_id INTEGER NOT NULL, level_star INTEGER, attribute TEXT);
-		CREATE TABLE player_worldsend_records (
-			player_id INTEGER NOT NULL, worldsend_chart_id INTEGER NOT NULL, score INTEGER NOT NULL,
-			clear_lamp_id INTEGER NOT NULL, combo_lamp_id INTEGER NOT NULL, full_chain_id INTEGER NOT NULL,
-			updated_at DATETIME NOT NULL
-		);
 		INSERT INTO songs (id, display_id, title, artist, genre_id, official_idx, is_worldsend, is_deleted) VALUES
 			(10, '0000000000000010', '未プレイ', '作曲者', 1, '10', 1, 0),
 			(20, '0000000000000020', 'スコア0', '作曲者', 1, '20', 1, 0),
@@ -140,10 +131,10 @@ func TestFriendScoreComparisonQueryService_ListWorldsendChartRecords_有効譜�
 		INSERT INTO worldsend_charts (id, song_id, level_star, attribute) VALUES
 			(10, 10, NULL, NULL), (20, 20, 3, '光'), (30, 30, 4, '蔵'), (40, 40, 5, '狂'), (50, 50, 2, '改');
 		INSERT INTO player_worldsend_records (player_id, worldsend_chart_id, score, clear_lamp_id, combo_lamp_id, full_chain_id, updated_at) VALUES
-			(101, 20, 0, 2, 1, 1, '2026-07-20T10:00:00Z'),
-			(101, 30, 1009000, 1, 2, 1, '2026-07-20T10:00:00Z'),
-			(102, 30, 1007500, 1, 1, 1, '2026-07-19T10:00:00Z'),
-			(101, 40, 1010000, 1, 2, 1, '2026-07-20T10:00:00Z');
+			(101, 20, 0, 7, 1, 1, '2026-07-20 10:00:00'),
+			(101, 30, 1009000, 2, 2, 1, '2026-07-20 10:00:00'),
+			(102, 30, 1007500, 2, 1, 1, '2026-07-19 10:00:00'),
+			(101, 40, 1010000, 2, 2, 1, '2026-07-20 10:00:00');
 	`)
 	require.NoError(t, err)
 
@@ -175,17 +166,10 @@ func TestFriendScoreComparisonQueryService_通常とWorldsendの楽曲の読み�
 		t.Run(map[bool]string{false: "通常", true: "WORLD'S END"}[worldsend], func(t *testing.T) {
 			// Given: 読みあり・なしの楽曲と譜面。
 			db := setupTestDB(t)
-			defer db.Close()
 			setupFriendScoreComparisonDB(t, db)
 			insertFriendScoreComparisonCharts(t, db)
 			_, err := db.Exec(`
 				UPDATE songs SET reading = 'ソラ' WHERE id = 30;
-				CREATE TABLE worldsend_charts (id INTEGER PRIMARY KEY, song_id INTEGER NOT NULL, level_star INTEGER, attribute TEXT);
-				CREATE TABLE player_worldsend_records (
-					player_id INTEGER NOT NULL, worldsend_chart_id INTEGER NOT NULL, score INTEGER NOT NULL,
-					clear_lamp_id INTEGER NOT NULL, combo_lamp_id INTEGER NOT NULL, full_chain_id INTEGER NOT NULL,
-					updated_at DATETIME NOT NULL
-				);
 			`)
 			require.NoError(t, err)
 			query := NewFriendScoreComparisonQueryService(db)
@@ -218,66 +202,37 @@ func TestFriendScoreComparisonQueryService_通常とWorldsendの楽曲の読み�
 
 func setupFriendScoreComparisonDB(t *testing.T, db *sqlx.DB) {
 	t.Helper()
-	_, err := db.Exec(`
-		CREATE TABLE users (
-			id INTEGER PRIMARY KEY,
-			username TEXT NOT NULL UNIQUE,
-			player_id INTEGER
-		);
-		CREATE TABLE players (
-			id INTEGER PRIMARY KEY,
-			user_id INTEGER NOT NULL,
-			player_name TEXT NOT NULL
-		);
-		CREATE TABLE friendships (
-			user_id INTEGER NOT NULL,
-			friend_user_id INTEGER NOT NULL,
-			status_id INTEGER NOT NULL
-		);
-		CREATE TABLE player_records (
-			player_id INTEGER NOT NULL,
-			chart_id INTEGER NOT NULL,
-			score INTEGER NOT NULL,
-			clear_lamp_id INTEGER NOT NULL,
-			combo_lamp_id INTEGER NOT NULL,
-			full_chain_id INTEGER NOT NULL,
-			updated_at DATETIME NOT NULL
-		);
-		CREATE TABLE clear_lamp_types (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
-		CREATE TABLE combo_lamp_types (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
-		CREATE TABLE full_chain_types (id INTEGER PRIMARY KEY, name TEXT NOT NULL);
-		INSERT INTO clear_lamp_types (id, name) VALUES (1, 'CLEAR'), (2, 'NONE');
-		INSERT INTO combo_lamp_types (id, name) VALUES (1, 'NONE'), (2, 'FULL COMBO');
-		INSERT INTO full_chain_types (id, name) VALUES (1, 'NONE');
-	`)
+	_, err := db.Exec(`INSERT INTO clear_lamp_types (id, name, sort_order) VALUES (7, 'NONE', 6)`)
 	require.NoError(t, err)
 }
 
 func insertFriendScoreComparisonUsers(t *testing.T, db *sqlx.DB) {
 	t.Helper()
 	_, err := db.Exec(`
-		INSERT INTO users (id, username, player_id) VALUES
-			(1, 'myuser', 101),
-			(2, 'frienduser', 102),
-			(3, 'onewayuser', 103),
-			(4, 'pendinguser', 104),
-			(5, 'unlinked', NULL);
-		INSERT INTO players (id, user_id, player_name) VALUES
-			(101, 1, 'MY PLAYER'),
-			(102, 2, 'FRIEND'),
-			(103, 3, 'ONEWAY'),
-			(104, 4, 'PENDING');
-		INSERT INTO friendships (user_id, friend_user_id, status_id) VALUES
-			(1, 2, 2), (2, 1, 2),
-			(1, 3, 2),
-			(1, 4, 1), (4, 1, 1),
-			(1, 5, 2), (5, 1, 2);
+		INSERT INTO users (id, username) VALUES
+			(1, 'myuser'),
+			(2, 'frienduser'),
+			(3, 'onewayuser'),
+			(4, 'pendinguser'),
+			(5, 'unlinked');
+		INSERT INTO players (id, user_id, player_name, player_level, official_player_rating) VALUES
+			(101, 1, 'MY PLAYER', 1, 0),
+			(102, 2, 'FRIEND', 1, 0),
+			(103, 3, 'ONEWAY', 1, 0),
+			(104, 4, 'PENDING', 1, 0);
+		UPDATE users u JOIN players p ON p.user_id = u.id SET u.player_id = p.id;
+		INSERT INTO friendships (user_id, friend_user_id, status_id, accepted_at) VALUES
+			(1, 2, 2, CURRENT_TIMESTAMP), (2, 1, 2, CURRENT_TIMESTAMP),
+			(1, 3, 2, CURRENT_TIMESTAMP),
+			(1, 4, 1, NULL), (4, 1, 1, NULL),
+			(1, 5, 2, CURRENT_TIMESTAMP), (5, 1, 2, CURRENT_TIMESTAMP);
 	`)
 	require.NoError(t, err)
 }
 
 func insertFriendScoreComparisonCharts(t *testing.T, db *sqlx.DB) {
 	t.Helper()
+	seedPlayers(t, db, 101, 102)
 	updatedAt := time.Date(2026, 7, 20, 10, 0, 0, 0, time.UTC)
 	_, err := db.Exec(`
 		INSERT INTO songs (id, display_id, title, artist, genre_id, official_idx, is_worldsend, is_deleted) VALUES
@@ -296,16 +251,19 @@ func insertFriendScoreComparisonCharts(t *testing.T, db *sqlx.DB) {
 			(50, 50, 4, 14.0, 0),
 			(60, 60, 4, 14.0, 0),
 			(70, 70, 3, 11.0, 0);
+	`)
+	require.NoError(t, err)
+	_, err = db.Exec(`
 		INSERT INTO player_records (
-			player_id, chart_id, score, clear_lamp_id, combo_lamp_id, full_chain_id, updated_at
+			player_id, chart_id, score, clear_lamp_id, combo_lamp_id, full_chain_id, slot_id, updated_at
 		) VALUES
-			(101, 30, 1009000, 1, 2, 1, ?),
-			(102, 30, 1007500, 1, 1, 1, ?),
-			(101, 20, 0, 2, 1, 1, ?),
-			(102, 40, 1005000, 1, 1, 1, ?),
-			(101, 50, 1010000, 1, 2, 1, ?),
-			(101, 60, 1010000, 1, 2, 1, ?),
-			(101, 70, 1000000, 1, 1, 1, ?);
+			(101, 30, 1009000, 2, 2, 1, 1, ?),
+			(102, 30, 1007500, 2, 1, 1, 1, ?),
+			(101, 20, 0, 7, 1, 1, 1, ?),
+			(102, 40, 1005000, 2, 1, 1, 1, ?),
+			(101, 50, 1010000, 2, 2, 1, 1, ?),
+			(101, 60, 1010000, 2, 2, 1, 1, ?),
+			(101, 70, 1000000, 2, 1, 1, 1, ?);
 	`, updatedAt, updatedAt, updatedAt, updatedAt, updatedAt, updatedAt, updatedAt)
 	require.NoError(t, err)
 }
@@ -313,7 +271,6 @@ func insertFriendScoreComparisonCharts(t *testing.T, db *sqlx.DB) {
 func TestFriendScoreComparisonQueryService_ListChartRecords_楽曲のジャケットを返す(t *testing.T) {
 	// Given
 	db := setupTestDB(t)
-	defer db.Close()
 	setupFriendScoreComparisonDB(t, db)
 	insertFriendScoreComparisonCharts(t, db)
 	_, err := db.Exec(`UPDATE songs SET jacket = 'abcdef0123456789' WHERE id = 30`)
@@ -337,15 +294,8 @@ func TestFriendScoreComparisonQueryService_ListChartRecords_楽曲のジャケ�
 func TestFriendScoreComparisonQueryService_ListWorldsendChartRecords_楽曲のジャケットを返す(t *testing.T) {
 	// Given
 	db := setupTestDB(t)
-	defer db.Close()
 	setupFriendScoreComparisonDB(t, db)
 	_, err := db.Exec(`
-		CREATE TABLE worldsend_charts (id INTEGER PRIMARY KEY, song_id INTEGER NOT NULL, level_star INTEGER, attribute TEXT);
-		CREATE TABLE player_worldsend_records (
-			player_id INTEGER NOT NULL, worldsend_chart_id INTEGER NOT NULL, score INTEGER NOT NULL,
-			clear_lamp_id INTEGER NOT NULL, combo_lamp_id INTEGER NOT NULL, full_chain_id INTEGER NOT NULL,
-			updated_at DATETIME NOT NULL
-		);
 		INSERT INTO songs (id, display_id, title, artist, genre_id, official_idx, jacket, is_worldsend, is_deleted) VALUES
 			(10, '0000000000000010', 'ジャケットあり', '作曲者', 1, '10', 'abcdef0123456789', 1, 0),
 			(20, '0000000000000020', 'ジャケットなし', '作曲者', 1, '20', NULL, 1, 0);

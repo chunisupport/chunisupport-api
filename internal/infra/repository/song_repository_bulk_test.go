@@ -9,100 +9,29 @@ import (
 	domainrepo "github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/chartconstant"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/notes"
+	"github.com/chunisupport/chunisupport-api/internal/testutil/mysqltest"
 	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
 )
 
-// setupTestDB はテスト用のインメモリSQLiteデータベースをセットアップします。
+// setupTestDB は本番マイグレーションを適用したテスト用 DB を作成します。
 func setupTestDB(t *testing.T) *sqlx.DB {
-	db, err := sqlx.Open("sqlite", ":memory:")
-	require.NoError(t, err)
-
-	// テスト用のスキーマを作成（SQLite互換）
-	schema := `
-		CREATE TABLE IF NOT EXISTS genres (
-			id INTEGER PRIMARY KEY,
-			name TEXT NOT NULL UNIQUE
-		);
-		INSERT INTO genres (id, name) VALUES (1, 'ORIGINAL'), (2, 'POPS');
-
-		CREATE TABLE IF NOT EXISTS difficulties (
-			id INTEGER PRIMARY KEY,
-			name TEXT NOT NULL UNIQUE
-		);
-		INSERT INTO difficulties (id, name) VALUES 
-			(1, 'BASIC'), (2, 'ADVANCED'), (3, 'EXPERT'), (4, 'MASTER'), (5, 'ULTIMA');
-
-		CREATE TABLE IF NOT EXISTS name_folders (
-			id INTEGER PRIMARY KEY,
-			code TEXT NOT NULL UNIQUE
-		);
-		INSERT INTO name_folders (id, code) VALUES
-			(1, 'ABCD'), (2, 'EFGH'), (3, 'IJKL'), (4, 'MNOP'), (5, 'QRST'), (6, 'UVWXYZ'),
-			(7, 'A'), (8, 'KA'), (9, 'SA'), (10, 'TA'), (11, 'NA'), (12, 'HA'), (13, 'MA'), (14, 'YA'), (15, 'RA'), (16, 'WA'), (17, 'NUMBER');
-
-		CREATE TABLE IF NOT EXISTS songs (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			display_id TEXT UNIQUE NOT NULL,
-			title TEXT NOT NULL,
-			wiki_page_title TEXT,
-			reading TEXT,
-			name_folder_id INTEGER NOT NULL DEFAULT 17,
-			artist TEXT NOT NULL,
-			genre_id INTEGER NOT NULL,
-			bpm INTEGER,
-			released_at TEXT,
-			official_idx TEXT NOT NULL UNIQUE,
-			jacket TEXT,
-			is_worldsend INTEGER NOT NULL DEFAULT 0,
-			is_new INTEGER NOT NULL DEFAULT 0,
-			unlock_required INTEGER NOT NULL DEFAULT 0,
-			is_deleted INTEGER NOT NULL DEFAULT 0,
-			updated_at TEXT,
-			FOREIGN KEY (genre_id) REFERENCES genres(id),
-			FOREIGN KEY (name_folder_id) REFERENCES name_folders(id)
-		);
-
-		CREATE TABLE IF NOT EXISTS charts (
-			id INTEGER PRIMARY KEY AUTOINCREMENT,
-			song_id INTEGER NOT NULL,
-			difficulty_id INTEGER NOT NULL,
-			const REAL NOT NULL,
-			is_const_unknown INTEGER NOT NULL DEFAULT 1,
-			notes INTEGER,
-			notes_designer TEXT,
-			updated_at TEXT,
-			FOREIGN KEY (song_id) REFERENCES songs(id) ON DELETE CASCADE,
-			FOREIGN KEY (difficulty_id) REFERENCES difficulties(id),
-			UNIQUE (song_id, difficulty_id)
-		);
-
-		CREATE TABLE IF NOT EXISTS song_catalog_revision (
-			id INTEGER PRIMARY KEY,
-			revision INTEGER NOT NULL
-		);
-		INSERT INTO song_catalog_revision (id, revision) VALUES (1, 0);
-	`
-	_, err = db.Exec(schema)
-	require.NoError(t, err)
-
-	return db
+	t.Helper()
+	return mysqltest.NewDatabase(t, "")
 }
 
 // TestBulkUpdateSongs_ArgumentOrder はバルク更新時のSQL引数順序が正しいかテストします。
 // 複数の楽曲を更新する際、引数の順序が誤っているとデータが入れ違いに更新される問題を検出します。
 func TestBulkUpdateSongs_ArgumentOrder(t *testing.T) {
 	db := setupTestDB(t)
-	defer db.Close()
 
 	ctx := context.Background()
 
 	// 初期データを挿入（2曲）
 	_, err := db.Exec(`
 		INSERT INTO songs (id, display_id, title, artist, genre_id, bpm, released_at, official_idx, jacket, is_worldsend, is_new, is_deleted)
-		VALUES 
+		VALUES
 			(1, 'DISPLAY001', 'Original Title 1', 'Original Artist 1', 1, 180, '2024-01-01', 'IDX001', 'jacket1.png', 0, 0, 0),
 			(2, 'DISPLAY002', 'Original Title 2', 'Original Artist 2', 2, 200, '2024-02-01', 'IDX002', 'jacket2.png', 0, 0, 0)
 	`)
@@ -111,7 +40,7 @@ func TestBulkUpdateSongs_ArgumentOrder(t *testing.T) {
 	// 各楽曲に譜面を追加
 	_, err = db.Exec(`
 		INSERT INTO charts (song_id, difficulty_id, const, is_const_unknown, notes)
-		VALUES 
+		VALUES
 			(1, 4, 13.5, 0, 1000),
 			(2, 4, 14.0, 0, 1200)
 	`)
@@ -199,7 +128,6 @@ func TestBulkUpdateSongs_ArgumentOrder(t *testing.T) {
 func TestBulkUpdateSongs_未設定の発売日はNULLになり対象外の楽曲は更新しない(t *testing.T) {
 	// Given
 	db := setupTestDB(t)
-	defer db.Close()
 	_, err := db.Exec(`
 		INSERT INTO songs (id, display_id, title, artist, genre_id, bpm, released_at, official_idx, is_worldsend)
 		VALUES
@@ -261,14 +189,13 @@ func TestBulkUpdateSongs_未設定の発売日はNULLになり対象外の楽曲
 // TestBulkUpdateCharts_ArgumentOrder はバルク更新時の譜面データのSQL引数順序が正しいかテストします。
 func TestBulkUpdateCharts_ArgumentOrder(t *testing.T) {
 	db := setupTestDB(t)
-	defer db.Close()
 
 	ctx := context.Background()
 
 	// 初期データを挿入（2曲）
 	_, err := db.Exec(`
 		INSERT INTO songs (id, display_id, title, artist, genre_id, bpm, released_at, official_idx, jacket, is_worldsend, is_new, is_deleted)
-		VALUES 
+		VALUES
 			(1, 'DISPLAY001', 'Song 1', 'Artist 1', 1, 180, '2024-01-01', 'IDX001', NULL, 0, 0, 0),
 			(2, 'DISPLAY002', 'Song 2', 'Artist 2', 1, 200, '2024-02-01', 'IDX002', NULL, 0, 0, 0)
 	`)
@@ -277,7 +204,7 @@ func TestBulkUpdateCharts_ArgumentOrder(t *testing.T) {
 	// 各楽曲に2つずつ譜面を追加
 	_, err = db.Exec(`
 		INSERT INTO charts (song_id, difficulty_id, const, is_const_unknown, notes, notes_designer)
-		VALUES 
+		VALUES
 			(1, 3, 12.0, 1, 800, '旧作者1'),
 			(1, 4, 13.5, 1, 1000, '旧作者2'),
 			(2, 3, 12.5, 1, 900, '旧作者3'),
@@ -372,7 +299,6 @@ func TestBulkUpdateCharts_ArgumentOrder(t *testing.T) {
 
 func TestSongUpdateSongs_ReturnsErrDuplicateDisplayIDWhenRequestContainsDuplicates(t *testing.T) {
 	db := setupTestDB(t)
-	defer db.Close()
 
 	ctx := context.Background()
 
@@ -403,7 +329,6 @@ func TestSongUpdateSongs_ReturnsErrDuplicateDisplayIDWhenRequestContainsDuplicat
 
 func TestSongUpdateSongs_ReturnsErrorWhenTargetIsWorldsendSong(t *testing.T) {
 	db := setupTestDB(t)
-	defer db.Close()
 
 	ctx := context.Background()
 
@@ -451,7 +376,6 @@ func TestSongUpdateSongs_ReturnsErrorWhenTargetIsWorldsendSong(t *testing.T) {
 
 func TestBulkUpdateSongs_DoesNotUpdateWorldsendSongs(t *testing.T) {
 	db := setupTestDB(t)
-	defer db.Close()
 
 	ctx := context.Background()
 
@@ -499,7 +423,6 @@ func TestBulkUpdateSongs_DoesNotUpdateWorldsendSongs(t *testing.T) {
 
 func TestSongUpdateSongs_ReturnsErrorWithoutPartialUpdateWhenMixedWithWorldsend(t *testing.T) {
 	db := setupTestDB(t)
-	defer db.Close()
 
 	ctx := context.Background()
 

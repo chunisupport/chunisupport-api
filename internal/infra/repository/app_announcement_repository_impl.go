@@ -24,7 +24,7 @@ func NewAppAnnouncementRepository(db *sqlx.DB) domainrepo.AppAnnouncementReposit
 }
 
 const selectAppAnnouncementColumns = `
-SELECT id, kind, title, body, target_url, starts_at, expires_at, revision
+SELECT id, kind, title, body, target_url, starts_at, expires_at, revision, pinned
 FROM app_announcements`
 
 // FindUnexpired は expires_at のインデックスで終了前の行だけを取得します。
@@ -73,8 +73,8 @@ FOR UPDATE
 // Create はお知らせを1行追加します。主キーは乱数のためAUTO_INCREMENTを消費しません。
 func (r *appAnnouncementRepository) Create(ctx context.Context, announcement *entity.AppAnnouncement) error {
 	if _, err := r.db.NamedExecContext(ctx, `
-INSERT INTO app_announcements (id, kind, title, body, target_url, starts_at, expires_at, revision)
-VALUES (:id, :kind, :title, :body, :target_url, :starts_at, :expires_at, :revision)
+INSERT INTO app_announcements (id, kind, title, body, target_url, starts_at, expires_at, revision, pinned)
+VALUES (:id, :kind, :title, :body, :target_url, :starts_at, :expires_at, :revision, :pinned)
 `, models.FromAppAnnouncementEntity(announcement)); err != nil {
 		return fmt.Errorf("%w: create app announcement: %w", domainrepo.ErrRepositoryOperationFailed, err)
 	}
@@ -87,7 +87,7 @@ func (r *appAnnouncementRepository) Update(ctx context.Context, exec domainrepo.
 	result, err := exec.NamedExecContext(ctx, `
 UPDATE app_announcements
 SET kind = :kind, title = :title, body = :body, target_url = :target_url,
-    starts_at = :starts_at, expires_at = :expires_at, revision = :revision
+    starts_at = :starts_at, expires_at = :expires_at, revision = :revision, pinned = :pinned
 WHERE id = :id
 `, models.FromAppAnnouncementEntity(announcement))
 	if err != nil {

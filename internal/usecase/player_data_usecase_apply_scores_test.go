@@ -28,18 +28,7 @@ func TestApplyScores_通常譜面とWORLDSENDを保存し通常譜面だけをOV
 	}
 	uc := &playerDataUsecase{
 		playerDataRepo: repo,
-		playerRecRepo: &stubPlayerRecordRepositoryForApplyScoresTest{
-			records: []*entity.PlayerRecord{{
-				Score:           1010000,
-				ComboLampID:     3,
-				Song:            &entity.Song{ID: 1},
-				Chart:           &entity.Chart{Const: chartconstant.ChartConstant(15.0)},
-				ClearLamp:       &entity.ClearLampType{Name: "ABSOLUTE"},
-				ComboLamp:       &entity.ComboLampType{Name: "ALL JUSTICE"},
-				FullChain:       &entity.FullChainType{Name: "FULL CHAIN GOLD"},
-				ChartDifficulty: &entity.ChartDifficulty{Name: "MASTER"},
-			}},
-		},
+		playerRecRepo:  &stubPlayerRecordRepositoryForApplyScoresTest{},
 		worldsendRecRepo: &stubWorldsendRecordRepositoryForApplyScoresTest{
 			records: []*entity.PlayerWorldsendRecord{{
 				Score: 1009000, ClearLamp: &entity.ClearLampType{Name: "HARD"},
@@ -144,20 +133,14 @@ func TestApplyScores_既存レコードを含めてOVERPOWERを再計算する(t
 	playerRecRepo := &stubPlayerRecordRepositoryForApplyScoresTest{
 		records: []*entity.PlayerRecord{
 			{
-				Score:           1010000,
-				ComboLampID:     3,
-				Song:            &entity.Song{ID: 1},
-				Chart:           &entity.Chart{Const: chartconstant.ChartConstant(15.0)},
-				ChartDifficulty: &entity.ChartDifficulty{Name: "MASTER"},
-				ClearLamp:       &entity.ClearLampType{Name: "CLEAR"}, ComboLamp: &entity.ComboLampType{Name: "ALL JUSTICE"}, FullChain: &entity.FullChainType{Name: "NONE"},
-			},
-			{
+				ChartID:         102,
 				Score:           1009000,
 				ComboLampID:     3,
 				Song:            &entity.Song{ID: 2},
-				Chart:           &entity.Chart{Const: chartconstant.ChartConstant(14.0)},
-				ChartDifficulty: &entity.ChartDifficulty{Name: "MASTER"},
-				ClearLamp:       &entity.ClearLampType{Name: "CLEAR"}, ComboLamp: &entity.ComboLampType{Name: "ALL JUSTICE"}, FullChain: &entity.FullChainType{Name: "NONE"},
+				Chart:           &entity.Chart{ID: 102, SongID: 2, Const: chartconstant.ChartConstant(14.0)},
+				ChartDifficulty: &entity.ChartDifficulty{ID: 4, Name: "MASTER"},
+				ClearLamp:       &entity.ClearLampType{ID: 2, Name: "CLEAR"}, ComboLamp: &entity.ComboLampType{ID: 3, Name: "ALL JUSTICE"}, FullChain: &entity.FullChainType{ID: 1, Name: "NONE"},
+				Slot: &entity.Slot{ID: 1, Name: "none"},
 			},
 		},
 	}
@@ -920,6 +903,9 @@ func (s *stubPlayerLockedSongRepositoryForApplyScoresTest) DeleteBySongID(_ cont
 func newApplyScoresTestMasters() *playerDataMaster {
 	return &playerDataMaster{
 		PlayerDataMasters: &domainmasterdata.PlayerDataMasters{
+			CommonMasters: domainmasterdata.CommonMasters{
+				DifficultyNamesByID: map[int]string{4: "MASTER"},
+			},
 			ClearLamps: map[string]mastervo.ClearLampType{
 				"failed":      {ID: 1, Name: "FAILED"},
 				"clear":       {ID: 2, Name: "CLEAR"},
@@ -928,16 +914,25 @@ func newApplyScoresTestMasters() *playerDataMaster {
 				"absolute":    {ID: 5, Name: "ABSOLUTE"},
 				"catastrophy": {ID: 6, Name: "CATASTROPHY"},
 			},
+			ClearLampNamesByID: map[int]string{
+				1: "FAILED", 2: "CLEAR", 3: "HARD", 4: "BRAVE", 5: "ABSOLUTE", 6: "CATASTROPHY",
+			},
 			ComboLamps: map[string]mastervo.ComboLampType{
 				"none":        {ID: 1, Name: "none"},
 				"full combo":  {ID: 2, Name: "full combo"},
 				"all justice": {ID: 3, Name: "all justice"},
+			},
+			ComboLampNamesByID: map[int]string{
+				1: "NONE", 2: "FULL COMBO", 3: "ALL JUSTICE",
 			},
 			FullChains: map[string]mastervo.FullChainType{
 				"none":                {ID: 1, Name: "none"},
 				"full chain gold":     {ID: 2, Name: "full chain gold"},
 				"full chain platinum": {ID: 3, Name: "full chain platinum"},
 				"full chain rainbow":  {ID: 17, Name: "FULL CHAIN RAINBOW"},
+			},
+			FullChainNamesByID: map[int]string{
+				1: "NONE", 2: "FULL CHAIN GOLD", 3: "FULL CHAIN PLATINUM", 17: "FULL CHAIN RAINBOW",
 			},
 			Slots: map[string]mastervo.Slot{
 				"none":           {ID: 1, Name: "none"},

@@ -8,10 +8,10 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	domainrepo "github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/masterfingerprint"
+	"github.com/chunisupport/chunisupport-api/internal/testutil/mysqltest"
 	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
-	_ "modernc.org/sqlite"
 )
 
 func TestPlayerLockedSongRepositoryWrapsPersistenceErrors(t *testing.T) {
@@ -23,7 +23,7 @@ func TestPlayerLockedSongRepositoryWrapsPersistenceErrors(t *testing.T) {
 			name: "未解禁楽曲一覧取得の永続化エラーはドメイン定義エラーになる",
 			act: func(ctx context.Context) error {
 				repo := &PlayerLockedSongRepository{}
-				_, err := repo.ListByPlayerID(ctx, closedSQLiteExecutor(t), 1)
+				_, err := repo.ListByPlayerID(ctx, closedDatabaseExecutor(t), 1)
 				return err
 			},
 		},
@@ -31,7 +31,7 @@ func TestPlayerLockedSongRepositoryWrapsPersistenceErrors(t *testing.T) {
 			name: "未解禁楽曲作成の永続化エラーはドメイン定義エラーになる",
 			act: func(ctx context.Context) error {
 				repo := &PlayerLockedSongRepository{}
-				return repo.Create(ctx, closedSQLiteExecutor(t), &entity.PlayerLockedSong{
+				return repo.Create(ctx, closedDatabaseExecutor(t), &entity.PlayerLockedSong{
 					PlayerID: 1,
 					SongID:   1,
 					IsUltima: true,
@@ -42,14 +42,14 @@ func TestPlayerLockedSongRepositoryWrapsPersistenceErrors(t *testing.T) {
 			name: "未解禁楽曲削除の永続化エラーはドメイン定義エラーになる",
 			act: func(ctx context.Context) error {
 				repo := &PlayerLockedSongRepository{}
-				return repo.Delete(ctx, closedSQLiteExecutor(t), 1, 1, true)
+				return repo.Delete(ctx, closedDatabaseExecutor(t), 1, 1, true)
 			},
 		},
 		{
 			name: "未解禁楽曲表示用一覧取得の永続化エラーはドメイン定義エラーになる",
 			act: func(ctx context.Context) error {
 				queryService := &PlayerLockedSongQueryService{}
-				_, err := queryService.ListWithSongDisplayIDAndTitleByPlayerID(ctx, closedSQLiteExecutor(t), 1)
+				_, err := queryService.ListWithSongDisplayIDAndTitleByPlayerID(ctx, closedDatabaseExecutor(t), 1)
 				return err
 			},
 		},
@@ -57,7 +57,7 @@ func TestPlayerLockedSongRepositoryWrapsPersistenceErrors(t *testing.T) {
 			name: "楽曲ID解決の永続化エラーはドメイン定義エラーになる",
 			act: func(ctx context.Context) error {
 				resolver := &PlayerSongIDResolver{}
-				_, err := resolver.ResolveSongIDByDisplayID(ctx, closedSQLiteExecutor(t), "0000000000000001")
+				_, err := resolver.ResolveSongIDByDisplayID(ctx, closedDatabaseExecutor(t), "0000000000000001")
 				return err
 			},
 		},
@@ -81,20 +81,10 @@ func TestPlayerLockedSongRepositoryWrapsPersistenceErrors(t *testing.T) {
 func TestPlayerLockedSongRepositoryListByPlayerID(t *testing.T) {
 	// Given
 	repo := &PlayerLockedSongRepository{}
-	db, err := sqlx.Open("sqlite", ":memory:")
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		require.NoError(t, db.Close())
-	})
-	_, err = db.Exec(`
-		CREATE TABLE player_locked_songs (
-			player_id INTEGER NOT NULL,
-			song_id INTEGER NOT NULL,
-			is_ultima BOOLEAN NOT NULL
-		)
-	`)
-	require.NoError(t, err)
-	_, err = db.Exec(`
+	db := mysqltest.NewDatabase(t, "")
+	seedPlayers(t, db, 1, 2)
+	seedSongs(t, db, 10, 20, 30)
+	_, err := db.Exec(`
 		INSERT INTO player_locked_songs (player_id, song_id, is_ultima)
 		VALUES
 			(1, 20, FALSE),
@@ -120,13 +110,7 @@ func TestPlayerLockedSongRepositoryListByPlayerID(t *testing.T) {
 func TestResolveSongIDByDisplayIDReturnsNilWhenNoRows(t *testing.T) {
 	// Given
 	resolver := &PlayerSongIDResolver{}
-	db, err := sqlx.Open("sqlite", ":memory:")
-	require.NoError(t, err)
-	t.Cleanup(func() {
-		require.NoError(t, db.Close())
-	})
-	_, err = db.Exec(`CREATE TABLE songs (id INTEGER PRIMARY KEY, display_id TEXT NOT NULL)`)
-	require.NoError(t, err)
+	db := mysqltest.NewDatabase(t, "")
 
 	// When
 	id, err := resolver.ResolveSongIDByDisplayID(context.Background(), db, "0000000000000001")
@@ -136,10 +120,9 @@ func TestResolveSongIDByDisplayIDReturnsNilWhenNoRows(t *testing.T) {
 	assert.Nil(t, id)
 }
 
-func closedSQLiteExecutor(t *testing.T) domainrepo.Executor {
+func closedDatabaseExecutor(t *testing.T) *sqlx.DB {
 	t.Helper()
-
-	db, err := sqlx.Open("sqlite", ":memory:")
+	db, err := sqlx.Open("mysql", "")
 	require.NoError(t, err)
 	require.NoError(t, db.Close())
 	return db
@@ -147,14 +130,13 @@ func closedSQLiteExecutor(t *testing.T) domainrepo.Executor {
 
 func TestPlayerLockedSongRepositoryDeleteBySongID_影響するプレイヤーの再計算済み記録を無効にする(t *testing.T) {
 	// Given
-	db := setupPlayerRepositorySQLite(t)
+	db := setupTestDB(t)
 	fingerprint := masterfingerprint.Compute([]byte("master")).String()
 	for _, id := range []int{1, 2} {
 		seedPlayerForBatchList(t, db, id, fingerprint)
 	}
-	_, err := db.Exec(`CREATE TABLE player_locked_songs (player_id INTEGER NOT NULL, song_id INTEGER NOT NULL, is_ultima BOOLEAN NOT NULL)`)
-	require.NoError(t, err)
-	_, err = db.Exec(`INSERT INTO player_locked_songs (player_id, song_id, is_ultima) VALUES (1, 10, FALSE), (2, 20, FALSE)`)
+	seedSongs(t, db, 10, 20)
+	_, err := db.Exec(`INSERT INTO player_locked_songs (player_id, song_id, is_ultima) VALUES (1, 10, FALSE), (2, 20, FALSE)`)
 	require.NoError(t, err)
 
 	// When

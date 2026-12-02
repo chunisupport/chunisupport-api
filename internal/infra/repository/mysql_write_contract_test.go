@@ -54,7 +54,7 @@ func TestPlayerDataMySQL_枠だけの変更は最終更新日時を進めない(
 			ctx := context.Background()
 
 			if tt.batch {
-				player, err := NewPlayerRepository(db).FindByID(ctx, db, 1)
+				player, err := NewPlayerRepository().FindByID(ctx, db, 1)
 				require.NoError(t, err)
 				status, err := NewPlayerDataBatchRepository(db).ProcessPlayer(ctx, domainrepo.PlayerBatchKey{ID: 1, DataCollectedAt: player.DataCollectedAt}, func(domainrepo.PlayerBatchData) (domainrepo.PlayerBatchUpdate, error) {
 					return domainrepo.PlayerBatchUpdate{

@@ -12,6 +12,7 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/chunisupport/chunisupport-api/internal/info"
 	playerdataresult "github.com/chunisupport/chunisupport-api/internal/usecase/playerdataresult"
+	"github.com/chunisupport/chunisupport-api/internal/utils"
 )
 
 const playerLatestUpdateSchemaVersion = info.PlayerLatestUpdateSchemaVersion
@@ -27,7 +28,7 @@ func buildPlayerLatestUpdate(result *playerdataresult.Result, sourceUpdatedAt ti
 		return nil, fmt.Errorf("failed to marshal player latest update: %w", err)
 	}
 
-	compressed, err := gzipBytes(raw)
+	compressed, err := utils.GzipBytes(raw)
 	if err != nil {
 		return nil, fmt.Errorf("failed to compress player latest update: %w", err)
 	}
@@ -99,7 +100,7 @@ func (us *playerDataUsecase) GetRecentUpdates(ctx context.Context, user *entity.
 }
 
 func decodePlayerUpdate(update *entity.PlayerLatestUpdate, playerID int) (json.RawMessage, error) {
-	raw, err := gunzipBytes(update.ResultGzip(), info.PlayerLatestUpdateMaxPayloadBytes)
+	raw, err := utils.GunzipBytes(update.ResultGzip(), info.PlayerLatestUpdateMaxPayloadBytes)
 	if err != nil {
 		return nil, fmt.Errorf("%w: failed to decompress player latest update: %w", ErrInternalError, err)
 	}

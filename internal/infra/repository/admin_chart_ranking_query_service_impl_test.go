@@ -16,7 +16,6 @@ func TestAdminChartRankingQueryService_ListRecords_全ユーザーから指定�
 	// Given
 	db := setupTestDB(t)
 	defer db.Close()
-	setupFriendChartRankingDB(t, db)
 	insertFriendChartRankingFixtures(t, db)
 
 	query := NewAdminChartRankingQueryService(db)
@@ -37,7 +36,6 @@ func TestAdminChartRankingQueryService_ListWorldsendRecords_全ユーザーか�
 	// Given
 	db := setupTestDB(t)
 	defer db.Close()
-	setupFriendChartRankingDB(t, db)
 	insertFriendChartRankingFixtures(t, db)
 	insertFriendWorldsendRankingFixtures(t, db)
 
@@ -61,7 +59,6 @@ func TestAdminChartRankingQueryService_GetStandard_100件目と同点でも100�
 	// Given
 	db := setupTestDB(t)
 	defer db.Close()
-	setupFriendChartRankingDB(t, db)
 	insertFriendChartRankingFixtures(t, db)
 	insertAdminChartRankingBoundaryFixtures(t, db)
 	query := NewAdminChartRankingQueryService(db)
@@ -85,14 +82,16 @@ func insertAdminChartRankingBoundaryFixtures(t *testing.T, db *sqlx.DB) {
 		userID := 1_000 + i
 		playerID := 2_000 + i
 		username := fmt.Sprintf("bulk%03d", i)
-		_, err := db.Exec(`INSERT INTO users (id, username, player_id) VALUES (?, ?, ?)`, userID, username, playerID)
+		_, err := db.Exec(`INSERT INTO users (id, username) VALUES (?, ?)`, userID, username)
 		require.NoError(t, err)
-		_, err = db.Exec(`INSERT INTO players (id, user_id, player_name) VALUES (?, ?, ?)`, playerID, userID, username)
+		_, err = db.Exec(`INSERT INTO players (id, user_id, player_name, player_level, official_player_rating) VALUES (?, ?, ?, 1, 0)`, playerID, userID, username)
+		require.NoError(t, err)
+		_, err = db.Exec(`UPDATE users SET player_id = ? WHERE id = ?`, playerID, userID)
 		require.NoError(t, err)
 		_, err = db.Exec(`
 			INSERT INTO player_records (
-				player_id, chart_id, score, clear_lamp_id, combo_lamp_id, full_chain_id, updated_at
-			) VALUES (?, 10, 1000000, 1, 1, 1, ?)
+				player_id, chart_id, score, clear_lamp_id, combo_lamp_id, full_chain_id, slot_id, updated_at
+			) VALUES (?, 10, 1000000, 2, 1, 1, 1, ?)
 		`, playerID, updatedAt)
 		require.NoError(t, err)
 	}

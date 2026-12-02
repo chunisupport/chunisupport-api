@@ -4,18 +4,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"log/slog"
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"time"
-
-	"github.com/chunisupport/chunisupport-api/internal/info"
 )
 
 // MainframeDownloader はGoogleスプレッドシートからmainframeデータをダウンロードします
@@ -73,14 +69,14 @@ func (d *MainframeDownloader) Download(ctx context.Context) error {
 
 	slog.Info("Fetching mainframe data from Google Sheets", "sheetID", d.sheetID)
 
-	sheetNames, err := d.getSheetNames(ctx)
+	sheetNames, err := d.sheets().sheetNames(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to get sheet names: %w", err)
 	}
 
 	slog.Info("Retrieved sheet names", "count", len(sheetNames))
 
-	allData, err := d.batchGetSheetData(ctx, sheetNames)
+	allData, err := d.sheets().batchGet(ctx, sheetNames)
 	if err != nil {
 		return fmt.Errorf("failed to batch get sheet data: %w", err)
 	}
@@ -104,82 +100,6 @@ func (d *MainframeDownloader) Download(ctx context.Context) error {
 	slog.Info("Successfully saved mainframe data", "path", filePath, "size", len(jsonData))
 
 	return nil
-}
-
-// getSheetNames はスプレッドシートからすべてのシート名を取得します
-func (d *MainframeDownloader) getSheetNames(ctx context.Context) ([]string, error) {
-	baseURL := fmt.Sprintf("%s/%s", d.baseURL, d.sheetID)
-	reqURL := fmt.Sprintf("%s?key=%s", baseURL, d.apiKey)
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
-	}
-	resp, err := d.httpClient.Do(req)
-	if err != nil {
-		return nil, wrapRequestError(err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		_, _ = io.Copy(io.Discard, resp.Body)
-		return nil, httpStatusError{status: resp.StatusCode}
-	}
-
-	data, err := readLimitedResponseBody(resp.Body, info.SongBatchDatasourceResponseMaxBytes)
-	if err != nil {
-		return nil, err
-	}
-	var sheetsResp sheetsResponse
-	if err := json.Unmarshal(data, &sheetsResp); err != nil {
-		return nil, fmt.Errorf("failed to decode response: %w", err)
-	}
-
-	sheetNames := make([]string, 0, len(sheetsResp.Sheets))
-	for _, sheet := range sheetsResp.Sheets {
-		sheetNames = append(sheetNames, sheet.Properties.Title)
-	}
-
-	return sheetNames, nil
-}
-
-// batchGetSheetData は複数のシートのデータを一括取得します
-func (d *MainframeDownloader) batchGetSheetData(ctx context.Context, sheetNames []string) (*batchGetResponse, error) {
-	baseURL := fmt.Sprintf("%s/%s/values:batchGet", d.baseURL, d.sheetID)
-
-	params := url.Values{}
-	params.Set("key", d.apiKey)
-	for _, name := range sheetNames {
-		params.Add("ranges", name)
-	}
-
-	reqURL := fmt.Sprintf("%s?%s", baseURL, params.Encode())
-
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
-	if err != nil {
-		return nil, fmt.Errorf("failed to create request: %w", err)
-	}
-	resp, err := d.httpClient.Do(req)
-	if err != nil {
-		return nil, wrapRequestError(err)
-	}
-	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		_, _ = io.Copy(io.Discard, resp.Body)
-		return nil, httpStatusError{status: resp.StatusCode}
-	}
-
-	data, err := readLimitedResponseBody(resp.Body, info.SongBatchDatasourceResponseMaxBytes)
-	if err != nil {
-		return nil, err
-	}
-	var batchResp batchGetResponse
-	if err := json.Unmarshal(data, &batchResp); err != nil {
-		return nil, fmt.Errorf("failed to decode response: %w", err)
-	}
-
-	return &batchResp, nil
 }
 
 // parseSheetData はスプレッドシートのデータを解析してMainframeChartDataのスライスに変換します
@@ -254,4 +174,8 @@ func (d *MainframeDownloader) parseSheetData(data *batchGetResponse) []Mainframe
 // isDifficultyShort は文字列が難易度の略称かどうかを判定します
 func isDifficultyShort(s string) bool {
 	return slices.Contains(chunithmDifficultiesShort, s)
+}
+
+func (d *MainframeDownloader) sheets() googleSheetsClient {
+	return googleSheetsClient{httpClient: d.httpClient, baseURL: d.baseURL, sheetID: d.sheetID, apiKey: d.apiKey}
 }

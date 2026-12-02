@@ -34,7 +34,7 @@ func TestUserCredentialUsecase_UpdateUsername(t *testing.T) {
 		user := &entity.User{ID: 1, Username: usernametest.New(t, "oldname"), FirebaseUID: &uid, AccountTypeID: 1}
 		repo.On("FindByIDForUpdate", mock.Anything, mock.Anything, 1).Return(user, nil).Once()
 		repo.On("Save", mock.Anything, mock.Anything, mock.MatchedBy(func(saved *entity.User) bool { return saved.Username.String() == "newname" })).Return(nil).Once()
-		uc := NewUserCredentialUsecaseWithUsernamePolicy(&MockExecutor{}, &mockTransactionManager{}, repo, &stubPlayerRecordRepository{}, &stubGoalRepo{}, verifier, nil, newMockMasterCache(), policy)
+		uc := NewUserCredentialUsecase(&MockExecutor{}, &mockTransactionManager{}, repo, &stubPlayerRecordRepository{}, &stubGoalRepo{}, verifier, nil, newMockMasterCache(), policy)
 		uc.(*userCredentialUsecaseImpl).clock = fixedClock{now: currentTime}
 
 		// When
@@ -53,7 +53,7 @@ func TestUserCredentialUsecase_UpdateUsername(t *testing.T) {
 		verifier.On("VerifyRecentSignIn", mock.Anything, "reauth-token").Return(&RecentSignInInfo{UID: uid, AuthTime: currentTime.Add(-time.Minute)}, nil).Once()
 		user := &entity.User{ID: 1, Username: usernametest.New(t, "oldname"), FirebaseUID: &uid, AccountTypeID: 1}
 		repo.On("FindByIDForUpdate", mock.Anything, mock.Anything, 1).Return(user, nil).Once()
-		uc := NewUserCredentialUsecaseWithUsernamePolicy(&MockExecutor{}, &mockTransactionManager{}, repo, &stubPlayerRecordRepository{}, &stubGoalRepo{}, verifier, nil, newMockMasterCache(), policy)
+		uc := NewUserCredentialUsecase(&MockExecutor{}, &mockTransactionManager{}, repo, &stubPlayerRecordRepository{}, &stubGoalRepo{}, verifier, nil, newMockMasterCache(), policy)
 		uc.(*userCredentialUsecaseImpl).clock = fixedClock{now: currentTime}
 		_, err := uc.UpdateUsername(context.Background(), 1, "adminuser", reauthtokentest.New(t, "reauth-token"))
 		assert.ErrorIs(t, err, ErrUsernameChangeForbidden)
@@ -67,7 +67,7 @@ func TestUserCredentialUsecase_UpdateUsername(t *testing.T) {
 		verifier.On("VerifyRecentSignIn", mock.Anything, "reauth-token").Return(&RecentSignInInfo{UID: uid, AuthTime: currentTime.Add(-time.Minute)}, nil).Once()
 		user := &entity.User{ID: 1, Username: usernametest.New(t, "adminuser"), FirebaseUID: &uid, AccountTypeID: 1}
 		repo.On("FindByIDForUpdate", mock.Anything, mock.Anything, 1).Return(user, nil).Once()
-		uc := NewUserCredentialUsecaseWithUsernamePolicy(&MockExecutor{}, &mockTransactionManager{}, repo, &stubPlayerRecordRepository{}, &stubGoalRepo{}, verifier, nil, newMockMasterCache(), policy)
+		uc := NewUserCredentialUsecase(&MockExecutor{}, &mockTransactionManager{}, repo, &stubPlayerRecordRepository{}, &stubGoalRepo{}, verifier, nil, newMockMasterCache(), policy)
 		uc.(*userCredentialUsecaseImpl).clock = fixedClock{now: currentTime}
 
 		// When
@@ -88,7 +88,7 @@ func TestUserCredentialUsecase_UpdateUsername(t *testing.T) {
 		verifier.On("VerifyRecentSignIn", mock.Anything, "reauth-token").Return(&RecentSignInInfo{UID: "other-uid", AuthTime: currentTime.Add(-time.Minute)}, nil).Once()
 		user := &entity.User{ID: 1, Username: usernametest.New(t, "oldname"), FirebaseUID: &uid, AccountTypeID: 1}
 		repo.On("FindByIDForUpdate", mock.Anything, mock.Anything, 1).Return(user, nil).Once()
-		uc := NewUserCredentialUsecaseWithUsernamePolicy(&MockExecutor{}, &mockTransactionManager{}, repo, &stubPlayerRecordRepository{}, &stubGoalRepo{}, verifier, nil, newMockMasterCache(), policy)
+		uc := NewUserCredentialUsecase(&MockExecutor{}, &mockTransactionManager{}, repo, &stubPlayerRecordRepository{}, &stubGoalRepo{}, verifier, nil, newMockMasterCache(), policy)
 		uc.(*userCredentialUsecaseImpl).clock = fixedClock{now: currentTime}
 		logBuffer := captureDefaultSlog(t)
 
@@ -109,7 +109,7 @@ func TestUserCredentialUsecase_UpdateUsername(t *testing.T) {
 		verifier.On("VerifyRecentSignIn", mock.Anything, "reauth-token").Return(&RecentSignInInfo{UID: uid, AuthTime: currentTime.Add(-time.Minute)}, nil).Once()
 		user := &entity.User{ID: 1, Username: usernametest.New(t, "oldname"), AccountTypeID: 1}
 		repo.On("FindByIDForUpdate", mock.Anything, mock.Anything, 1).Return(user, nil).Once()
-		uc := NewUserCredentialUsecaseWithUsernamePolicy(&MockExecutor{}, &mockTransactionManager{}, repo, &stubPlayerRecordRepository{}, &stubGoalRepo{}, verifier, nil, newMockMasterCache(), policy)
+		uc := NewUserCredentialUsecase(&MockExecutor{}, &mockTransactionManager{}, repo, &stubPlayerRecordRepository{}, &stubGoalRepo{}, verifier, nil, newMockMasterCache(), policy)
 		uc.(*userCredentialUsecaseImpl).clock = fixedClock{now: currentTime}
 		logBuffer := captureDefaultSlog(t)
 
@@ -130,7 +130,7 @@ func TestUserCredentialUsecase_UpdateUsername(t *testing.T) {
 		user := &entity.User{ID: 1, Username: usernametest.New(t, "oldname"), FirebaseUID: &uid, AccountTypeID: 1}
 		repo.On("FindByIDForUpdate", mock.Anything, mock.Anything, 1).Return(user, nil).Once()
 		repo.On("Save", mock.Anything, mock.Anything, mock.Anything).Return(repository.ErrDuplicateUsername).Once()
-		uc := NewUserCredentialUsecaseWithUsernamePolicy(&MockExecutor{}, &mockTransactionManager{}, repo, &stubPlayerRecordRepository{}, &stubGoalRepo{}, verifier, nil, newMockMasterCache(), policy)
+		uc := NewUserCredentialUsecase(&MockExecutor{}, &mockTransactionManager{}, repo, &stubPlayerRecordRepository{}, &stubGoalRepo{}, verifier, nil, newMockMasterCache(), policy)
 		uc.(*userCredentialUsecaseImpl).clock = fixedClock{now: currentTime}
 		_, err := uc.UpdateUsername(context.Background(), 1, "takenname", reauthtokentest.New(t, "reauth-token"))
 		assert.ErrorIs(t, err, ErrUsernameChangeConflict)
@@ -228,7 +228,7 @@ func TestUserSecurityUsecase_DeleteUser(t *testing.T) {
 			operations = append(operations, "goals")
 			return nil
 		}}
-		userCredentialUsecase := NewUserCredentialUsecaseWithFirebaseServices(
+		userCredentialUsecase := NewUserCredentialUsecase(
 			&MockExecutor{},
 			&mockTransactionManager{},
 			mockUserRepo,
@@ -237,6 +237,7 @@ func TestUserSecurityUsecase_DeleteUser(t *testing.T) {
 			recentSignInVerifier,
 			nil,
 			newMockMasterCache(),
+			allowAllUsernamePolicy{},
 		)
 		userCredentialUsecase.(*userCredentialUsecaseImpl).clock = fixedClock{now: currentTime}
 
@@ -262,7 +263,7 @@ func TestUserSecurityUsecase_DeleteUser(t *testing.T) {
 		goalRepo := &stubGoalRepo{deleteByUserID: func(context.Context, repository.Executor, int) error {
 			return goalDeleteErr
 		}}
-		userCredentialUsecase := NewUserCredentialUsecaseWithFirebaseServices(
+		userCredentialUsecase := NewUserCredentialUsecase(
 			&MockExecutor{},
 			&mockTransactionManager{},
 			mockUserRepo,
@@ -271,6 +272,7 @@ func TestUserSecurityUsecase_DeleteUser(t *testing.T) {
 			recentSignInVerifier,
 			nil,
 			newMockMasterCache(),
+			allowAllUsernamePolicy{},
 		)
 		userCredentialUsecase.(*userCredentialUsecaseImpl).clock = fixedClock{now: currentTime}
 
@@ -484,7 +486,7 @@ func TestUserSecurityUsecase_DeleteUser_Firebase削除連携(t *testing.T) {
 
 	// newUsecaseWithDeleter は Firebase 削除役を差し替えた本人削除のユースケースを作ります。
 	newUsecaseWithDeleter := func(userRepo repository.UserRepository, verifier RecentSignInVerifier, deleter FirebaseUserDeleter) UserCredentialUsecase {
-		uc := NewUserCredentialUsecaseWithFirebaseServices(&MockExecutor{}, &mockTransactionManager{}, userRepo, &stubPlayerRecordRepository{}, &stubGoalRepo{}, verifier, deleter, newMockMasterCache())
+		uc := NewUserCredentialUsecase(&MockExecutor{}, &mockTransactionManager{}, userRepo, &stubPlayerRecordRepository{}, &stubGoalRepo{}, verifier, deleter, newMockMasterCache(), allowAllUsernamePolicy{})
 		uc.(*userCredentialUsecaseImpl).clock = fixedClock{now: currentTime}
 		return uc
 	}
@@ -606,7 +608,7 @@ func TestUserCredentialUsecase_DeleteOwnAccount_管理者不在の防止(t *test
 				goalDeleted = true
 				return nil
 			}}
-			uc := NewUserCredentialUsecaseWithFirebaseServices(&MockExecutor{}, &mockTransactionManager{}, mockUserRepo, &stubPlayerRecordRepository{}, goalRepo, verifier, deleter, newMockMasterCache())
+			uc := NewUserCredentialUsecase(&MockExecutor{}, &mockTransactionManager{}, mockUserRepo, &stubPlayerRecordRepository{}, goalRepo, verifier, deleter, newMockMasterCache(), allowAllUsernamePolicy{})
 			uc.(*userCredentialUsecaseImpl).clock = fixedClock{now: currentTime}
 
 			user := &entity.User{ID: 1, Username: un, FirebaseUID: new("firebase-uid"), AccountTypeID: tt.accountTypeID}
@@ -671,44 +673,51 @@ func TestNewUserCredentialUsecase_必須依存がnilの場合はpanicする(t *t
 		{
 			name: "executorがnil",
 			build: func() {
-				NewUserCredentialUsecase(nil, &mockTransactionManager{}, userRepo, playerRecordRepo, goalRepo, masterCache)
+				NewUserCredentialUsecase(nil, &mockTransactionManager{}, userRepo, playerRecordRepo, goalRepo, nil, nil, masterCache, allowAllUsernamePolicy{})
 			},
 			message: "executor is nil",
 		},
 		{
 			name: "transaction managerがnil",
 			build: func() {
-				NewUserCredentialUsecase(exec, nil, userRepo, playerRecordRepo, goalRepo, masterCache)
+				NewUserCredentialUsecase(exec, nil, userRepo, playerRecordRepo, goalRepo, nil, nil, masterCache, allowAllUsernamePolicy{})
 			},
 			message: "transaction manager is nil",
 		},
 		{
 			name: "user repositoryがnil",
 			build: func() {
-				NewUserCredentialUsecase(exec, &mockTransactionManager{}, nil, playerRecordRepo, goalRepo, masterCache)
+				NewUserCredentialUsecase(exec, &mockTransactionManager{}, nil, playerRecordRepo, goalRepo, nil, nil, masterCache, allowAllUsernamePolicy{})
 			},
 			message: "user repository is nil",
 		},
 		{
 			name: "player record repositoryがnil",
 			build: func() {
-				NewUserCredentialUsecase(exec, &mockTransactionManager{}, userRepo, nil, goalRepo, masterCache)
+				NewUserCredentialUsecase(exec, &mockTransactionManager{}, userRepo, nil, goalRepo, nil, nil, masterCache, allowAllUsernamePolicy{})
 			},
 			message: "player record repository is nil",
 		},
 		{
 			name: "goal repositoryがnil",
 			build: func() {
-				NewUserCredentialUsecase(exec, &mockTransactionManager{}, userRepo, playerRecordRepo, nil, masterCache)
+				NewUserCredentialUsecase(exec, &mockTransactionManager{}, userRepo, playerRecordRepo, nil, nil, nil, masterCache, allowAllUsernamePolicy{})
 			},
 			message: "goal repository is nil",
 		},
 		{
 			name: "master cacheがnil",
 			build: func() {
-				NewUserCredentialUsecase(exec, &mockTransactionManager{}, userRepo, playerRecordRepo, goalRepo, nil)
+				NewUserCredentialUsecase(exec, &mockTransactionManager{}, userRepo, playerRecordRepo, goalRepo, nil, nil, nil, allowAllUsernamePolicy{})
 			},
 			message: "master cache is nil",
+		},
+		{
+			name: "username policyがnil",
+			build: func() {
+				NewUserCredentialUsecase(exec, &mockTransactionManager{}, userRepo, playerRecordRepo, goalRepo, nil, nil, masterCache, nil)
+			},
+			message: "username policy is nil",
 		},
 	}
 

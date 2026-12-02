@@ -4,84 +4,14 @@ import (
 	"context"
 	"testing"
 
-	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
-func setupChartStatsDB(t *testing.T) *sqlx.DB {
-	t.Helper()
-
-	db := setupTestDB(t)
-
-	_, err := db.Exec(`
-		CREATE TABLE IF NOT EXISTS chart_stats_by_rating_band (
-			chart_id INTEGER NOT NULL,
-			rating_band_id INTEGER NOT NULL,
-			rank_aaal INTEGER NOT NULL,
-			rank_s INTEGER NOT NULL,
-			rank_sp INTEGER NOT NULL,
-			rank_ss INTEGER NOT NULL,
-			rank_ssp INTEGER NOT NULL,
-			rank_sss INTEGER NOT NULL,
-			rank_sssp INTEGER NOT NULL,
-			rank_max INTEGER NOT NULL,
-			combo_none INTEGER NOT NULL,
-			combo_fc INTEGER NOT NULL,
-			combo_aj INTEGER NOT NULL,
-			combo_ajc INTEGER NOT NULL,
-			clear_failed INTEGER NOT NULL,
-			clear_clear INTEGER NOT NULL,
-			clear_hard INTEGER NOT NULL,
-			clear_brave INTEGER NOT NULL,
-			clear_absolute INTEGER NOT NULL,
-			clear_catastrophy INTEGER NOT NULL,
-			average_score REAL,
-			median_score REAL,
-			player_count INTEGER NOT NULL
-		);
-		CREATE TABLE IF NOT EXISTS worldsend_chart_stats_by_rating_band (
-			worldsend_chart_id INTEGER NOT NULL,
-			rating_band_id INTEGER NOT NULL,
-			rank_aaal INTEGER NOT NULL,
-			rank_s INTEGER NOT NULL,
-			rank_sp INTEGER NOT NULL,
-			rank_ss INTEGER NOT NULL,
-			rank_ssp INTEGER NOT NULL,
-			rank_sss INTEGER NOT NULL,
-			rank_sssp INTEGER NOT NULL,
-			rank_max INTEGER NOT NULL,
-			combo_none INTEGER NOT NULL,
-			combo_fc INTEGER NOT NULL,
-			combo_aj INTEGER NOT NULL,
-			combo_ajc INTEGER NOT NULL,
-			clear_failed INTEGER NOT NULL,
-			clear_clear INTEGER NOT NULL,
-			clear_hard INTEGER NOT NULL,
-			clear_brave INTEGER NOT NULL,
-			clear_absolute INTEGER NOT NULL,
-			clear_catastrophy INTEGER NOT NULL,
-			average_score REAL,
-			median_score REAL,
-			player_count INTEGER NOT NULL
-		);
-		CREATE TABLE IF NOT EXISTS chart_best_slot_stats_by_rating_band (
-			chart_id INTEGER NOT NULL,
-			rating_band_id INTEGER NOT NULL,
-			best_player_count INTEGER NOT NULL,
-			eligible_player_count INTEGER NOT NULL,
-			best_player_percentage REAL
-		);
-	`)
-	require.NoError(t, err)
-
-	return db
-}
-
 func TestFindChartBestSlotStatsByChartIDs_対象譜面を一括取得する(t *testing.T) {
 	// Given
-	db := setupChartStatsDB(t)
-	defer db.Close()
+	db := setupTestDB(t)
+	seedCharts(t, db, 100, 200)
 	_, err := db.Exec(`
 		INSERT INTO chart_best_slot_stats_by_rating_band
 			(chart_id, rating_band_id, best_player_count, eligible_player_count, best_player_percentage)
@@ -104,10 +34,12 @@ func TestFindChartBestSlotStatsByChartIDs_対象譜面を一括取得する(t *t
 }
 
 func TestFindWorldsendChartStatsByChartIDs_UsesWorldsendTable(t *testing.T) {
-	db := setupChartStatsDB(t)
-	defer db.Close()
+	db := setupTestDB(t)
+	seedCharts(t, db, 100)
+	seedSongs(t, db, 200)
 
 	_, err := db.Exec(`
+		INSERT INTO worldsend_charts (id, song_id) VALUES (100, 200);
 		INSERT INTO chart_stats_by_rating_band (
 			chart_id, rating_band_id, rank_aaal, rank_s, rank_sp, rank_ss, rank_ssp, rank_sss, rank_sssp, rank_max,
 			combo_none, combo_fc, combo_aj, combo_ajc, clear_failed, clear_clear, clear_hard, clear_brave, clear_absolute, clear_catastrophy,
