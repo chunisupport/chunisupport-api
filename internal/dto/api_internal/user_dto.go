@@ -85,6 +85,10 @@ type UserProfileDTO struct {
 	Player   *dto.PlayerDTO `json:"player"`
 }
 
+type UserRatingRankDTO struct {
+	RatingRank *int `json:"rating_rank"`
+}
+
 // UserDTO はユーザー情報を外部に公開するためのDTOです。
 // パスワードハッシュなどの機密情報は含まれません。
 type UserDTO struct {

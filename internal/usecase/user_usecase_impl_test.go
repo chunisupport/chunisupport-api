@@ -226,6 +226,7 @@ func (s *stubUserUpdatedAtQueryService) FindByUsername(ctx context.Context, exec
 }
 
 type stubPlayerRepository struct {
+	repository.PlayerRepository
 	playerWithHonors *repository.PlayerWithHonors
 	err              error
 }
