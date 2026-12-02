@@ -1,0 +1,1 @@
+ALTER TABLE app_announcements ADD COLUMN auto_popup BOOLEAN NOT NULL DEFAULT FALSE;

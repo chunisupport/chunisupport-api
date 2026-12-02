@@ -609,7 +609,8 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
       "starts_at": "2026-12-01T00:00:00+09:00",
       "expires_at": "2026-12-15T00:00:00+09:00",
       "revision": 1,
-      "pinned": true
+      "pinned": true,
+      "auto_popup": false
     },
     {
       "id": "8c0d4e6f1a2b3c4d",
@@ -620,7 +621,8 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
       "starts_at": "2026-11-30T12:00:00+09:00",
       "expires_at": "2026-12-10T04:00:00+09:00",
       "revision": 2,
-      "pinned": false
+      "pinned": false,
+      "auto_popup": true
     }
   ]
 }
@@ -637,6 +639,7 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 | `expires_at` | string | 表示終了日時（RFC3339、この時刻を含まない） |
 | `revision` | integer | 閉じた利用者にも再表示させたいときに増やす整数（1以上） |
 | `pinned` | boolean | `true` の場合、利用者は閉じられません（フロントエンドは閉じるボタンを出さず、閉じた記録があっても表示します） |
+| `auto_popup` | boolean | ログイン中の自動ポップアップ対象を示すフラグ |
 
 配信中のお知らせがない場合は `{"announcements": []}` を返します。不正な登録データ（未知の種別、種別と項目の不整合など）がある場合は登録ミスに気付けるよう 500 を返します。
 
@@ -656,7 +659,8 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
   "target_url": null,
   "starts_at": "2026-11-30T12:00:00+09:00",
   "expires_at": "2026-12-10T04:00:00+09:00",
-  "pinned": false
+  "pinned": false,
+  "auto_popup": false
 }
 ```
 
@@ -668,11 +672,12 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 | `target_url` | string \| null | `link` で必須（2048文字以内）。`/` 始まりのアプリ内パス（`//` やバックスラッシュ・空白を含むものは不可）か、`http(s)://` のURL。`message` では `null` |
 | `starts_at` / `expires_at` | string | 必須。RFC3339。秒未満は切り捨て、切り捨て後に `starts_at < expires_at`。UTCで保存し、UTCで返します |
 | `pinned` | boolean | 任意（省略時 `false`）。`true` にすると利用者が閉じられないお知らせになります |
+| `auto_popup` | boolean | 任意（追加時の既定値は `false`）。`true` にすると自動ポップアップ対象になります |
 
 ### お知らせ更新・削除 `/internal/admin/app-announcements/:id`
 
 - **認証**: Firebase Bearer（ADMINのみ）
-- **PUT**: 追加時と同じ項目に `bump_revision`（boolean）を加えて全項目を上書きし、更新後のお知らせを返します。`bump_revision` が `true` の場合は `revision` を1つ増やし、閉じた利用者にも再表示させます（上限255）。
+- **PUT**: 追加時と同じ項目に `bump_revision`（boolean）を加えて更新内容を送り、更新後のお知らせを取得します。`bump_revision` が `true` の場合は `revision` を1つ増やし、閉じた利用者にも再表示させます（上限255）。`auto_popup` を省略した場合は保存済みの値を維持します。
 - **DELETE**: お知らせを削除し、204 No Content を返します。配信中のものは即時に停止します。
 - **エラー**: 入力が不正な場合は 422 `validation_failed`、JSON形式や未知のフィールドは 400 `validation_failed`、存在しない（形式不正を含む）`id` は 404 `not_found` です。
 

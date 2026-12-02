@@ -17,6 +17,7 @@ type AppAnnouncementModel struct {
 	ExpiresAt time.Time `db:"expires_at"`
 	Revision  int       `db:"revision"`
 	Pinned    bool      `db:"pinned"`
+	AutoPopup bool      `db:"auto_popup"`
 }
 
 // ToEntity は永続化モデルを検証済みのお知らせへ変換します。
@@ -26,6 +27,7 @@ func (m *AppAnnouncementModel) ToEntity() (*entity.AppAnnouncement, error) {
 		return nil, err
 	}
 	announcement.Pinned = m.Pinned
+	announcement.AutoPopup = m.AutoPopup
 	return announcement, nil
 }
 
@@ -41,5 +43,6 @@ func FromAppAnnouncementEntity(announcement *entity.AppAnnouncement) *AppAnnounc
 		ExpiresAt: announcement.ExpiresAt.UTC(),
 		Revision:  announcement.Revision,
 		Pinned:    announcement.Pinned,
+		AutoPopup: announcement.AutoPopup,
 	}
 }

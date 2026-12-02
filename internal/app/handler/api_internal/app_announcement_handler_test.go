@@ -34,6 +34,7 @@ func TestAppAnnouncementHandler_List(t *testing.T) {
 	link.Pinned = true
 	message, err := entity.RestoreAppAnnouncement("000000000000000a", "message", "お知らせ", &body, nil, startsAt, expiresAt, 1)
 	require.NoError(t, err)
+	message.AutoPopup = true
 	handler := NewAppAnnouncementHandler(&appAnnouncementUsecaseStub{announcements: []*entity.AppAnnouncement{link, message}})
 	req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/internal/app-announcements", nil)
 	rec := httptest.NewRecorder()
@@ -57,7 +58,8 @@ func TestAppAnnouncementHandler_List(t *testing.T) {
 				"starts_at": "2026-12-01T00:00:00Z",
 				"expires_at": "2026-12-02T00:00:00Z",
 				"revision": 2,
-				"pinned": true
+				"pinned": true,
+				"auto_popup": false
 			},
 			{
 				"id": "000000000000000a",
@@ -68,7 +70,8 @@ func TestAppAnnouncementHandler_List(t *testing.T) {
 				"starts_at": "2026-12-01T00:00:00Z",
 				"expires_at": "2026-12-02T00:00:00Z",
 				"revision": 1,
-				"pinned": false
+				"pinned": false,
+				"auto_popup": true
 			}
 		]
 	}`, rec.Body.String())
