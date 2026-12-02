@@ -97,13 +97,14 @@ func TestAppAnnouncementUsecase_Create(t *testing.T) {
 	uc := &appAnnouncementUsecase{repo: repo, clock: fixedClock{}}
 
 	// When
-	got, err := uc.Create(context.Background(), AppAnnouncementInput{Kind: "message", Title: "お知らせ", Body: &body, StartsAt: startsAt, ExpiresAt: startsAt.Add(time.Hour), Pinned: true})
+	got, err := uc.Create(context.Background(), AppAnnouncementInput{Kind: "message", Title: "お知らせ", Body: &body, StartsAt: startsAt, ExpiresAt: startsAt.Add(time.Hour), Pinned: true, AutoPopup: new(true)})
 
 	// Then: IDを採番し、revision 1 で保存する
 	require.NoError(t, err)
 	assert.True(t, got.DisplayID.IsValid())
 	assert.Equal(t, 1, got.Revision)
 	assert.True(t, got.Pinned)
+	assert.True(t, got.AutoPopup)
 	assert.Same(t, got, repo.saved)
 }
 
@@ -129,12 +130,14 @@ func TestAppAnnouncementUsecase_Update(t *testing.T) {
 	input := AppAnnouncementInput{Kind: "message", Title: "改訂", Body: &newBody, StartsAt: startsAt, ExpiresAt: startsAt.Add(2 * time.Hour)}
 
 	tests := []struct {
-		name         string
-		bumpRevision bool
-		wantRevision int
+		name          string
+		bumpRevision  bool
+		wantRevision  int
+		autoPopup     *bool
+		wantAutoPopup bool
 	}{
-		{name: "revisionを維持して上書きする", bumpRevision: false, wantRevision: 3},
-		{name: "revisionを1つ増やして上書きする", bumpRevision: true, wantRevision: 4},
+		{name: "revisionを維持して上書きする", bumpRevision: false, wantRevision: 3, wantAutoPopup: true},
+		{name: "revisionを1つ増やして上書きする", bumpRevision: true, wantRevision: 4, autoPopup: new(false)},
 	}
 
 	for _, tt := range tests {
@@ -142,6 +145,9 @@ func TestAppAnnouncementUsecase_Update(t *testing.T) {
 			// Given
 			current, err := entity.RestoreAppAnnouncement("000000000000000a", "message", "お知らせ", &body, nil, startsAt, startsAt.Add(time.Hour), 3)
 			require.NoError(t, err)
+			current.AutoPopup = true
+			input := input
+			input.AutoPopup = tt.autoPopup
 			repo := &stubAppAnnouncementRepository{found: current}
 			uc := NewAdminAppAnnouncementUsecase(repo, &passthroughTransactionManager{})
 
@@ -151,6 +157,7 @@ func TestAppAnnouncementUsecase_Update(t *testing.T) {
 			// Then
 			require.NoError(t, err)
 			assert.Equal(t, tt.wantRevision, got.Revision)
+			assert.Equal(t, tt.wantAutoPopup, got.AutoPopup)
 			assert.Equal(t, "改訂", got.Title)
 			assert.Equal(t, &newBody, got.Body)
 			assert.Same(t, got, repo.saved)
