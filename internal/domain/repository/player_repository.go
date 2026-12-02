@@ -11,6 +11,12 @@ type PlayerWithHonors struct {
 	Honors []*entity.PlayerHonor
 }
 
+// PlayerProfileRanks は保存済みの各指標に対応する全体順位です。
+type PlayerProfileRanks struct {
+	RatingRank    *int
+	OverpowerRank *int
+}
+
 type RatingNeighbor struct {
 	Rank        int
 	Position    int
@@ -20,6 +26,15 @@ type RatingNeighbor struct {
 	Username    *string
 	PlayerName  *string
 	IsSelf      bool
+}
+
+type OverpowerNeighbor struct {
+	Rank       int
+	Position   int
+	Overpower  float64
+	Username   *string
+	PlayerName *string
+	IsSelf     bool
 }
 
 // PlayerRepository はプレイヤーに関する永続化を扱うリポジトリです。
@@ -34,10 +49,12 @@ type PlayerRepository interface {
 	FindByUserID(ctx context.Context, exec Executor, userID int) (*entity.Player, error)
 	// FindByUserIDForUpdate はユーザーIDでプレイヤーを検索し、更新用に行ロックします。
 	FindByUserIDForUpdate(ctx context.Context, exec Executor, userID int) (*entity.Player, error)
-	// FindRatingRank は計算済みレートでの順位を返します。対象が未登録または未計算なら nil を返します。
-	FindRatingRank(ctx context.Context, exec Executor, playerID int) (*int, error)
+	// FindProfileRanks は保存済みの指標ごとの順位を返します。対象が未登録または指標が未計算なら該当順位は nil です。
+	FindProfileRanks(ctx context.Context, exec Executor, playerID int) (PlayerProfileRanks, error)
 	// FindRatingNeighbors は本人を中心に、レート順で前後それぞれ指定人数まで返します。
 	FindRatingNeighbors(ctx context.Context, exec Executor, userID, limit int) ([]RatingNeighbor, error)
+	// FindOverpowerNeighbors は本人を中心に、計算OP順で前後それぞれ指定人数まで返します。
+	FindOverpowerNeighbors(ctx context.Context, exec Executor, userID, limit int) ([]OverpowerNeighbor, error)
 	// Save はプロフィール・公式指標・計算指標・取得日時をまとめて保存します。
 	// 既存集約は更新用検索で取得し、関連レコードの読み書きからSaveまで同じトランザクションでロックを保持します。
 	// 新規集約は所有ユーザーのロック、またはuser_idの一意制約で重複を防ぎます。

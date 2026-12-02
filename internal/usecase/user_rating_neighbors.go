@@ -19,7 +19,7 @@ type MyRatingNeighborsOutput struct {
 
 // GetMyRatingNeighbors は下側の行数から末尾が分からないよう、足りない行を表示用の値で補います。
 func (s *userUsecase) GetMyRatingNeighbors(ctx context.Context, userID int) (*MyRatingNeighborsOutput, error) {
-	rows, err := s.playerRepo.FindRatingNeighbors(ctx, s.db, userID, info.RatingNeighborLimit)
+	rows, err := s.playerRepo.FindRatingNeighbors(ctx, s.db, userID, info.PlayerRankNeighborLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -35,10 +35,10 @@ func (s *userUsecase) GetMyRatingNeighbors(ctx context.Context, userID int) (*My
 
 	last := rows[len(rows)-1]
 	ratingSeed := uint64(math.Round(last.Rating * info.RatingDecimalScale))
-	random := rand.New(rand.NewPCG(uint64(last.Position), ratingSeed))
-	for len(result.Below) < info.RatingNeighborLimit {
+	random := rand.New(rand.NewPCG(uint64(last.Position), ratingSeed)) // #nosec G115 G404 -- PositionはSQLで算出した正の行番号。補完行の表示を固定するための乱数です。
+	for len(result.Below) < info.PlayerRankNeighborLimit {
 		last.Position++
-		stats := service.PaddingRatingStatsBelow(last.Rating, last.BestAverage, last.NewAverage, random.IntN(info.RatingNeighborLimit))
+		stats := service.PaddingRatingStatsBelow(last.Rating, last.BestAverage, last.NewAverage, random.IntN(info.PlayerRankNeighborLimit))
 		if stats.PlayerRating < last.Rating {
 			last.Rank = last.Position
 		}

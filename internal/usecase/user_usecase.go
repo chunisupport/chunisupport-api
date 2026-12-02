@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
+	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
 )
 
 // UserUsecase はユーザー関連のユースケースを定義します。
@@ -20,8 +21,10 @@ type UserUsecase interface {
 
 	// GetMyRatingNeighbors は認証ユーザー自身の順位とその前後を返します。
 	GetMyRatingNeighbors(ctx context.Context, userID int) (*MyRatingNeighborsOutput, error)
-	// GetUserRatingRank はプロフィールを閲覧できる場合に計算レート順位を返します。
-	GetUserRatingRank(ctx context.Context, username string, requester *entity.User) (*int, error)
+	// GetMyOverpowerNeighbors は認証ユーザー自身の計算OP順位とその前後を返します。
+	GetMyOverpowerNeighbors(ctx context.Context, userID int) (*MyOverpowerNeighborsOutput, error)
+	// GetUserRatingRank はプロフィールを閲覧できる場合に計算レートと計算 OVER POWER の順位を返します。
+	GetUserRatingRank(ctx context.Context, username string, requester *entity.User) (repository.PlayerProfileRanks, error)
 
 	// GetUserUpdatedAt はユーザーのプロフィールとレコードの updated_at のうち新しい方を取得します。
 	// 対象ユーザーが非公開設定の場合、閲覧者が本人または承認済みフレンドでなければ ErrUserPrivate を返します。
