@@ -221,6 +221,9 @@ const (
 	// これより古いファイルはコース履歴なしとして読み込みます。
 	DataTransferCourseRecordHistoriesSchemaVersion = 4
 
+	// FirebaseUserDeleteTimeout はアプリ側の削除をコミットした後に行う Firebase ユーザー削除1回あたりの上限時間です。
+	// リクエストのキャンセルとは切り離すため、代わりにこの期限で打ち切ります。
+	FirebaseUserDeleteTimeout = 10 * time.Second
 	// FirebaseProviderIDX は Firebase Authentication で X 連携を表す providerId です。
 	FirebaseProviderIDX = "twitter.com"
 	// XAPIBaseURL は X API v2 のベースURLです。

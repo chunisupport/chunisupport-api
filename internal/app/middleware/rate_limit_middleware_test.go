@@ -1,6 +1,7 @@
 package middleware
 
 import (
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -512,6 +513,44 @@ func TestIPRateLimitMiddleware_IPExtractor未設定ではRemoteAddrを使用す�
 	assert.Equal(t, http.StatusOK, first.Code)
 	assert.Equal(t, http.StatusOK, second.Code)
 	assert.Equal(t, http.StatusTooManyRequests, sameRemoteAddr.Code)
+}
+
+func TestIPRateLimitMiddlewares_保持キーが上限に達しても新しい送信元は拒否しない(t *testing.T) {
+	tests := []struct {
+		name       string
+		middleware func(RateLimitConfig) echo.MiddlewareFunc
+	}{
+		{name: "IPRateLimitMiddleware", middleware: IPRateLimitMiddleware},
+		{name: "AnonymousIPRateLimitMiddleware", middleware: AnonymousIPRateLimitMiddleware},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Given: 別々の送信元からのアクセスで保持キーを上限まで埋める
+			e := setupEchoWithErrorHandler(t)
+			handler := tt.middleware(RateLimitConfig{Requests: 1, Window: time.Minute})(func(c *echo.Context) error {
+				return c.NoContent(http.StatusOK)
+			})
+			request := func(ip string) int {
+				t.Helper()
+				req := httptest.NewRequest(http.MethodGet, "/", nil)
+				req.RemoteAddr = ip + ":1234"
+				rec := httptest.NewRecorder()
+				c := e.NewContext(req, rec)
+				if err := handler(c); err != nil {
+					e.HTTPErrorHandler(c, err)
+				}
+				return rec.Code
+			}
+			for i := range info.RateLimitStoreMaxKeys {
+				require.Equal(t, http.StatusOK, request(fmt.Sprintf("10.%d.%d.%d", i>>16&0xff, i>>8&0xff, i&0xff)))
+			}
+
+			// When / Then: 新しい送信元は通し、記録済みの送信元の制限は維持する
+			assert.Equal(t, http.StatusOK, request("192.0.2.200"))
+			assert.Equal(t, http.StatusTooManyRequests, request("10.0.0.0"))
+		})
+	}
 }
 
 func TestAnonymousIPRateLimitMiddleware_AnonymousLimited(t *testing.T) {

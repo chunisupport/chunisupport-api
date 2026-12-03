@@ -56,7 +56,6 @@ type userProfilePlayerRecords struct {
 // songCatalog は未プレイ譜面補完に使う楽曲・譜面の共有キャッシュです。
 // courseRepo はユーザーレコードへコース記録を統合します。nil のときはコース記録を空にします。
 // transactionManager と goalRepo は、ユーザー物理削除で目標削除とユーザー削除を同じトランザクションに載せます。
-// goalRepo が nil のときは目標を削除せずに物理削除します。
 // scorePercentiles はレコードへ上位%を付ける共有キャッシュです。nil のときは上位%を付けません。
 func NewUserUsecase(
 	db repository.Executor,
@@ -432,7 +431,7 @@ func (s *userUsecase) DeleteUser(ctx context.Context, requester *entity.User, us
 	}
 
 	if firebaseUID != "" {
-		if err := s.firebaseDeleter.DeleteUser(ctx, firebaseUID); err != nil {
+		if err := deleteFirebaseUserAfterCommit(ctx, s.firebaseDeleter, firebaseUID); err != nil {
 			slog.ErrorContext(ctx, "failed to delete firebase user after account deletion", "user_id", user.ID, "username", username, "firebase_uid", firebaseUID, "error", err)
 		}
 	}
@@ -458,12 +457,7 @@ func (s *userUsecase) performPhysicalUserDeletion(ctx context.Context, requester
 		if !info.HasRole(lockedRequester.AccountTypeID, info.AccountTypeAdmin) {
 			return ErrAdminRequired
 		}
-		if s.goalRepo != nil {
-			if err := s.goalRepo.DeleteByUserID(ctx, exec, userID); err != nil {
-				return err
-			}
-		}
-		return s.userRepo.DeleteByID(ctx, exec, userID)
+		return deleteUserRows(ctx, exec, s.goalRepo, s.userRepo, userID)
 	}
 
 	if err := s.transactionManager.Transactional(ctx, deleteUser); err != nil {

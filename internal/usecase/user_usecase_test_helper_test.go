@@ -20,7 +20,7 @@ func newUserUsecaseForTest(
 	masterProvider userMasterProvider,
 	friendshipRepo repository.FriendshipRepository,
 ) UserUsecase {
-	return NewUserUsecase(db, userRepo, playerRepo, playerRecordRepo, worldsendRecordRepo, songRepo, worldsendChartRepo, masterProvider, friendshipRepo, nil, nil, nil, nil, nil, &userDeletionTransactionManagerStub{}, nil, nil)
+	return NewUserUsecase(db, userRepo, playerRepo, playerRecordRepo, worldsendRecordRepo, songRepo, worldsendChartRepo, masterProvider, friendshipRepo, nil, nil, nil, nil, nil, &userDeletionTransactionManagerStub{}, &stubGoalRepo{}, nil)
 }
 
 // newUserUsecaseWithOverpowerDenominatorForTest はOVER POWER随時計算だけを有効にした UserUsecase を作ります。

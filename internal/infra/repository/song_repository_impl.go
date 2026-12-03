@@ -560,28 +560,53 @@ func keepExistingUpdateExpr(column string, cases []string) string {
 
 // bulkUpdateSongs は楽曲情報をCASE式で一括更新します。
 func (r *songRepository) bulkUpdateSongs(ctx context.Context, exec repository.Executor, updates []*repository.SongUpdate, displayIDToSongID map[string]int) error {
-	if len(updates) == 0 {
-		return nil
-	}
-
-	songIDs := make([]int, 0, len(updates))
+	rows := make([]songRowUpdate, 0, len(updates))
 	for _, update := range updates {
-		songIDs = append(songIDs, displayIDToSongID[update.Song.DisplayID])
+		rows = append(rows, songRowUpdate{
+			songID:              displayIDToSongID[update.Song.DisplayID],
+			song:                update.Song,
+			updateWikiPageTitle: update.UpdateWikiPageTitle,
+			unlockRequired:      update.UnlockRequired,
+		})
+	}
+	_, err := bulkUpdateSongRows(ctx, exec, rows, false)
+	return err
+}
+
+// songRowUpdate は songs テーブル1行分の一括更新の入力です。
+// 通常楽曲と WORLD'S END 楽曲は同じ songs テーブルの同じ列を更新するため、この形にそろえて1つの更新処理を使います。
+type songRowUpdate struct {
+	songID              int
+	song                *entity.Song
+	updateWikiPageTitle bool
+	unlockRequired      *bool
+}
+
+// bulkUpdateSongRows は楽曲情報をCASE式で一括更新し、更新対象として一致した行数を返します。
+// isWorldsend で対象を通常楽曲か WORLD'S END 楽曲に限定し、種別の異なる行を書き換えないようにします。
+func bulkUpdateSongRows(ctx context.Context, exec repository.Executor, rows []songRowUpdate, isWorldsend bool) (int64, error) {
+	if len(rows) == 0 {
+		return 0, nil
 	}
 
-	// 注意: SQLの引数順序はCASE式の出現順（title→wiki_page_title→reading→artist→genre→...→IN句）であるため、
+	songIDs := make([]int, 0, len(rows))
+	for _, row := range rows {
+		songIDs = append(songIDs, row.songID)
+	}
+
+	// 注意: SQLの引数順序はCASE式の出現順（title→wiki_page_title→reading→artist→genre→...→IN句→is_worldsend）であるため、
 	// 各フィールドの引数を別々に蓄積し、最後に正しい順序で結合する必要がある
 	var titleCases, wikiPageTitleCases, readingCases, nameFolderCases, artistCases, genreCases, bpmCases, releasedCases, jacketCases, isNewCases, unlockRequiredCases []string
 	var titleArgs, wikiPageTitleArgs, readingArgs, nameFolderArgs, artistArgs, genreArgs, bpmArgs, releasedArgs, jacketArgs, isNewArgs, unlockRequiredArgs []any
 
-	for _, update := range updates {
-		song := update.Song
-		songID := displayIDToSongID[song.DisplayID]
+	for _, row := range rows {
+		song := row.song
+		songID := row.songID
 
 		titleCases = append(titleCases, "WHEN id = ? THEN ?")
 		titleArgs = append(titleArgs, songID, song.Title)
 
-		if update.UpdateWikiPageTitle {
+		if row.updateWikiPageTitle {
 			wikiPageTitleCases = append(wikiPageTitleCases, "WHEN id = ? THEN ?")
 			wikiPageTitleArgs = append(wikiPageTitleArgs, songID, song.WikiPageTitle)
 		}
@@ -612,9 +637,9 @@ func (r *songRepository) bulkUpdateSongs(ctx context.Context, exec repository.Ex
 		isNewCases = append(isNewCases, "WHEN id = ? THEN ?")
 		isNewArgs = append(isNewArgs, songID, song.IsNew)
 
-		if update.UnlockRequired != nil {
+		if row.unlockRequired != nil {
 			unlockRequiredCases = append(unlockRequiredCases, "WHEN id = ? THEN ?")
-			unlockRequiredArgs = append(unlockRequiredArgs, songID, *update.UnlockRequired)
+			unlockRequiredArgs = append(unlockRequiredArgs, songID, *row.unlockRequired)
 		}
 	}
 
@@ -636,9 +661,10 @@ func (r *songRepository) bulkUpdateSongs(ctx context.Context, exec repository.Ex
 	// クエリ全体は渡さない。
 	inClause, inArgs, err := sqlx.In(`IN (?)`, songIDs)
 	if err != nil {
-		return err
+		return 0, err
 	}
 	args = append(args, inArgs...)
+	args = append(args, isWorldsend)
 
 	query := fmt.Sprintf(`
 		UPDATE songs SET
@@ -654,7 +680,7 @@ func (r *songRepository) bulkUpdateSongs(ctx context.Context, exec repository.Ex
 			is_new = CASE %s END,
 			unlock_required = %s
 		WHERE id %s
-		  AND is_worldsend = 0
+		  AND is_worldsend = ?
 	`,
 		strings.Join(titleCases, " "),
 		keepExistingUpdateExpr("wiki_page_title", wikiPageTitleCases),
@@ -670,8 +696,11 @@ func (r *songRepository) bulkUpdateSongs(ctx context.Context, exec repository.Ex
 		inClause,
 	)
 
-	_, err = exec.ExecContext(ctx, exec.Rebind(query), args...)
-	return err
+	result, err := exec.ExecContext(ctx, exec.Rebind(query), args...)
+	if err != nil {
+		return 0, err
+	}
+	return result.RowsAffected()
 }
 
 // bulkUpdateCharts は譜面情報をCASE式で一括更新します。

@@ -285,117 +285,16 @@ func (r *worldsendChartRepository) findUpdateTargetsByDisplayIDs(ctx context.Con
 }
 
 func (r *worldsendChartRepository) bulkUpdateSongs(ctx context.Context, exec repository.Executor, updates []*repository.WorldsendUpdate, targets map[string]worldsendUpdateTarget) (int64, error) {
-	var titleCases, wikiPageTitleCases, readingCases, nameFolderCases, artistCases, genreCases, bpmCases, releasedCases, jacketCases, isNewCases, unlockRequiredCases []string
-	var titleArgs, wikiPageTitleArgs, readingArgs, nameFolderArgs, artistArgs, genreArgs, bpmArgs, releasedArgs, jacketArgs, isNewArgs, unlockRequiredArgs []any
-	songIDs := make([]int, 0, len(updates))
-
+	rows := make([]songRowUpdate, 0, len(updates))
 	for _, update := range updates {
-		song := update.Song
-		target := targets[song.DisplayID]
-		songIDs = append(songIDs, target.SongID)
-
-		titleCases = append(titleCases, "WHEN id = ? THEN ?")
-		titleArgs = append(titleArgs, target.SongID, song.Title)
-
-		if update.UpdateWikiPageTitle {
-			wikiPageTitleCases = append(wikiPageTitleCases, "WHEN id = ? THEN ?")
-			wikiPageTitleArgs = append(wikiPageTitleArgs, target.SongID, song.WikiPageTitle)
-		}
-
-		readingCases = append(readingCases, "WHEN id = ? THEN ?")
-		readingArgs = append(readingArgs, target.SongID, song.Reading)
-
-		nameFolderCode := service.ResolveNameFolderCode(song.Title, song.Reading)
-		song.NameFolderCode = nameFolderCode
-		nameFolderCases = append(nameFolderCases, "WHEN id = ? THEN (SELECT id FROM name_folders WHERE code = ?)")
-		nameFolderArgs = append(nameFolderArgs, target.SongID, nameFolderCode)
-
-		artistCases = append(artistCases, "WHEN id = ? THEN ?")
-		artistArgs = append(artistArgs, target.SongID, song.Artist)
-
-		genreCases = append(genreCases, "WHEN id = ? THEN ?")
-		genreArgs = append(genreArgs, target.SongID, song.GenreID)
-
-		bpmCases = append(bpmCases, "WHEN id = ? THEN ?")
-		bpmArgs = append(bpmArgs, target.SongID, song.BPM)
-
-		releasedCases = append(releasedCases, "WHEN id = ? THEN ?")
-		releasedArgs = append(releasedArgs, target.SongID, song.ReleasedAt)
-
-		jacketCases = append(jacketCases, "WHEN id = ? THEN ?")
-		jacketArgs = append(jacketArgs, target.SongID, song.Jacket)
-
-		isNewCases = append(isNewCases, "WHEN id = ? THEN ?")
-		isNewArgs = append(isNewArgs, target.SongID, song.IsNew)
-
-		if update.UnlockRequired != nil {
-			unlockRequiredCases = append(unlockRequiredCases, "WHEN id = ? THEN ?")
-			unlockRequiredArgs = append(unlockRequiredArgs, target.SongID, *update.UnlockRequired)
-		}
+		rows = append(rows, songRowUpdate{
+			songID:              targets[update.Song.DisplayID].SongID,
+			song:                update.Song,
+			updateWikiPageTitle: update.UpdateWikiPageTitle,
+			unlockRequired:      update.UnlockRequired,
+		})
 	}
-
-	args := make([]any, 0)
-	args = append(args, titleArgs...)
-	args = append(args, wikiPageTitleArgs...)
-	args = append(args, readingArgs...)
-	args = append(args, nameFolderArgs...)
-	args = append(args, artistArgs...)
-	args = append(args, genreArgs...)
-	args = append(args, bpmArgs...)
-	args = append(args, releasedArgs...)
-	args = append(args, jacketArgs...)
-	args = append(args, isNewArgs...)
-	args = append(args, unlockRequiredArgs...)
-
-	// IN句だけを sqlx.In で展開する。CASE式の引数には nil の *time.Time が含まれ、
-	// sqlx.In は database/sql と異なり nil ポインタの driver.Valuer を Value() して panic するため、
-	// クエリ全体は渡さない。
-	inClause, inArgs, err := sqlx.In(`IN (?)`, songIDs)
-	if err != nil {
-		return 0, err
-	}
-	args = append(args, inArgs...)
-
-	query := fmt.Sprintf(`
-		UPDATE songs SET
-			title = CASE %s END,
-			wiki_page_title = %s,
-			reading = CASE %s END,
-			name_folder_id = CASE %s ELSE name_folder_id END,
-			artist = CASE %s END,
-			genre_id = CASE %s END,
-			bpm = CASE %s END,
-			released_at = CASE %s END,
-			jacket = CASE %s END,
-			is_new = CASE %s END,
-			unlock_required = %s
-		WHERE is_worldsend = 1 AND id %s
-	`,
-		strings.Join(titleCases, " "),
-		keepExistingUpdateExpr("wiki_page_title", wikiPageTitleCases),
-		strings.Join(readingCases, " "),
-		strings.Join(nameFolderCases, " "),
-		strings.Join(artistCases, " "),
-		strings.Join(genreCases, " "),
-		strings.Join(bpmCases, " "),
-		strings.Join(releasedCases, " "),
-		strings.Join(jacketCases, " "),
-		strings.Join(isNewCases, " "),
-		keepExistingUpdateExpr("unlock_required", unlockRequiredCases),
-		inClause,
-	)
-
-	result, err := exec.ExecContext(ctx, exec.Rebind(query), args...)
-	if err != nil {
-		return 0, err
-	}
-
-	rowsAffected, err := result.RowsAffected()
-	if err != nil {
-		return 0, err
-	}
-
-	return rowsAffected, nil
+	return bulkUpdateSongRows(ctx, exec, rows, true)
 }
 
 func (r *worldsendChartRepository) bulkUpdateCharts(ctx context.Context, exec repository.Executor, updates []*repository.WorldsendUpdate, targets map[string]worldsendUpdateTarget) (int64, int, error) {

@@ -16,12 +16,22 @@ import (
 
 type recordingFirebaseUserDeleter struct {
 	deletedUIDs []string
-	err         error
+	// ctxErrs は呼び出し時点の ctx.Err() です。リクエストのキャンセルが削除へ伝わらないことの確認に使います。
+	ctxErrs []error
+	err     error
 }
 
-func (d *recordingFirebaseUserDeleter) DeleteUser(_ context.Context, uid string) error {
+func (d *recordingFirebaseUserDeleter) DeleteUser(ctx context.Context, uid string) error {
 	d.deletedUIDs = append(d.deletedUIDs, uid)
+	d.ctxErrs = append(d.ctxErrs, ctx.Err())
 	return d.err
+}
+
+// canceledContext はクライアント切断後のリクエストを模した、キャンセル済みの context を返します。
+func canceledContext() context.Context {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	return ctx
 }
 
 func TestUserCredentialUsecase_ChangeFirebaseAccount(t *testing.T) {
@@ -59,6 +69,26 @@ func TestUserCredentialUsecase_ChangeFirebaseAccount(t *testing.T) {
 		assert.Equal(t, []string{oldUID}, deleter.deletedUIDs)
 		repo.AssertExpectations(t)
 		verifier.AssertExpectations(t)
+	})
+
+	t.Run("差し替え後にリクエストがキャンセルされても旧Firebaseユーザーを削除する", func(t *testing.T) {
+		// Given
+		repo := new(MockUserRepository)
+		verifier := new(mockRecentSignInVerifier)
+		deleter := &recordingFirebaseUserDeleter{}
+		verifier.On("VerifyRecentSignIn", mock.Anything, "reauth-token").Return(&RecentSignInInfo{UID: oldUID, AuthTime: recentAuthTime}, nil).Once()
+		verifier.On("VerifyRecentSignIn", mock.Anything, "new-account-token").Return(&RecentSignInInfo{UID: newUID, AuthTime: recentAuthTime}, nil).Once()
+		repo.On("FindByIDForUpdate", mock.Anything, mock.Anything, 1).Return(newUser(), nil).Once()
+		repo.On("LinkFirebaseUID", mock.Anything, mock.Anything, 1, new(oldUID), newUID, mock.AnythingOfType("time.Time")).Return(nil).Once()
+		uc := newUsecase(repo, verifier, deleter)
+
+		// When
+		err := uc.ChangeFirebaseAccount(canceledContext(), 1, reauthtokentest.New(t, "reauth-token"), reauthtokentest.New(t, "new-account-token"))
+
+		// Then
+		assert.NoError(t, err)
+		assert.Equal(t, []string{oldUID}, deleter.deletedUIDs)
+		assert.Equal(t, []error{nil}, deleter.ctxErrs)
 	})
 
 	t.Run("旧Firebaseユーザーの削除に失敗しても差し替えは成功として扱う", func(t *testing.T) {
