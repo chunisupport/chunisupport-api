@@ -2266,7 +2266,7 @@ func TestUserUsecase_DeleteUser_Firebase削除連携(t *testing.T) {
 			deletedUserID = id
 			return nil
 		}
-		service := newServiceWithDeleter(userRepo, deleter, nil)
+		service := newServiceWithDeleter(userRepo, deleter, &stubGoalRepo{})
 
 		// When
 		err := service.DeleteUser(context.Background(), adminRequester, "testuser")
@@ -2277,13 +2277,31 @@ func TestUserUsecase_DeleteUser_Firebase削除連携(t *testing.T) {
 		assert.Equal(t, []string{firebaseUID}, deleter.deletedUIDs)
 	})
 
+	t.Run("アプリ削除後にリクエストがキャンセルされてもFirebaseユーザーを削除する", func(t *testing.T) {
+		// Given
+		firebaseUID := "firebase-uid-123"
+		target := newTarget(t, &firebaseUID)
+		adminRequester := newAdminRequester()
+		deleter := &recordingFirebaseUserDeleter{}
+		userRepo := &stubUserRepository{user: target, usersByID: map[int]*entity.User{1: target, 99: adminRequester}}
+		service := newServiceWithDeleter(userRepo, deleter, &stubGoalRepo{})
+
+		// When
+		err := service.DeleteUser(canceledContext(), adminRequester, "testuser")
+
+		// Then
+		require.NoError(t, err)
+		assert.Equal(t, []string{firebaseUID}, deleter.deletedUIDs)
+		assert.Equal(t, []error{nil}, deleter.ctxErrs)
+	})
+
 	t.Run("UID未連携ならFirebase削除を呼ばずに成功する", func(t *testing.T) {
 		// Given: Firebase UIDが無いユーザーの管理者削除はアプリ削除だけで成功する
 		target := newTarget(t, nil)
 		adminRequester := newAdminRequester()
 		deleter := &recordingFirebaseUserDeleter{}
 		userRepo := &stubUserRepository{user: target, usersByID: map[int]*entity.User{1: target, 99: adminRequester}}
-		service := newServiceWithDeleter(userRepo, deleter, nil)
+		service := newServiceWithDeleter(userRepo, deleter, &stubGoalRepo{})
 
 		// When
 		err := service.DeleteUser(context.Background(), adminRequester, "testuser")
@@ -2301,7 +2319,7 @@ func TestUserUsecase_DeleteUser_Firebase削除連携(t *testing.T) {
 		adminRequester := newAdminRequester()
 		deleter := &recordingFirebaseUserDeleter{err: errors.New("firebase unavailable")}
 		userRepo := &stubUserRepository{user: target, usersByID: map[int]*entity.User{1: target, 99: adminRequester}}
-		service := newServiceWithDeleter(userRepo, deleter, nil)
+		service := newServiceWithDeleter(userRepo, deleter, &stubGoalRepo{})
 		logBuffer := captureDefaultSlog(t)
 
 		// When
@@ -2328,7 +2346,7 @@ func TestUserUsecase_DeleteUser_Firebase削除連携(t *testing.T) {
 				return deleteErr
 			},
 		}
-		service := newServiceWithDeleter(userRepo, deleter, nil)
+		service := newServiceWithDeleter(userRepo, deleter, &stubGoalRepo{})
 
 		// When
 		err := service.DeleteUser(context.Background(), adminRequester, "testuser")
