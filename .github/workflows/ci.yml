@@ -2,6 +2,9 @@ name: Go CI
 
 on:
   pull_request:
+  # develop へ直接 push する運用のため、MySQL を使う結合テストは push 時にもここで実行する（ローカルでは実行しない）
+  push:
+    branches: [develop]
 
 permissions:
   contents: read
