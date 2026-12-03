@@ -70,9 +70,10 @@ type CreateSongInput struct {
 
 // UpdateChartConstantInput は公式IDを使った譜面定数更新の入力です。
 type UpdateChartConstantInput struct {
-	OfficialIdx string
-	Difficulty  string
-	Const       float64
+	OfficialIdx    string
+	Difficulty     string
+	Const          float64
+	IsConstUnknown bool
 }
 
 // SongUsecase は楽曲に関するユースケースを提供します。

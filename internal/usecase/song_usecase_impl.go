@@ -233,7 +233,7 @@ func (s *songUsecaseImpl) UpdateChartConstant(ctx context.Context, input UpdateC
 		if err != nil {
 			return err
 		}
-		if err := song.ChangeChartConstant(difficultyID, constant); err != nil {
+		if err := song.ChangeChartConstant(difficultyID, constant, input.IsConstUnknown); err != nil {
 			if errors.Is(err, entity.ErrChartNotFound) {
 				return fmt.Errorf("%w: difficulty=%s", ErrChartNotFound, difficultyPrefix)
 			}

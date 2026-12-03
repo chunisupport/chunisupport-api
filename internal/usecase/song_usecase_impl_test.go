@@ -59,6 +59,48 @@ func TestUpdateChartConstant_公式IDと難易度接頭辞で譜面定数を更�
 	mockRepo.AssertExpectations(t)
 }
 
+func TestUpdateChartConstant_定数不明に差し戻す(t *testing.T) {
+	// Given
+	original, err := chartconstant.NewChartConstant(14.7)
+	assert.NoError(t, err)
+	song := &entity.Song{
+		ID:          1,
+		DisplayID:   "display-id",
+		OfficialIdx: "123",
+		Charts: []*entity.Chart{{
+			ID:           10,
+			SongID:       1,
+			DifficultyID: 4,
+			Const:        original,
+		}},
+	}
+	mockRepo := new(MockSongRepository)
+	mockMasterCache := new(MockSongMasterProvider)
+	mockExec := new(MockExecutor)
+	mockMasterCache.On("SongMasters").Return(&masterdata.SongMasters{
+		Difficulties: map[string]master.ChartDifficulty{
+			"MASTER": {ID: 4, Name: "MASTER", SortOrder: 4},
+		},
+	})
+	mockRepo.On("FindByOfficialIdxForChange", mock.Anything, mockExec, "123").Return(song, nil)
+	mockRepo.On("Save", mock.Anything, mockExec, song).Return(nil)
+	uc := NewSongUsecase(mockRepo, mockMasterCache, &passthroughTransactionManager{tx: mockExec}, mockExec)
+
+	// When
+	_, err = uc.UpdateChartConstant(context.Background(), UpdateChartConstantInput{
+		OfficialIdx:    "123",
+		Difficulty:     "MAS",
+		Const:          14.5,
+		IsConstUnknown: true,
+	})
+
+	// Then
+	assert.NoError(t, err)
+	assert.Equal(t, 14.5, song.Charts[0].Const.Float64())
+	assert.True(t, song.Charts[0].IsConstUnknown)
+	mockRepo.AssertExpectations(t)
+}
+
 // MockSongRepository は SongRepository のモックです。
 type MockSongRepository struct {
 	mock.Mock
