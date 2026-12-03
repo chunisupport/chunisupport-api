@@ -36,7 +36,7 @@ type FixedWindowStore struct {
 	nextCleanup time.Time
 	// allowUntrackedWhenFull が true のストアは、保持キー数が上限に達したとき新しい識別子を記録せずに通します。
 	// 上限到達時に新規キーを拒否すると、キーを大量に作れる相手に全利用者を締め出されるためです。
-	// より粗い単位の制限が前段にあり、この制限が公平性のためだけにある場合に限って使います。
+	// より粗い単位の制限やTurnstileなど、別の歯止めが同じ経路にある場合に限って使います。
 	allowUntrackedWhenFull bool
 }
 
@@ -147,8 +147,11 @@ func APIRateLimitMiddleware(normalLimit, editorLimit, adminLimit int, window tim
 // IPRateLimitMiddleware はIPアドレスベースのレートリミットミドルウェアを提供します。
 // 未認証ユーザーのエンドポイント保護などに使用します。
 // このミドルウェアはヘッダーを追加しません（外部APIのみヘッダー追加）。
+// 送信元は大量に用意できるため、保持キーが上限に達しても新しい送信元を拒否しません（全利用者の締め出しを防ぐため）。
+// 適用先はTurnstile、一時データの件数・容量上限、同時実行数の上限など別の歯止めを持つ経路に限ります。
 func IPRateLimitMiddleware(config RateLimitConfig) echo.MiddlewareFunc {
 	store := NewFixedWindowStore(config.Window)
+	store.allowUntrackedWhenFull = true
 
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
@@ -190,8 +193,10 @@ func UserRateLimitMiddleware(config RateLimitConfig) echo.MiddlewareFunc {
 }
 
 // AnonymousIPRateLimitMiddleware は未認証ユーザーにのみIPベースのレートリミットを適用します。
+// 保持キーが上限に達したときの扱いは IPRateLimitMiddleware と同じです。
 func AnonymousIPRateLimitMiddleware(config RateLimitConfig) echo.MiddlewareFunc {
 	store := NewFixedWindowStore(config.Window)
+	store.allowUntrackedWhenFull = true
 
 	return func(next echo.HandlerFunc) echo.HandlerFunc {
 		return func(c *echo.Context) error {
