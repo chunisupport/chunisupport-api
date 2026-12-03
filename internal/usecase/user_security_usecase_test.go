@@ -516,6 +516,27 @@ func TestUserSecurityUsecase_DeleteUser_Firebase削除連携(t *testing.T) {
 		recentSignInVerifier.AssertExpectations(t)
 	})
 
+	t.Run("アプリ削除後にリクエストがキャンセルされてもFirebaseユーザーを削除する", func(t *testing.T) {
+		// Given
+		mockUserRepo := new(MockUserRepository)
+		recentSignInVerifier := new(mockRecentSignInVerifier)
+		deleter := &recordingFirebaseUserDeleter{}
+		userCredentialUsecase := newUsecaseWithDeleter(mockUserRepo, recentSignInVerifier, deleter)
+
+		user := &entity.User{ID: 1, Username: un, FirebaseUID: new("firebase-uid")}
+		recentSignInVerifier.On("VerifyRecentSignIn", mock.Anything, "reauth-token").Return(&RecentSignInInfo{UID: "firebase-uid", AuthTime: recentAuthTime}, nil).Once()
+		mockUserRepo.On("FindByIDForUpdate", mock.Anything, mock.Anything, 1).Return(user, nil).Once()
+		mockUserRepo.On("DeleteByID", mock.Anything, mock.Anything, 1).Return(nil).Once()
+
+		// When
+		err := userCredentialUsecase.DeleteOwnAccount(canceledContext(), 1, reauthtokentest.New(t, "reauth-token"))
+
+		// Then
+		assert.NoError(t, err)
+		assert.Equal(t, []string{"firebase-uid"}, deleter.deletedUIDs)
+		assert.Equal(t, []error{nil}, deleter.ctxErrs)
+	})
+
 	t.Run("Firebase側の削除に失敗してもアカウント削除は成功として扱う", func(t *testing.T) {
 		// Given: 仕様どおり失敗は記録して成功を維持する
 		mockUserRepo := new(MockUserRepository)
