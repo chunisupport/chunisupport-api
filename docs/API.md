@@ -392,7 +392,7 @@ Content-Type: application/json
 | `/internal/master/honor-types` | GET | 不要 | 称号タイプ一覧取得 |
 | `/v1/songs` | GET | APIトークン | 全楽曲一覧取得（WORLD'S END除く） |
 | `/v1/songs` | PUT | APIトークン (`read_write`、EDITOR+) | 楽曲情報と譜面情報の一括更新 |
-| `/v1/songs/chart-constant` | PATCH | APIトークン (`read_write`、EDITOR+) | 公式IDと難易度接頭辞による譜面定数更新 |
+| `/v1/songs/chart-constant` | PATCH | APIトークン (`read_write`、EDITOR+) | 公式IDと難易度接頭辞による譜面定数・定数不明状態の更新 |
 | `/v1/songs/:id` | GET | APIトークン | 楽曲詳細取得 |
 | `/v1/songs/:id/stats/:difficulty` | GET | APIトークン | 難易度別楽曲統計取得 |
 | `/v1/songs/:id/score-history/:difficulty` | GET | APIトークン | 通常譜面スコア履歴取得 |
@@ -5717,13 +5717,14 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 ### PATCH `/v1/songs/chart-constant`
 - **認証**: APIトークン必須
 - **権限**: `read_write` APIトークンかつEDITORまたはADMIN権限が必要（`read`トークンは利用不可）
-- **概要**: 通常楽曲の既存譜面について、公式ID、難易度名の先頭3文字、譜面定数だけを指定して更新します。更新後は `is_const_unknown` が `false` になります。
+- **概要**: 通常楽曲の既存譜面について、公式ID、難易度名の先頭3文字を指定し、譜面定数と定数不明状態（`is_const_unknown`）を更新します。定数が確定した場合は `is_const_unknown: false`、確定済みの定数を未確定に戻す場合（例: 算出元データの取り消し）は `is_const_unknown: true` と暫定の譜面定数を送ります。
 
 ```json
 {
   "official_idx": "1234567890",
   "difficulty": "MAS",
-  "const": 14.7
+  "const": 14.7,
+  "is_const_unknown": false
 }
 ```
 
@@ -5731,7 +5732,8 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 | ---------- | -- | ---- | ---- |
 | `official_idx` | string | ✅ | 公式ID（最大10文字） |
 | `difficulty` | string | ✅ | 難易度名の先頭3文字。`BAS` / `ADV` / `EXP` / `MAS` / `ULT`（大文字・小文字を区別しない） |
-| `const` | number | ✅ | 譜面定数（1.0～16.0、小数第1位まで） |
+| `const` | number | ✅ | 譜面定数（1.0～16.0、小数第1位まで）。`is_const_unknown` が `true` の場合は暫定値として保存します |
+| `is_const_unknown` | boolean | ✅ | 定数不明状態。`false` で確定、`true` で未確定として保存します |
 
 - **レスポンス**: 200 OK（成功時）。更新後の楽曲オブジェクトを返します。
 - **主なエラー**:
