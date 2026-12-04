@@ -30,6 +30,8 @@ var (
 	ErrMaintenanceMode = errors.New("maintenance mode")
 	// ErrInvalidMaintenanceComment はメンテナンスコメントが公開仕様を満たさない場合に返します。
 	ErrInvalidMaintenanceComment = errors.New("invalid maintenance comment")
+	// ErrChartConstantResearchUnavailable は送信先URLが未設定の環境で譜面定数調査の送信を有効にしようとした場合に返します。
+	ErrChartConstantResearchUnavailable = errors.New("chart constant research is unavailable")
 
 	ErrRecordFilterNotFound      = errors.New("record filter not found")
 	ErrRecordFilterLimitExceeded = errors.New("record filter limit exceeded")

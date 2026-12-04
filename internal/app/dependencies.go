@@ -29,46 +29,47 @@ import (
 
 // Handlers はすべてのハンドラーを保持するコンテナです
 type Handlers struct {
-	Login                 *api_internal.LoginHandler
-	Signup                *api_internal.SignupHandler
-	Profile               *api_internal.ProfileHandler
-	User                  *api_internal.UserHandler
-	AdminUser             *api_internal.AdminUserHandler
-	UserPermission        *api_internal.UserPermissionHandler
-	UserSuspicious        *api_internal.UserSuspiciousHandler
-	AdminUserStatistics   *api_internal.AdminUserStatisticsHandler
-	AdminChartRanking     *api_internal.AdminChartRankingHandler
-	CourseRanking         *api_internal.CourseRankingHandler
-	Song                  *api_internal.SongHandler
-	Honor                 *api_internal.HonorHandler
-	Version               *api_internal.VersionHandler
-	Worldsend             *api_internal.WorldsendHandler
-	APIToken              *api_internal.APITokenHandler
-	Me                    *api_internal.MeHandler
-	DataTransfer          *api_internal.DataTransferHandler
-	MasterData            *api_internal.MasterDataHandler
-	Goal                  *api_internal.GoalHandler
-	GoalGroup             *api_internal.GoalGroupHandler
-	RecordFilter          *api_internal.RecordFilterHandler
-	XAccount              *api_internal.XAccountHandler
-	UserProfileComment    *api_internal.UserProfileCommentHandler
-	TemporaryPlayerData   *api_internal.TemporaryPlayerDataHandler
-	PlayerLockedSong      *api_internal.PlayerLockedSongHandler
-	PlayerFavoriteSong    *api_internal.PlayerFavoriteSongHandler
-	Friendship            *api_internal.FriendshipHandler
-	FriendChartRanking    *api_internal.FriendChartRankingHandler
-	FriendScoreComparison *api_internal.FriendScoreComparisonHandler
-	BestSlotStats         *api_internal.BestSlotStatsHandler
-	InternalScoreHistory  *api_internal.ScoreHistoryHandler
-	PlayerPlayHistory     *api_internal.PlayerPlayHistoryHandler
-	InternalMetricHistory *api_internal.PlayerMetricHistoryHandler
-	Course                *api_internal.CourseHandler
-	CourseStats           *api_internal.CourseStatsHandler
-	SystemMaintenance     *api_internal.SystemMaintenanceHandler
-	AppAnnouncement       *api_internal.AppAnnouncementHandler
-	AdminAppAnnouncement  *api_internal.AdminAppAnnouncementHandler
-	SongBatch             *api_internal.SongBatchHandler
-	ChartStatsBatch       *api_internal.ChartStatsBatchHandler
+	Login                        *api_internal.LoginHandler
+	Signup                       *api_internal.SignupHandler
+	Profile                      *api_internal.ProfileHandler
+	User                         *api_internal.UserHandler
+	AdminUser                    *api_internal.AdminUserHandler
+	UserPermission               *api_internal.UserPermissionHandler
+	UserSuspicious               *api_internal.UserSuspiciousHandler
+	AdminUserStatistics          *api_internal.AdminUserStatisticsHandler
+	AdminChartRanking            *api_internal.AdminChartRankingHandler
+	CourseRanking                *api_internal.CourseRankingHandler
+	Song                         *api_internal.SongHandler
+	Honor                        *api_internal.HonorHandler
+	Version                      *api_internal.VersionHandler
+	Worldsend                    *api_internal.WorldsendHandler
+	APIToken                     *api_internal.APITokenHandler
+	Me                           *api_internal.MeHandler
+	DataTransfer                 *api_internal.DataTransferHandler
+	MasterData                   *api_internal.MasterDataHandler
+	Goal                         *api_internal.GoalHandler
+	GoalGroup                    *api_internal.GoalGroupHandler
+	RecordFilter                 *api_internal.RecordFilterHandler
+	XAccount                     *api_internal.XAccountHandler
+	UserProfileComment           *api_internal.UserProfileCommentHandler
+	TemporaryPlayerData          *api_internal.TemporaryPlayerDataHandler
+	PlayerLockedSong             *api_internal.PlayerLockedSongHandler
+	PlayerFavoriteSong           *api_internal.PlayerFavoriteSongHandler
+	Friendship                   *api_internal.FriendshipHandler
+	FriendChartRanking           *api_internal.FriendChartRankingHandler
+	FriendScoreComparison        *api_internal.FriendScoreComparisonHandler
+	BestSlotStats                *api_internal.BestSlotStatsHandler
+	InternalScoreHistory         *api_internal.ScoreHistoryHandler
+	PlayerPlayHistory            *api_internal.PlayerPlayHistoryHandler
+	InternalMetricHistory        *api_internal.PlayerMetricHistoryHandler
+	Course                       *api_internal.CourseHandler
+	CourseStats                  *api_internal.CourseStatsHandler
+	SystemMaintenance            *api_internal.SystemMaintenanceHandler
+	ChartConstantResearchSetting *api_internal.ChartConstantResearchSettingHandler
+	AppAnnouncement              *api_internal.AppAnnouncementHandler
+	AdminAppAnnouncement         *api_internal.AdminAppAnnouncementHandler
+	SongBatch                    *api_internal.SongBatchHandler
+	ChartStatsBatch              *api_internal.ChartStatsBatchHandler
 	// 外部API v1 用ハンドラ
 	V1Song        *api_v1.V1SongHandler
 	V1Worldsend   *api_v1.V1WorldsendHandler
@@ -142,6 +143,10 @@ func buildRouterDependencies(startupCtx, ctx context.Context, db *sqlx.DB, cfg c
 	if err != nil {
 		return nil, fmt.Errorf("failed to initialize system maintenance state: %w", err)
 	}
+	chartConstantResearchSettingUsecase, err := usecase.NewChartConstantResearchSettingUsecase(startupCtx, infra.NewChartConstantResearchSettingRepository(db), cfg.ChartConstantResearch.URL != "")
+	if err != nil {
+		return nil, fmt.Errorf("failed to initialize chart constant research setting: %w", err)
+	}
 	recentSignInVerifier := requireRecentSignInVerifier(firebaseTokenVerifier)
 	usernamePolicy, err := service.NewForbiddenUsernamePolicy(cfg.UsernamePolicy.Exact, cfg.UsernamePolicy.Contains)
 	if err != nil {
@@ -162,9 +167,10 @@ func buildRouterDependencies(startupCtx, ctx context.Context, db *sqlx.DB, cfg c
 	)
 	chunirecUsecase := usecase.NewChunirecUsecase(db, userRepo, friendshipRepo, chunirecQuery)
 	playerDataUsecase := usecase.NewPlayerDataUsecase(tm, userRepo, playerRepo, playerRecordRepo, worldsendRecordRepo, honorRepo, playerDataRepo, playerLockedSongRepo, masterCache, scoreHistoryRepo, courseRepo)
-	// 無効な環境では送信クライアントを作らない。送信先URL未設定でも起動でき、調査サイトへも送らない。
-	if cfg.FeatureFlags.Enabled(featureflag.ChartConstantResearch) {
-		playerDataUsecase = usecase.NewChartConstantResearchPlayerDataUsecase(playerDataUsecase, chartconstantresearch.NewSender(cfg.ChartConstantResearch.URL))
+	// 送信先URLのない環境では送信クライアントを作らず、管理画面の設定にかかわらず送らない。
+	// 送信するかどうかは、管理者が切り替える送信設定で登録のたびに判定する。
+	if cfg.ChartConstantResearch.URL != "" {
+		playerDataUsecase = usecase.NewChartConstantResearchPlayerDataUsecase(playerDataUsecase, chartconstantresearch.NewSender(cfg.ChartConstantResearch.URL), chartConstantResearchSettingUsecase)
 	}
 	courseUsecase := usecase.NewCourseUsecase(db, tm, courseRepo, userRepo, friendshipRepo, scorePercentileProvider)
 	v1CourseUsecase := usecase.NewCourseUsecase(db, tm, courseRepo, userRepo, friendshipRepo, nil)
@@ -240,56 +246,57 @@ func buildRouterDependencies(startupCtx, ctx context.Context, db *sqlx.DB, cfg c
 		userProfileCommentHandler = api_internal.NewUserProfileCommentHandler(userProfileCommentUsecase)
 	}
 	handlers := &Handlers{
-		Login:                 api_internal.NewLoginHandler(loginUsecase),
-		Signup:                api_internal.NewSignupHandler(signupUsecase),
-		Profile:               api_internal.NewProfileHandler(userCredentialUsecase),
-		User:                  api_internal.NewUserHandler(userUsecase),
-		AdminUser:             api_internal.NewAdminUserHandler(userUsecase),
-		UserPermission:        api_internal.NewUserPermissionHandler(usecase.NewUserPermissionUsecase(db, tm, userRepo)),
-		UserSuspicious:        api_internal.NewUserSuspiciousHandler(userSuspiciousUsecase),
-		AdminUserStatistics:   api_internal.NewAdminUserStatisticsHandler(adminUserStatisticsUsecase),
-		AdminChartRanking:     api_internal.NewAdminChartRankingHandler(adminChartRankingUsecase),
-		CourseRanking:         api_internal.NewCourseRankingHandler(courseRankingUsecase),
-		Song:                  api_internal.NewSongHandler(songUsecase, chartStatsUsecase, masterCache, staticMasterCache),
-		Honor:                 api_internal.NewHonorHandler(honorUsecase),
-		Version:               api_internal.NewVersionHandler(versionUsecase),
-		Worldsend:             api_internal.NewWorldsendHandler(worldsendUsecase, masterCache),
-		APIToken:              api_internal.NewAPITokenHandler(apiTokenUsecase),
-		Me:                    api_internal.NewMeHandler(playerDataUsecase),
-		DataTransfer:          api_internal.NewDataTransferHandler(dataTransferUsecase),
-		MasterData:            api_internal.NewMasterDataHandler(masterDataUsecase),
-		Goal:                  api_internal.NewGoalHandler(goalUsecase),
-		GoalGroup:             api_internal.NewGoalGroupHandler(goalGroupUsecase),
-		RecordFilter:          api_internal.NewRecordFilterHandler(recordFilterUsecase),
-		XAccount:              api_internal.NewXAccountHandler(xAccountUsecase),
-		UserProfileComment:    userProfileCommentHandler,
-		TemporaryPlayerData:   api_internal.NewTemporaryPlayerDataHandler(temporaryPlayerDataUsecase),
-		PlayerLockedSong:      api_internal.NewPlayerLockedSongHandler(playerLockedSongUsecase),
-		PlayerFavoriteSong:    api_internal.NewPlayerFavoriteSongHandler(playerFavoriteSongUsecase),
-		Friendship:            api_internal.NewFriendshipHandler(friendshipUsecase),
-		FriendChartRanking:    api_internal.NewFriendChartRankingHandler(friendChartRankingUsecase),
-		FriendScoreComparison: api_internal.NewFriendScoreComparisonHandler(friendScoreComparisonUsecase),
-		BestSlotStats:         api_internal.NewBestSlotStatsHandler(bestSlotRankingUsecase, chartStatsUsecase, chartStatsMasterProvider),
-		InternalScoreHistory:  api_internal.NewScoreHistoryHandler(scoreHistoryUsecase),
-		PlayerPlayHistory:     api_internal.NewPlayerPlayHistoryHandler(playerPlayHistoryUsecase),
-		InternalMetricHistory: api_internal.NewPlayerMetricHistoryHandler(playerMetricHistoryUsecase),
-		Course:                api_internal.NewCourseHandler(courseUsecase),
-		CourseStats:           api_internal.NewCourseStatsHandler(courseStatsUsecase, chartStatsMasterProvider),
-		SystemMaintenance:     api_internal.NewSystemMaintenanceHandler(systemMaintenanceUsecase),
-		AppAnnouncement:       api_internal.NewAppAnnouncementHandler(usecase.NewAppAnnouncementUsecase(appAnnouncementRepo)),
-		AdminAppAnnouncement:  api_internal.NewAdminAppAnnouncementHandler(usecase.NewAdminAppAnnouncementUsecase(appAnnouncementRepo, tm)),
-		SongBatch:             api_internal.NewSongBatchHandler(songBatchJobUsecase),
-		ChartStatsBatch:       api_internal.NewChartStatsBatchHandler(chartStatsBatchJobUsecase),
-		V1Song:                api_v1.NewV1SongHandler(songUsecase, chartStatsUsecase, masterCache, staticMasterCache),
-		V1Worldsend:           api_v1.NewV1WorldsendHandler(worldsendUsecase, masterCache),
-		V1User:                api_v1.NewV1UserHandler(v1UserUsecase),
-		V1Version:             api_v1.NewV1VersionHandler(masterDataUsecase),
-		ScoreHistory:          api_v1.NewScoreHistoryHandler(scoreHistoryUsecase),
-		MetricHistory:         api_v1.NewPlayerMetricHistoryHandler(playerMetricHistoryUsecase),
-		V1Course:              api_v1.NewV1CourseHandler(v1CourseUsecase),
-		V1CourseStats:         api_v1.NewCourseStatsHandler(courseStatsUsecase, chartStatsMasterProvider),
-		Chunirec:              chunirec.NewChunirecHandler(songUsecase, chunirecUsecase, masterCache, cfg.Location),
-		Reiwa:                 reiwa.NewReiwaHandler(songUsecase, worldsendUsecase, masterDataUsecase, masterCache),
+		Login:                        api_internal.NewLoginHandler(loginUsecase),
+		Signup:                       api_internal.NewSignupHandler(signupUsecase),
+		Profile:                      api_internal.NewProfileHandler(userCredentialUsecase),
+		User:                         api_internal.NewUserHandler(userUsecase),
+		AdminUser:                    api_internal.NewAdminUserHandler(userUsecase),
+		UserPermission:               api_internal.NewUserPermissionHandler(usecase.NewUserPermissionUsecase(db, tm, userRepo)),
+		UserSuspicious:               api_internal.NewUserSuspiciousHandler(userSuspiciousUsecase),
+		AdminUserStatistics:          api_internal.NewAdminUserStatisticsHandler(adminUserStatisticsUsecase),
+		AdminChartRanking:            api_internal.NewAdminChartRankingHandler(adminChartRankingUsecase),
+		CourseRanking:                api_internal.NewCourseRankingHandler(courseRankingUsecase),
+		Song:                         api_internal.NewSongHandler(songUsecase, chartStatsUsecase, masterCache, staticMasterCache),
+		Honor:                        api_internal.NewHonorHandler(honorUsecase),
+		Version:                      api_internal.NewVersionHandler(versionUsecase),
+		Worldsend:                    api_internal.NewWorldsendHandler(worldsendUsecase, masterCache),
+		APIToken:                     api_internal.NewAPITokenHandler(apiTokenUsecase),
+		Me:                           api_internal.NewMeHandler(playerDataUsecase),
+		DataTransfer:                 api_internal.NewDataTransferHandler(dataTransferUsecase),
+		MasterData:                   api_internal.NewMasterDataHandler(masterDataUsecase),
+		Goal:                         api_internal.NewGoalHandler(goalUsecase),
+		GoalGroup:                    api_internal.NewGoalGroupHandler(goalGroupUsecase),
+		RecordFilter:                 api_internal.NewRecordFilterHandler(recordFilterUsecase),
+		XAccount:                     api_internal.NewXAccountHandler(xAccountUsecase),
+		UserProfileComment:           userProfileCommentHandler,
+		TemporaryPlayerData:          api_internal.NewTemporaryPlayerDataHandler(temporaryPlayerDataUsecase),
+		PlayerLockedSong:             api_internal.NewPlayerLockedSongHandler(playerLockedSongUsecase),
+		PlayerFavoriteSong:           api_internal.NewPlayerFavoriteSongHandler(playerFavoriteSongUsecase),
+		Friendship:                   api_internal.NewFriendshipHandler(friendshipUsecase),
+		FriendChartRanking:           api_internal.NewFriendChartRankingHandler(friendChartRankingUsecase),
+		FriendScoreComparison:        api_internal.NewFriendScoreComparisonHandler(friendScoreComparisonUsecase),
+		BestSlotStats:                api_internal.NewBestSlotStatsHandler(bestSlotRankingUsecase, chartStatsUsecase, chartStatsMasterProvider),
+		InternalScoreHistory:         api_internal.NewScoreHistoryHandler(scoreHistoryUsecase),
+		PlayerPlayHistory:            api_internal.NewPlayerPlayHistoryHandler(playerPlayHistoryUsecase),
+		InternalMetricHistory:        api_internal.NewPlayerMetricHistoryHandler(playerMetricHistoryUsecase),
+		Course:                       api_internal.NewCourseHandler(courseUsecase),
+		CourseStats:                  api_internal.NewCourseStatsHandler(courseStatsUsecase, chartStatsMasterProvider),
+		SystemMaintenance:            api_internal.NewSystemMaintenanceHandler(systemMaintenanceUsecase),
+		ChartConstantResearchSetting: api_internal.NewChartConstantResearchSettingHandler(chartConstantResearchSettingUsecase),
+		AppAnnouncement:              api_internal.NewAppAnnouncementHandler(usecase.NewAppAnnouncementUsecase(appAnnouncementRepo)),
+		AdminAppAnnouncement:         api_internal.NewAdminAppAnnouncementHandler(usecase.NewAdminAppAnnouncementUsecase(appAnnouncementRepo, tm)),
+		SongBatch:                    api_internal.NewSongBatchHandler(songBatchJobUsecase),
+		ChartStatsBatch:              api_internal.NewChartStatsBatchHandler(chartStatsBatchJobUsecase),
+		V1Song:                       api_v1.NewV1SongHandler(songUsecase, chartStatsUsecase, masterCache, staticMasterCache),
+		V1Worldsend:                  api_v1.NewV1WorldsendHandler(worldsendUsecase, masterCache),
+		V1User:                       api_v1.NewV1UserHandler(v1UserUsecase),
+		V1Version:                    api_v1.NewV1VersionHandler(masterDataUsecase),
+		ScoreHistory:                 api_v1.NewScoreHistoryHandler(scoreHistoryUsecase),
+		MetricHistory:                api_v1.NewPlayerMetricHistoryHandler(playerMetricHistoryUsecase),
+		V1Course:                     api_v1.NewV1CourseHandler(v1CourseUsecase),
+		V1CourseStats:                api_v1.NewCourseStatsHandler(courseStatsUsecase, chartStatsMasterProvider),
+		Chunirec:                     chunirec.NewChunirecHandler(songUsecase, chunirecUsecase, masterCache, cfg.Location),
+		Reiwa:                        reiwa.NewReiwaHandler(songUsecase, worldsendUsecase, masterDataUsecase, masterCache),
 	}
 
 	return &routerDependencies{

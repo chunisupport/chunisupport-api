@@ -76,6 +76,15 @@ go install -tags mysql github.com/golang-migrate/migrate/v4/cmd/migrate@latest
     - `updated_at`: 状態の最終更新日時（マイクロ秒精度）。
 - **初期行**: `id = 1`、`enabled = false`、空コメントで作成します。行が欠落している場合、APIは設定不備として起動に失敗します。
 
+#### `chart_constant_research_setting`
+- **役割**: 譜面定数調査サイトへの送信を行うかを単一行で永続化します。管理画面から再ビルドなしで切り替えるためのものです。
+- **主なカラム**:
+    - `id`: singletonを表す固定ID。`CHECK (id = 1)` により1だけを許可します。
+    - `enabled`: 送信設定（0=送信しない、1=送信する）。
+    - `updated_by_user_id`: 最後に設定を変更したユーザー。`users.id` を参照し、ユーザー削除時はNULLになります。
+    - `updated_at`: 設定の最終更新日時（マイクロ秒精度）。
+- **初期行**: `id = 1`、`enabled = false` で作成します。行が欠落している場合、APIは設定不備として起動に失敗します。
+
 ### プレイヤー・ゲームデータ関連
 
 #### `players`
@@ -387,6 +396,14 @@ downは型縮小より前に接続の`@@SESSION.sql_mode`をSQLで検証し、`S
 適用中はAPIトークンの発行・一覧・改名を停止する。既存トークンには`read_write`を設定し、新しいトークンは`read`または`read_write`を明示して発行する。API更新後に管理APIを再開する。
 
 downでは`permission`列と値のCHECK制約を削除する。新バイナリはこの列を必須とするため、ロールバック時は旧バイナリへ切り替えてからdownを実行すること。
+
+### 000081 譜面定数調査の送信設定
+
+`chart_constant_research_setting` を追加し、送信しない状態の初期singleton行を入れる。singletonの保証と `updated_by_user_id` の扱いは `000039` の `system_maintenance` と同じ。
+
+APIバイナリは起動時にこの行を必須で読み込むため、デプロイでは `000081` のupを新バイナリより先に適用すること。up直後は送信しない状態なので、適用しただけでは外部へ送信されない。
+
+downはテーブルと保存済みの設定を削除する。旧バイナリへのロールバックでは原則としてテーブルを残し、downは設定を破棄してよい場合だけ適用すること。
 
 ### 000080 計算 OVER POWER 順位
 

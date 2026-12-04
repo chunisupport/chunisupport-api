@@ -25,6 +25,14 @@ func (s *stubChartConstantResearchSender) Send(ctx context.Context, submission C
 	return s.err
 }
 
+type stubChartConstantResearchSettingProvider struct {
+	enabled bool
+}
+
+func (p stubChartConstantResearchSettingProvider) Current() ChartConstantResearchSettingState {
+	return ChartConstantResearchSettingState{Enabled: p.enabled, Available: true}
+}
+
 var testResearchPlayerID = strings.Repeat("0123456789abcdef", 4)
 
 func researchScoreEntry(idx, diff string, score int, slot string, order int) PlayerDataScoreEntry {
@@ -134,6 +142,7 @@ func TestChartConstantResearchPlayerDataUsecase_Register(t *testing.T) {
 		// Given
 		innerErr  error
 		senderErr error
+		disabled  bool
 		// Then
 		wantErr   error
 		wantSends int
@@ -141,6 +150,7 @@ func TestChartConstantResearchPlayerDataUsecase_Register(t *testing.T) {
 		{name: "登録に成功したら送信する", wantSends: 1},
 		{name: "送信に失敗しても登録は成功として返す", senderErr: errors.New("send failed"), wantSends: 1},
 		{name: "登録に失敗したら送信しない", innerErr: registerErr, wantErr: registerErr},
+		{name: "管理者が送信を無効にしていたら送信しない", disabled: true},
 	}
 
 	for _, tt := range tests {
@@ -153,7 +163,7 @@ func TestChartConstantResearchPlayerDataUsecase_Register(t *testing.T) {
 				return registered, nil
 			}}
 			sender := &stubChartConstantResearchSender{err: tt.senderErr}
-			uc := NewChartConstantResearchPlayerDataUsecase(inner, sender)
+			uc := NewChartConstantResearchPlayerDataUsecase(inner, sender, stubChartConstantResearchSettingProvider{enabled: !tt.disabled})
 
 			// When
 			result, err := uc.Register(context.Background(), &entity.User{ID: 1}, payload, "hash")
@@ -185,7 +195,7 @@ func TestChartConstantResearchPlayerDataUsecase_Register_切断されても送�
 	}
 
 	// When
-	_, err := NewChartConstantResearchPlayerDataUsecase(inner, sender).Register(ctx, &entity.User{ID: 1}, payload, "hash")
+	_, err := NewChartConstantResearchPlayerDataUsecase(inner, sender, stubChartConstantResearchSettingProvider{enabled: true}).Register(ctx, &entity.User{ID: 1}, payload, "hash")
 
 	// Then
 	require.NoError(t, err)
