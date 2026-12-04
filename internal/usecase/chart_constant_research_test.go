@@ -17,9 +17,14 @@ type stubChartConstantResearchSender struct {
 	// ctxErrs は送信時点のコンテキストの状態です。
 	ctxErrs []error
 	err     error
+	// release が nil でなければ、閉じられるまで送信を終えません。
+	release chan struct{}
 }
 
 func (s *stubChartConstantResearchSender) Send(ctx context.Context, submission ChartConstantResearchSubmission) error {
+	if s.release != nil {
+		<-s.release
+	}
 	s.sent = append(s.sent, submission)
 	s.ctxErrs = append(s.ctxErrs, ctx.Err())
 	return s.err
@@ -167,6 +172,7 @@ func TestChartConstantResearchPlayerDataUsecase_Register(t *testing.T) {
 
 			// When
 			result, err := uc.Register(context.Background(), &entity.User{ID: 1}, payload, "hash")
+			waitChartConstantResearchSends(uc)
 
 			// Then
 			if tt.wantErr != nil {
@@ -195,9 +201,63 @@ func TestChartConstantResearchPlayerDataUsecase_Register_切断されても送�
 	}
 
 	// When
-	_, err := NewChartConstantResearchPlayerDataUsecase(inner, sender, stubChartConstantResearchSettingProvider{enabled: true}).Register(ctx, &entity.User{ID: 1}, payload, "hash")
+	uc := NewChartConstantResearchPlayerDataUsecase(inner, sender, stubChartConstantResearchSettingProvider{enabled: true})
+	_, err := uc.Register(ctx, &entity.User{ID: 1}, payload, "hash")
+	waitChartConstantResearchSends(uc)
 
 	// Then
 	require.NoError(t, err)
 	assert.Equal(t, []error{nil}, sender.ctxErrs)
+}
+
+func TestChartConstantResearchPlayerDataUsecase_Register_送信の完了を待たずに登録結果を返す(t *testing.T) {
+	// Given: 応答しない調査サイト
+	inner := &stubPlayerDataUsecase{registerFn: func(context.Context, *entity.User, *PlayerDataPayload, string) (*api_internal.PlayerDataResult, error) {
+		return &api_internal.PlayerDataResult{}, nil
+	}}
+	sender := &stubChartConstantResearchSender{release: make(chan struct{})}
+	payload := &PlayerDataPayload{
+		ResearchPlayerID: testResearchPlayerID,
+		Scores:           PlayerDataScorePayload{Standard: []PlayerDataScoreEntry{researchScoreEntry("10", "MAS", 1000000, "best", 1)}},
+	}
+	uc := NewChartConstantResearchPlayerDataUsecase(inner, sender, stubChartConstantResearchSettingProvider{enabled: true})
+
+	// When: 送信が終わらないまま登録する
+	_, err := uc.Register(context.Background(), &entity.User{ID: 1}, payload, "hash")
+
+	// Then: 登録結果は返り、送信は解放後に完了する
+	require.NoError(t, err)
+	close(sender.release)
+	waitChartConstantResearchSends(uc)
+	assert.Len(t, sender.sent, 1)
+}
+
+type panickingChartConstantResearchSender struct{}
+
+func (panickingChartConstantResearchSender) Send(context.Context, ChartConstantResearchSubmission) error {
+	panic("send panicked")
+}
+
+func TestChartConstantResearchPlayerDataUsecase_Register_送信がpanicしてもプロセスを落とさない(t *testing.T) {
+	// Given: 送信中にpanicする送信先
+	inner := &stubPlayerDataUsecase{registerFn: func(context.Context, *entity.User, *PlayerDataPayload, string) (*api_internal.PlayerDataResult, error) {
+		return &api_internal.PlayerDataResult{}, nil
+	}}
+	payload := &PlayerDataPayload{
+		ResearchPlayerID: testResearchPlayerID,
+		Scores:           PlayerDataScorePayload{Standard: []PlayerDataScoreEntry{researchScoreEntry("10", "MAS", 1000000, "best", 1)}},
+	}
+	uc := NewChartConstantResearchPlayerDataUsecase(inner, panickingChartConstantResearchSender{}, stubChartConstantResearchSettingProvider{enabled: true})
+
+	// When
+	_, err := uc.Register(context.Background(), &entity.User{ID: 1}, payload, "hash")
+
+	// Then: 登録は成功し、送信のpanicは回収される（回収されなければテストプロセスごと落ちる）
+	require.NoError(t, err)
+	assert.NotPanics(t, func() { waitChartConstantResearchSends(uc) })
+}
+
+// waitChartConstantResearchSends はバックグラウンドの送信が終わるまで待ちます。
+func waitChartConstantResearchSends(uc PlayerDataUsecase) {
+	uc.(*chartConstantResearchPlayerDataUsecase).sends.Wait()
 }
