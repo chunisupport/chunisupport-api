@@ -3,6 +3,7 @@ package api_internal
 import (
 	"context"
 	"net/http"
+	"time"
 
 	"github.com/chunisupport/chunisupport-api/internal/app/apierror"
 	internaldto "github.com/chunisupport/chunisupport-api/internal/dto/api_internal"
@@ -31,9 +32,18 @@ func (h *AdminUserStatisticsHandler) Get(c *echo.Context) error {
 		return apierror.FromUsecaseError(err)
 	}
 
+	dailyRegistrations := make([]internaldto.AdminUserDailyRegistrationResponse, len(statistics.DailyRegistrations))
+	for i, registration := range statistics.DailyRegistrations {
+		dailyRegistrations[i] = internaldto.AdminUserDailyRegistrationResponse{
+			Date:  registration.Date.Format(time.DateOnly),
+			Count: registration.Count,
+		}
+	}
+
 	return c.JSON(http.StatusOK, internaldto.AdminUserStatisticsResponse{
 		TotalUsers:                 statistics.TotalUsers,
 		UsersWithPlayerData:        statistics.UsersWithPlayerData,
 		ActivePlayerDataLast30Days: statistics.ActivePlayerDataLast30Days,
+		DailyRegistrations:         dailyRegistrations,
 	})
 }
