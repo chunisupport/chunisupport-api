@@ -74,6 +74,13 @@ type XAPI struct {
 	ConsumerSecret string
 }
 
+// ChartConstantResearch は譜面定数調査サイトへの送信設定です。
+type ChartConstantResearch struct {
+	// URL はベスト枠データの送信先です。ローカルの調査サイトでも確かめられるよう環境変数で指定します。
+	// 空の環境では送信しません。送信するかどうかは管理画面の送信設定で切り替えます。
+	URL string
+}
+
 // TempData は一時プレイヤーデータ保存設定です。
 type TempData struct {
 	MaxTotalMB int `json:"max_total_mb"`
@@ -102,6 +109,7 @@ type Config struct {
 	Turnstile              Turnstile
 	XAPI                   XAPI
 	OpenAI                 OpenAI
+	ChartConstantResearch  ChartConstantResearch
 	Database               Database
 	SongBatch              SongBatchConfig   `json:"-"`
 	FeatureFlags           featureflag.Flags `json:"-"`
@@ -297,6 +305,11 @@ func loadConfig(loadApplicationSecrets bool, minOpenConns int) (Config, error) {
 		config.OpenAI.APIKey = os.Getenv("OPENAI_API_KEY")
 		// プロフィールコメントが無効な環境ではキーがなくても起動できるようにします。
 		if err := applyOpenAIConfig(&config.OpenAI, config.FeatureFlags.Enabled(featureflag.ProfileComment)); err != nil {
+			errors = append(errors, err.Error())
+		}
+
+		config.ChartConstantResearch.URL = os.Getenv("CHART_CONSTANT_RESEARCH_URL")
+		if err := normalizeAndValidateChartConstantResearchConfig(&config.ChartConstantResearch); err != nil {
 			errors = append(errors, err.Error())
 		}
 	}
@@ -557,6 +570,20 @@ func applyOpenAIConfig(openAI *OpenAI, required bool) error {
 		return nil
 	}
 	return normalizeAndValidateOpenAIConfig(openAI)
+}
+
+// normalizeAndValidateChartConstantResearchConfig は設定された送信先URLが http(s) の絶対URLであることを検証します。
+// 未設定は送信しない環境として許可し、誤った値は送信のたびに失敗するため起動時に検出します。
+func normalizeAndValidateChartConstantResearchConfig(research *ChartConstantResearch) error {
+	research.URL = strings.TrimSpace(research.URL)
+	if research.URL == "" {
+		return nil
+	}
+	parsed, err := url.Parse(research.URL)
+	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" {
+		return fmt.Errorf("CHART_CONSTANT_RESEARCH_URL must be an absolute http or https URL")
+	}
+	return nil
 }
 
 // normalizeAndValidateOpenAIConfig は OpenAI の API キーが設定されていることを検証します。

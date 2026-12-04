@@ -98,6 +98,8 @@ var (
 
 	// ErrSystemMaintenanceNotFound はメンテナンス状態の単一行が存在しない場合に返されます。
 	ErrSystemMaintenanceNotFound = errors.New("system maintenance not found")
+	// ErrChartConstantResearchSettingNotFound は譜面定数調査の送信設定の単一行が存在しない場合に返されます。
+	ErrChartConstantResearchSettingNotFound = errors.New("chart constant research setting not found")
 
 	// ErrSongBatchJobNotFound は楽曲バッチジョブが見つからない場合に返されます。
 	ErrSongBatchJobNotFound = errors.New("song batch job not found")

@@ -270,6 +270,8 @@ Content-Type: application/json
 | `/internal/admin/chart-rankings/worldsend-songs/:id` | GET | Firebase Bearer (ADMIN+) | WORLD'S END譜面の全ユーザーランキング上位100件取得 |
 | `/internal/admin/course-rankings/:id` | GET | Firebase Bearer (ADMIN+) | コースの全ユーザーランキング上位100件取得 |
 | `/internal/admin/maintenance` | PUT | Firebase Bearer (ADMIN+) | メンテナンス状態を開始・終了 |
+| `/internal/admin/chart-constant-research` | GET | Firebase Bearer (ADMIN+) | 譜面定数調査サイトへの送信設定を取得 |
+| `/internal/admin/chart-constant-research` | PUT | Firebase Bearer (ADMIN+) | 譜面定数調査サイトへの送信を有効化・無効化 |
 | `/internal/admin/app-announcements` | GET / POST | Firebase Bearer (ADMIN+) | お知らせの全件一覧・追加 |
 | `/internal/admin/app-announcements/:id` | PUT / DELETE | Firebase Bearer (ADMIN+) | お知らせの更新・削除 |
 | `/internal/admin/song-batch/jobs` | GET / POST | Firebase Bearer (ADMIN+) | 楽曲バッチの実行履歴取得・実行 |
@@ -392,7 +394,7 @@ Content-Type: application/json
 | `/internal/master/honor-types` | GET | 不要 | 称号タイプ一覧取得 |
 | `/v1/songs` | GET | APIトークン | 全楽曲一覧取得（WORLD'S END除く） |
 | `/v1/songs` | PUT | APIトークン (`read_write`、EDITOR+) | 楽曲情報と譜面情報の一括更新 |
-| `/v1/songs/chart-constant` | PATCH | APIトークン (`read_write`、EDITOR+) | 公式IDと難易度接頭辞による譜面定数更新 |
+| `/v1/songs/chart-constant` | PATCH | APIトークン (`read_write`、EDITOR+) | 公式IDと難易度接頭辞による譜面定数・定数不明状態の更新 |
 | `/v1/songs/:id` | GET | APIトークン | 楽曲詳細取得 |
 | `/v1/songs/:id/stats/:difficulty` | GET | APIトークン | 難易度別楽曲統計取得 |
 | `/v1/songs/:id/score-history/:difficulty` | GET | APIトークン | 通常譜面スコア履歴取得 |
@@ -584,6 +586,43 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
   - 403 Forbidden (`forbidden`): EDITORを含むADMIN以外による状態変更
   - 503 Service Unavailable (`maintenance_mode`): メンテナンス中のPLAYER / EXTDEV / 未認証・不正な認証情報
 
+### GET `/internal/admin/chart-constant-research`
+
+- **認証**: Firebase Bearer (ADMIN)
+- **概要**: [譜面定数調査サイトへの送信](#譜面定数調査サイトへの送信)の設定を返します。
+- **レスポンス**: 200 OK
+
+```json
+{
+  "enabled": false,
+  "available": true,
+  "updated_at": "2026-12-04T00:00:00Z"
+}
+```
+
+| フィールド | 型 | 説明 |
+| ---------- | -- | ---- |
+| `enabled` | boolean | 管理者が送信を有効にしているか。初期値は `false` |
+| `available` | boolean | 送信先 `CHART_CONSTANT_RESEARCH_URL` が設定され、送信できる環境か。`false` の環境では `enabled` にかかわらず送信しません |
+| `updated_at` | string | 設定の最終更新日時（RFC3339） |
+
+- **レスポンスヘッダー**: `Cache-Control: no-store`
+- **主なエラー**:
+  - 403 Forbidden (`forbidden`): ADMIN以外による参照
+
+### PUT `/internal/admin/chart-constant-research`
+
+- **認証**: Firebase Bearer (ADMIN)
+- **概要**: 譜面定数調査サイトへの送信を有効化・無効化します。再起動や再ビルドなしで、次のデータ登録から反映されます。
+- **リクエストボディ**: `{"enabled": true}`。`enabled`（boolean）は必須で、未知のフィールドは受け付けません
+- **レスポンス**: 200 OK。`GET` と同じ形式を返します
+- **レスポンスヘッダー**: `Cache-Control: no-store`
+- **冪等性**: 現在と同じ `enabled` の場合はno-opとなり、最終更新日時は変更されません
+- **主なエラー**:
+  - 400 Bad Request (`bad_request`): JSON不正、`enabled` 未指定、または未知のフィールド
+  - 403 Forbidden (`forbidden`): ADMIN以外による変更
+  - 409 Conflict (`conflict`): `available` が `false` の環境で有効化しようとした場合。無効化はいつでもできます
+
 ---
 
 ## お知らせエンドポイント
@@ -722,14 +761,18 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 ### GET `/internal/admin/user-stats`
 
 - **認証**: Firebase Bearer (ADMIN)
-- **概要**: ユーザー数、プレイヤーデータ連携済みユーザー数、直近30日以内に更新されたプレイヤーデータ数を返します。
+- **概要**: ユーザー数、プレイヤーデータ連携済みユーザー数、直近30日以内に更新されたプレイヤーデータ数、直近30日間の日別新規登録者数を返します。
 - **レスポンス**: 200 OK
 
 ```json
 {
   "total_users": 100,
   "users_with_player_data": 80,
-  "active_player_data_last_30_days": 50
+  "active_player_data_last_30_days": 50,
+  "daily_registrations": [
+    { "date": "2026-07-03", "count": 2 },
+    { "date": "2026-07-04", "count": 0 }
+  ]
 }
 ```
 
@@ -738,6 +781,9 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 | `total_users` | integer | 全ユーザー数 |
 | `users_with_player_data` | integer | プレイヤーデータが紐付けられているユーザー数 |
 | `active_player_data_last_30_days` | integer | `players.data_collected_at` が取得時点から30日前以降のプレイヤーデータ数（境界日時を含む） |
+| `daily_registrations` | array | 取得日を含む直近30日間（日本時間の暦日）の日別新規登録者数。古い日付順に30件並び、登録者がいない日は `count` が0 |
+| `daily_registrations[].date` | string | 日本時間の日付（`YYYY-MM-DD`） |
+| `daily_registrations[].count` | integer | その日に作成されたユーザー数（`users.created_at`） |
 
 ### GET `/internal/admin/chart-rankings/songs/:id/charts/:difficulty`
 
@@ -2243,6 +2289,7 @@ curl -X POST \
 | `scores.course` | array | | コーススコア配列。省略時は空配列として扱う |
 | `score_history` | array | ✓ | 直近のプレイ履歴。新しい順で1〜50件 |
 | `updated_at` | string | ✓ | 更新日時 (ISO8601) |
+| `research_player_id` | string | | 譜面定数調査用ID。ブックマークレットがブラウザー内でフレンドコードから作るSHA-256の16進表記（小文字64文字）。プレイヤーデータとしては保存せず、[譜面定数調査サイトへの送信](#譜面定数調査サイトへの送信)にだけ使います（`POST /internal/player-data/temp` では本文ごと一時データに含まれ、commit または有効期限切れで消えます）。形式が違う場合は送信しないだけでエラーにしません |
 
 `rating`、`overpower.value`、`overpower.percentage`は常にセットかつ小数第2位までの値として必要です。いずれかの省略・`null`・小数第3位以下を含む値は`422 validation_failed`となり、既存の公式値を更新しません。`overpower.percentage`は0以上100以下です。既存の`data_collected_at`より古い`updated_at`、同一`updated_at`で異なる公式指標を送信した場合、または同一`updated_at`で保存済み本文と異なる本文を送信した場合は`409 conflict`となり、現在値と履歴の時系列を維持します。同一`updated_at`の再送は、本文のSHA-256ハッシュも一致する場合のみ冪等な入力として受け付けます。
 
@@ -2276,6 +2323,15 @@ curl -X POST \
 
 チームはChuniSupport上で独立して管理せず、同じチームコードを持つプレイヤーの集まりとして扱います。チーム名とカラーはプレイヤーごとに保存するため、チーム名の変更前後のデータが混在する間はメンバーによって値が異なることがあります。
 
+#### 譜面定数調査サイトへの送信
+
+管理者が [`PUT /internal/admin/chart-constant-research`](#put-internaladminchart-constant-research) で送信を有効にしている間は、登録に成功するたびに、通常譜面のベスト枠・新曲枠と各候補枠を譜面定数調査サイト（chuni.kichi2004.jp）へ送ります。初期状態は送信しません。送信先は環境変数 `CHART_CONSTANT_RESEARCH_URL` で、未設定の環境では送信しません（[configuration.md](configuration.md#譜面定数調査サイトへの送信)）。
+
+- `research_player_id` がない、または形式が違う場合は送りません
+- 枠はリクエストの `slot` / `order` をそのまま使います。`best` は `best` → `best_candidate`、`new` は `new` → `new_candidate` の順に、それぞれ `order` の昇順で並べます。枠外（`none`）と WORLD'S END は送りません
+- 送信は登録の確定後、レスポンスを返す前に行います。送信の失敗やタイムアウト（5秒）はログに残すだけで、登録結果とレスポンスは変わりません。クライアントが切断しても送信は打ち切りません
+- `POST /internal/player-data/commit` と `POST /internal/me/register-data` のどちらの登録でも送ります。同じ内容の再登録でも毎回送ります
+
 **スコアエントリスキーマ (`scores.standard` / `scores.worldsend` の各要素)**:
 
 | フィールド | 型 | 必須 | 説明 |
@@ -2289,11 +2345,11 @@ curl -X POST \
 | `slot` | string \| null | | スロット (`best`, `best_candidate`, `new`, `new_candidate`, `null`=none) |
 | `order` | number \| null | | スロット内順序 |
 
-`scores.standard` は登録時点の公式レーティング枠の完全な写しとして扱います。登録後の通常譜面の枠は、保存対象になった各要素の `slot` / `order` と一致します。成績・枠情報ともに変わらない行は書き込まず、枠情報だけが変わる行は成績の更新日時を維持します。配列に含まれない譜面やマスタ解決などでスキップされた枠外・候補枠の譜面は、スコア行を残したまま `slot=none`、`order=null` になります。空配列の場合も既存枠をすべて解除します。ただし、要素が1件以上あるのに `slot` が `best` / `new` の要素が1件もない場合は、枠ページの取得失敗とみなして `422 validation_failed` で拒否し、既存枠を保持します。また、`best` / `new` の要素を楽曲・譜面マスタ未登録、範囲外スコア、ランプ解決失敗などで保存できない場合も、登録全体を `422 validation_failed` で拒否します。WORLD'S ENDとコースはこの枠解除処理の対象外です。
+`scores.standard` は登録時点の公式レーティング枠の完全な写しとして扱います。登録後の通常譜面の枠は、保存対象になった各要素の `slot` / `order` と一致します。成績・枠情報ともに変わらない行は書き込まず、枠情報だけが変わる行は成績の更新日時を維持します。配列に含まれない譜面やマスタ解決などでスキップされた枠外・候補枠の譜面は、スコア行を残したまま `slot=none`、`order=null` になります。空配列の場合も既存枠をすべて解除します。ただし、要素が1件以上あるのに `slot` が `best` / `new` の要素が1件もない場合は、枠ページの取得失敗とみなして `422 validation_failed` で拒否し、既存枠を保持します。また、`best` / `new` の要素を範囲外スコア、難易度・ランプの解決失敗などで保存できない場合も、登録全体を `422 validation_failed` で拒否します。ただし、楽曲・譜面マスタに未登録の譜面は、新曲の公開からマスタ反映までの時間差で正しいデータにも含まれるため拒否しません。その譜面だけを保存せずに `skipped_records` へ含め、残りの枠を登録します。保存しなかった譜面はレーティングの再計算に含まれないため、マスタ反映後に再登録するまで `calculated_player_rating` は低めになります。`best` / `new` の要素が1件も保存できない場合は、収集やマスタ読み込みの異常とみなして `422 validation_failed` で拒否します。WORLD'S ENDとコースはこの枠解除処理の対象外です。
 
 同一譜面が複数ある場合は最後の要素へ正規化してから枠を検証します。`none` の `order` は `null`、`best` は1〜30で最大30件、`new` は1〜20で最大20件、`best_candidate` / `new_candidate` は1〜10でそれぞれ最大10件とし、同じ枠内の `order` は一意でなければなりません。違反時は `422 validation_failed` となり、既存枠を含む登録内容は更新しません。
 
-`best` / `new` の `order` は、それぞれ1位から件数分まで連続している必要があります。上限未満の枠や片方が空の枠も許容しますが、先頭・途中に欠番がある場合は `422 validation_failed` で拒否します。保存済み枠との件数比較は行いません。そのため、payloadから末尾だけが欠落して順位が連続している場合や、片方の枠が丸ごと欠落している場合は、この検証では検知できません。
+`best` / `new` の `order` は、それぞれ1位から件数分まで連続している必要があります。楽曲・譜面マスタ未登録で保存しない譜面の `order` も、件数・上限・連続性の判定に含めます（未登録の譜面が占める順位は欠番として扱いません）。上限未満の枠や片方が空の枠も許容しますが、先頭・途中に欠番がある場合は `422 validation_failed` で拒否します。保存済み枠との件数比較は行いません。そのため、payloadから末尾だけが欠落して順位が連続している場合や、片方の枠が丸ごと欠落している場合は、この検証では検知できません。
 
 **コースエントリスキーマ (`scores.course` の各要素)**:
 
@@ -5717,13 +5773,14 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 ### PATCH `/v1/songs/chart-constant`
 - **認証**: APIトークン必須
 - **権限**: `read_write` APIトークンかつEDITORまたはADMIN権限が必要（`read`トークンは利用不可）
-- **概要**: 通常楽曲の既存譜面について、公式ID、難易度名の先頭3文字、譜面定数だけを指定して更新します。更新後は `is_const_unknown` が `false` になります。
+- **概要**: 通常楽曲の既存譜面について、公式ID、難易度名の先頭3文字を指定し、譜面定数と定数不明状態（`is_const_unknown`）を更新します。定数が確定した場合は `is_const_unknown: false`、確定済みの定数を未確定に戻す場合（例: 算出元データの取り消し）は `is_const_unknown: true` と暫定の譜面定数を送ります。
 
 ```json
 {
   "official_idx": "1234567890",
   "difficulty": "MAS",
-  "const": 14.7
+  "const": 14.7,
+  "is_const_unknown": false
 }
 ```
 
@@ -5731,8 +5788,10 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 | ---------- | -- | ---- | ---- |
 | `official_idx` | string | ✅ | 公式ID（最大10文字） |
 | `difficulty` | string | ✅ | 難易度名の先頭3文字。`BAS` / `ADV` / `EXP` / `MAS` / `ULT`（大文字・小文字を区別しない） |
-| `const` | number | ✅ | 譜面定数（1.0～16.0、小数第1位まで） |
+| `const` | number | ✅ | 譜面定数（1.0～16.0、小数第1位まで）。`is_const_unknown` が `true` の場合は暫定値として保存します |
+| `is_const_unknown` | boolean | ✅ | 定数不明状態。`false` で確定、`true` で未確定として保存します |
 
+- **公式レベルとの整合**: `const` は対象譜面の公式表示レベル帯に収まる必要があります。10以上は "15" なら 15.0〜15.4、"15+" なら 15.5〜15.9、10未満は "9" なら 9.0、"9+" なら 9.5 だけです。公式表示レベルは現在保存されている譜面定数から判定します（楽曲バッチが新規譜面・大型更新時に公式レベル帯へ揃えるため）。
 - **レスポンス**: 200 OK（成功時）。更新後の楽曲オブジェクトを返します。
 - **主なエラー**:
   - 400 Bad Request (`bad_request`): JSON形式またはContent-Typeが不正
@@ -5743,6 +5802,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
   - 403 Forbidden (`forbidden`): 権限不足
   - 404 Not Found (`song_not_found`): 公式IDに対応する通常楽曲が存在しない
   - 404 Not Found (`chart_not_found`): 対象難易度の譜面が存在しない
+  - 422 Unprocessable Entity (`chart_constant_out_of_level`): 譜面定数が公式表示レベル帯から外れている
 
 ### GET `/v1/worldsend-songs`
 - **認証**: APIトークン必須
@@ -6784,6 +6844,7 @@ interface AdminUserStatisticsResponse {
   total_users: number;
   users_with_player_data: number;
   active_player_data_last_30_days: number;
+  daily_registrations: { date: string; count: number }[];
 }
 
 // プロファイル＋レコード統合レスポンス

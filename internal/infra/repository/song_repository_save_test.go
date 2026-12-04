@@ -31,7 +31,7 @@ func TestSongRepositorySave_既存譜面を集約として保存する(t *testin
 	require.NoError(t, err)
 	updated, err := chartconstant.NewChartConstant(14.7)
 	require.NoError(t, err)
-	require.NoError(t, song.ChangeChartConstant(4, updated))
+	require.NoError(t, song.ChangeChartConstant(4, updated, false))
 
 	// When
 	err = repo.Save(context.Background(), db, song)

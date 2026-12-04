@@ -897,3 +897,37 @@ func TestSchemaMySQL_コース統計テーブルを含む(t *testing.T) {
 	assert.Contains(t, schemaSQL, "CREATE TABLE `course_stats_by_rating_band`")
 	assert.Contains(t, schemaSQL, "PRIMARY KEY (`course_id`,`rating_band_id`)")
 }
+
+func TestCreateChartConstantResearchSettingUp_無効状態の単一行を作成する(t *testing.T) {
+	// Given
+	upSQL := readNormalizedMigrationSQL(t, "000081_create_chart_constant_research_setting.up.sql")
+
+	// Then
+	assert.Contains(t, upSQL, "CREATE TABLE chart_constant_research_setting")
+	assert.Contains(t, upSQL, "enabled BOOLEAN NOT NULL")
+	assert.Contains(t, upSQL, "FOREIGN KEY (updated_by_user_id) REFERENCES users (id) ON DELETE SET NULL")
+	assert.Contains(t, upSQL, "CHECK (id = 1)")
+	assert.Contains(
+		t,
+		upSQL,
+		"INSERT INTO chart_constant_research_setting (id, enabled, updated_by_user_id, updated_at) VALUES (1, FALSE, NULL, UTC_TIMESTAMP(6))",
+	)
+}
+
+func TestCreateChartConstantResearchSettingDown_設定を削除する(t *testing.T) {
+	// Given
+	downSQL := readNormalizedMigrationSQL(t, "000081_create_chart_constant_research_setting.down.sql")
+
+	// Then
+	assert.Contains(t, downSQL, "DROP TABLE IF EXISTS chart_constant_research_setting")
+}
+
+func TestSchemaMySQL_譜面定数調査の送信設定テーブルを含む(t *testing.T) {
+	// Given
+	schemaSQL := readNormalizedMigrationSQL(t, "../schema_mysql.sql")
+
+	// Then
+	assert.Contains(t, schemaSQL, "CREATE TABLE `chart_constant_research_setting`")
+	assert.Contains(t, schemaSQL, "CONSTRAINT `fk_chart_constant_research_setting_updated_by_user` FOREIGN KEY (`updated_by_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL")
+	assert.Contains(t, schemaSQL, "CONSTRAINT `chk_chart_constant_research_setting_singleton` CHECK ((`id` = 1))")
+}
