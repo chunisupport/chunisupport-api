@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"errors"
 	"fmt"
 	"math"
 	"slices"
@@ -176,28 +177,61 @@ func validateScoreEntry(entry *PlayerDataScoreEntry, recordType string, index in
 	return nil
 }
 
+// unregisteredMainSlotOrders は楽曲・譜面マスタに未登録のため保存できない本枠の順位を枠名ごとに返します。
+// 新曲は公開からマスタへの反映まで時間差があり、その間に遊んだ利用者の登録を拒否しないよう、
+// データの欠落ではなく保存対象外として扱うために使います。順位がない場合は範囲外の0とし、枠検証で拒否させます。
+func unregisteredMainSlotOrders(entries []PlayerDataScoreEntry, masters *playerDataMaster) map[string][]int {
+	orders := make(map[string][]int)
+	for _, entry := range entries {
+		if !isMainSlotEntry(entry) {
+			continue
+		}
+		_, _, _, err := resolveChart(entry, masters)
+		var notFound *PlayerDataNotFoundError
+		if !errors.As(err, &notFound) || (notFound.Resource != "song" && notFound.Resource != "chart") {
+			continue
+		}
+		order := 0
+		if entry.Order != nil {
+			order = *entry.Order
+		}
+		slotName := strings.ToLower(strings.TrimSpace(*entry.Slot))
+		orders[slotName] = append(orders[slotName], order)
+	}
+	return orders
+}
+
 // validateMainSlotRecordsResolved は本枠のスキップによる枠の消失を防ぎます。
 // 重複の正規化前に件数を比較し、末尾の順位が保存できない場合も拒否します。
-func validateMainSlotRecordsResolved(entries []PlayerDataScoreEntry, records []repository.PlayerRecordForUpsert, masters *playerDataMaster) error {
-	missing := 0
+// マスタ未登録の譜面（unregistered）は欠落に数えません。
+// ただし本枠が1件も解決できない場合は、新曲ではなく収集やマスタ読み込みの異常とみなし、既存枠を守るため拒否します。
+func validateMainSlotRecordsResolved(entries []PlayerDataScoreEntry, records []repository.PlayerRecordForUpsert, masters *playerDataMaster, unregistered map[string][]int) error {
+	mainEntries := 0
 	for _, entry := range entries {
 		if isMainSlotEntry(entry) {
-			missing++
+			mainEntries++
 		}
 	}
+	unregisteredCount := 0
+	for _, orders := range unregistered {
+		unregisteredCount += len(orders)
+	}
+	resolved := 0
 	for _, record := range records {
 		slot := masters.SlotNamesByID[record.State.SlotID]
 		if slot == "best" || slot == "new" {
-			missing--
+			resolved++
 		}
 	}
-	if missing > 0 {
+	if mainEntries-unregisteredCount-resolved > 0 || (mainEntries > 0 && resolved == 0) {
 		return newPlayerDataSlotValidationError("best or new slot records could not be saved")
 	}
 	return nil
 }
 
-func validateFullRecordSlots(records []repository.PlayerRecordForUpsert, masters *playerDataMaster) error {
+// validateFullRecordSlots は保存する枠の件数・順位を検証します。
+// 本枠の順位の連続性と上限は、マスタ未登録で保存しない譜面（unregistered）の順位も含めて確かめます。
+func validateFullRecordSlots(records []repository.PlayerRecordForUpsert, masters *playerDataMaster, unregistered map[string][]int) error {
 	seenOrders := make(map[string]map[int]struct{})
 	counts := make(map[string]int)
 	for _, record := range records {
@@ -234,9 +268,14 @@ func validateFullRecordSlots(records []repository.PlayerRecordForUpsert, masters
 		orders[*record.State.SlotOrder] = struct{}{}
 	}
 	// 上限未満の正常な枠は許可し、難易度ごとの収集漏れなどによる欠番を拒否します。
+	// 未登録の順位が登録済みと重なる場合は、その分だけ末尾が欠番になるため拒否されます。
 	for _, slotName := range []string{"best", "new"} {
-		for order := 1; order <= counts[slotName]; order++ {
-			if _, exists := seenOrders[slotName][order]; !exists {
+		total := counts[slotName] + len(unregistered[slotName])
+		if limit, _ := playerDataSlotLimit(slotName); total > limit {
+			return newPlayerDataSlotValidationError(fmt.Sprintf("%s slot exceeds its limit: max %d", slotName, limit))
+		}
+		for order := 1; order <= total; order++ {
+			if _, exists := seenOrders[slotName][order]; !exists && !slices.Contains(unregistered[slotName], order) {
 				return newPlayerDataSlotValidationError(fmt.Sprintf("%s slot_order must be consecutive from 1", slotName))
 			}
 		}
