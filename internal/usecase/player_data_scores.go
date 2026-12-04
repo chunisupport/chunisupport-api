@@ -35,7 +35,8 @@ func (us *playerDataUsecase) applyScores(ctx context.Context, tx repository.Exec
 // 保存前の通常譜面レコードと書き込み計画からメモリ上で保存後レコードを構築し、全件再取得を避けます。
 func (us *playerDataUsecase) applyScoresWithNewRecordTimes(ctx context.Context, tx repository.Executor, playerID int, scores PlayerDataScorePayload, masters *playerDataMaster, updatedAt time.Time, beforeRecords []*entity.PlayerRecord, beforeStatistics service.PlayerRecordStatisticsSnapshot, newRecordTimes *playLogNewRecordTimes) (api_internal.PlayerDataCounts, []api_internal.SkippedRecord, []api_internal.PlayerDataRecordChange, api_internal.PlayerDataStatistics, calculatedOverpowerSummary, []*entity.PlayerRecord, error) {
 	counts, skipped, fullRecordsToUpsert := applyFullScores(playerID, scores.Standard, masters, updatedAt)
-	if err := validateMainSlotRecordsResolved(scores.Standard, fullRecordsToUpsert, masters); err != nil {
+	unregisteredMainOrders := unregisteredMainSlotOrders(scores.Standard, masters)
+	if err := validateMainSlotRecordsResolved(scores.Standard, fullRecordsToUpsert, masters, unregisteredMainOrders); err != nil {
 		return counts, skipped, nil, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, nil, err
 	}
 	worldsendCounts, worldsendSkipped, worldsendRecordsToUpsert := applyWorldsendScores(playerID, scores.Worldsend, masters, updatedAt)
@@ -50,7 +51,7 @@ func (us *playerDataUsecase) applyScoresWithNewRecordTimes(ctx context.Context, 
 	fullRecordsToUpsert = normalizeFullRecordsForUpsert(fullRecordsToUpsert)
 	worldsendRecordsToUpsert = normalizeWorldsendRecordsForUpsert(worldsendRecordsToUpsert)
 	courseRecordsToUpsert = normalizeCourseRecordsForUpsert(courseRecordsToUpsert)
-	if err := validateFullRecordSlots(fullRecordsToUpsert, masters); err != nil {
+	if err := validateFullRecordSlots(fullRecordsToUpsert, masters, unregisteredMainOrders); err != nil {
 		return counts, skipped, nil, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, nil, err
 	}
 	for candidateSlot, chartIDs := range findCandidatesAboveMainSlot(fullRecordsToUpsert, masters) {
