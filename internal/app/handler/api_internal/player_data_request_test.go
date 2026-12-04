@@ -71,6 +71,19 @@ func TestPlayerDataRequest_ToUsecase_チーム情報をチームコードとと�
 	assert.Equal(t, "AB12CD", payload.Team.Code)
 }
 
+func TestPlayerDataRequest_ToUsecase_調査用IDを渡す(t *testing.T) {
+	// Given
+	request, unknown, err := decodePlayerDataRequest([]byte(`{"research_player_id":"abc"}`))
+	require.NoError(t, err)
+
+	// When
+	payload := request.toUsecase()
+
+	// Then
+	assert.Nil(t, unknown)
+	assert.Equal(t, "abc", payload.ResearchPlayerID)
+}
+
 func TestDecodePlayerDataRequest_重複キーと大文字小文字の互換性を保つ(t *testing.T) {
 	request, unknown, err := decodePlayerDataRequest([]byte(`{"team":{"name":"Name"},"TEAM":{"code":"CODE"},"future":1,"future":2}`))
 	require.NoError(t, err)

@@ -74,6 +74,12 @@ type XAPI struct {
 	ConsumerSecret string
 }
 
+// ChartConstantResearch は譜面定数調査サイトへの送信設定です。
+type ChartConstantResearch struct {
+	// URL はベスト枠データの送信先です。ローカルの調査サイトでも確かめられるよう環境変数で指定します。
+	URL string
+}
+
 // TempData は一時プレイヤーデータ保存設定です。
 type TempData struct {
 	MaxTotalMB int `json:"max_total_mb"`
@@ -102,6 +108,7 @@ type Config struct {
 	Turnstile              Turnstile
 	XAPI                   XAPI
 	OpenAI                 OpenAI
+	ChartConstantResearch  ChartConstantResearch
 	Database               Database
 	SongBatch              SongBatchConfig   `json:"-"`
 	FeatureFlags           featureflag.Flags `json:"-"`
@@ -297,6 +304,12 @@ func loadConfig(loadApplicationSecrets bool, minOpenConns int) (Config, error) {
 		config.OpenAI.APIKey = os.Getenv("OPENAI_API_KEY")
 		// プロフィールコメントが無効な環境ではキーがなくても起動できるようにします。
 		if err := applyOpenAIConfig(&config.OpenAI, config.FeatureFlags.Enabled(featureflag.ProfileComment)); err != nil {
+			errors = append(errors, err.Error())
+		}
+
+		config.ChartConstantResearch.URL = os.Getenv("CHART_CONSTANT_RESEARCH_URL")
+		// 送信が無効な環境では送信先がなくても起動できるようにします。
+		if err := applyChartConstantResearchConfig(&config.ChartConstantResearch, config.FeatureFlags.Enabled(featureflag.ChartConstantResearch)); err != nil {
 			errors = append(errors, err.Error())
 		}
 	}
@@ -557,6 +570,22 @@ func applyOpenAIConfig(openAI *OpenAI, required bool) error {
 		return nil
 	}
 	return normalizeAndValidateOpenAIConfig(openAI)
+}
+
+// applyChartConstantResearchConfig は送信が有効なときだけ送信先URLを必須にし、http(s) の絶対URLであることを検証します。
+func applyChartConstantResearchConfig(research *ChartConstantResearch, required bool) error {
+	research.URL = strings.TrimSpace(research.URL)
+	if !required {
+		return nil
+	}
+	if research.URL == "" {
+		return fmt.Errorf("CHART_CONSTANT_RESEARCH_URL environment variable is required")
+	}
+	parsed, err := url.Parse(research.URL)
+	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" {
+		return fmt.Errorf("CHART_CONSTANT_RESEARCH_URL must be an absolute http or https URL")
+	}
+	return nil
 }
 
 // normalizeAndValidateOpenAIConfig は OpenAI の API キーが設定されていることを検証します。

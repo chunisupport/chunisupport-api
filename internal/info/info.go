@@ -237,6 +237,9 @@ const (
 	// OpenAIModerationRequestTimeout は Moderation API 呼び出し1回あたりの上限時間です。
 	// 判定できない間はコメントを保存しないため、利用者を待たせすぎない長さにします。
 	OpenAIModerationRequestTimeout = 5 * time.Second
+	// ChartConstantResearchRequestTimeout は譜面定数調査サイトへの送信1回あたりの上限時間です。
+	// データ登録の応答前に送るため、登録を待たせすぎない長さにします。
+	ChartConstantResearchRequestTimeout = 5 * time.Second
 	// XAccountSyncRateLimitRequests は X アカウント情報の取得し直しを許す回数です。
 	// ログインや連携の直後にだけ呼ばれるため、X 側の回数制限に触れない程度に絞ります。
 	XAccountSyncRateLimitRequests = 10

@@ -22,6 +22,7 @@ API サーバーは、新規登録ユーザー名の禁止語を `.config/userna
 - `X_API_KEY` (必須。X アプリの OAuth 1.0a コンシューマーキー（API Key）)
 - `X_API_KEY_SECRET` (必須。X アプリの OAuth 1.0a コンシューマーシークレット（API Key Secret）)
 - `OPENAI_API_KEY` (フィーチャーフラグ `profile_comment` が有効な環境では必須。プロフィールコメントの内容判定に使う OpenAI の API キー。無効な環境では未設定でも起動できます)
+- `CHART_CONSTANT_RESEARCH_URL` (フィーチャーフラグ `chart_constant_research` が有効な環境では必須。譜面定数調査サイトの送信先URL。`http` または `https` の絶対URL。無効な環境では未設定でも起動できます)
 - `DATA_TRANSFER_HMAC_SECRET` (必須。Base64で表現した32バイト以上のデータ移行用共有秘密鍵)
 
 `APP_ENV` は読み込む設定ファイル名を決める値で、`.config/<APP_ENV>.settings.json` が参照されます。
@@ -194,12 +195,16 @@ Linux の logrotate 設定は [logrotate設定手順](logrotate.md) を参照し
 
 `internal/config/feature-flag.yml` を `go:embed` でバイナリに同梱します。秘密値は置きません。変更の反映には再ビルドと再配布が必要で、緊急停止スイッチとしては使えません。フラグ自体を切り替える環境変数はありません。`APP_ENV` が `develop` / `staging` / `production` のどれかに対応する値を選びます。
 
-現在の登録フラグは `profile_comment`（プロフィールコメント）だけです。
+現在の登録フラグは `profile_comment`（プロフィールコメント）と `chart_constant_research`（譜面定数調査サイトへの送信）です。
 
 ```yaml
 profile_comment:
   develop: true
   staging: true
+  production: false
+chart_constant_research:
+  develop: false
+  staging: false
   production: false
 ```
 
@@ -304,6 +309,16 @@ Firebase を使ったログイン・連携エンドポイントは常に有効�
 - 通信の失敗、タイムアウト（5秒）、2xx 以外の応答など、判定結果を得られなかった場合も保存しません
 - コメントの削除（空文字列の保存）は判定せずに実行します
 - 判定の対象は保存時のコメントだけです。導入前に保存されたコメントは判定しません
+
+## 譜面定数調査サイトへの送信
+
+プレイヤーデータの登録に成功するたびに、通常譜面のベスト枠・新曲枠と各候補枠を譜面定数調査サイト（chuni.kichi2004.jp）へ送ります。この処理はフィーチャーフラグ `chart_constant_research` が有効な環境だけです。現在の定義では全環境で無効です。
+
+- 有効な環境では、環境変数 `CHART_CONSTANT_RESEARCH_URL` に送信先URL（例: `https://chuni.kichi2004.jp/api/research/best-frame`）を設定してください。未設定、空白だけ、`http` / `https` 以外、またはホストのないURLの場合、アプリケーションは起動時にエラーで終了します
+- 無効な環境ではURLが未設定でも起動します。送信クライアントは作らず、送信もしません
+- 送信する本文は `{"playerId": <調査用ID>, "best": [[公式ID, 難易度番号, スコア], ...], "new": [...]}` です。難易度番号は 0=BASIC 〜 4=ULTIMA です
+- `playerId` はブックマークレットがブラウザー内でフレンドコードから作った SHA-256 です。サーバーはフレンドコードを受け取りません。調査用IDもプレイヤーデータとしては保存しません（一時データの本文には commit または有効期限切れまで残ります）
+- 送信の失敗やタイムアウト（5秒）は登録結果に影響しません。詳細は [API.md](API.md#譜面定数調査サイトへの送信) を参照してください
 
 ## オブジェクトストレージ静的データ
 
