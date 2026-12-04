@@ -42,6 +42,7 @@ const (
 	// 楽曲・譜面関連エラー
 	CodeSongNotFound                      = "song_not_found"
 	CodeChartNotFound                     = "chart_not_found"
+	CodeChartConstantOutOfLevel           = "chart_constant_out_of_level"
 	CodeInvalidGenreID                    = "invalid_genre_id"
 	CodeInvalidDifficultyID               = "invalid_difficulty_id"
 	CodeInvalidDifficulty                 = "invalid_difficulty"

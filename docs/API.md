@@ -5735,6 +5735,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 | `const` | number | ✅ | 譜面定数（1.0～16.0、小数第1位まで）。`is_const_unknown` が `true` の場合は暫定値として保存します |
 | `is_const_unknown` | boolean | ✅ | 定数不明状態。`false` で確定、`true` で未確定として保存します |
 
+- **公式レベルとの整合**: `const` は対象譜面の公式表示レベル帯に収まる必要があります。10以上は "15" なら 15.0〜15.4、"15+" なら 15.5〜15.9、10未満は "9" なら 9.0、"9+" なら 9.5 だけです。公式表示レベルは現在保存されている譜面定数から判定します（楽曲バッチが新規譜面・大型更新時に公式レベル帯へ揃えるため）。
 - **レスポンス**: 200 OK（成功時）。更新後の楽曲オブジェクトを返します。
 - **主なエラー**:
   - 400 Bad Request (`bad_request`): JSON形式またはContent-Typeが不正
@@ -5745,6 +5746,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
   - 403 Forbidden (`forbidden`): 権限不足
   - 404 Not Found (`song_not_found`): 公式IDに対応する通常楽曲が存在しない
   - 404 Not Found (`chart_not_found`): 対象難易度の譜面が存在しない
+  - 422 Unprocessable Entity (`chart_constant_out_of_level`): 譜面定数が公式表示レベル帯から外れている
 
 ### GET `/v1/worldsend-songs`
 - **認証**: APIトークン必須
