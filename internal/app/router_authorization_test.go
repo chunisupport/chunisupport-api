@@ -557,7 +557,7 @@ func TestRegisterRoutes_外部譜面定数更新はEDITOR以上のAPIトーク�
 			registerRoutes(e, handlers, stubFirebaseAuthenticator{}, stubFirebaseAuthenticator{}, stubAPITokenUsecase{}, stubMaintenanceUsecase{}, config.Config{})
 
 			req := httptest.NewRequestWithContext(context.Background(), http.MethodPatch, "/v1/songs/chart-constant", bytes.NewBufferString(
-				`{"official_idx":"123","difficulty":"MAS","const":14.7}`,
+				`{"official_idx":"123","difficulty":"MAS","const":14.7,"is_const_unknown":false}`,
 			))
 			req.Header.Set(echo.HeaderAuthorization, "Bearer "+tt.token)
 			req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)

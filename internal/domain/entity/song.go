@@ -72,12 +72,12 @@ func (s *Song) HasDifficultyChart(difficultyID int) bool {
 	return false
 }
 
-// ChangeChartConstant は指定難易度の既存譜面の定数を変更します。
+// ChangeChartConstant は指定難易度の既存譜面の定数と定数不明状態を変更します。
 // 譜面の追加は行わず、対象譜面がない場合は ErrChartNotFound を返します。
-func (s *Song) ChangeChartConstant(difficultyID int, constant chartconstant.ChartConstant) error {
+func (s *Song) ChangeChartConstant(difficultyID int, constant chartconstant.ChartConstant, isConstUnknown bool) error {
 	for _, chart := range s.Charts {
 		if chart.DifficultyID == difficultyID {
-			chart.ChangeConstant(constant)
+			chart.ChangeConstant(constant, isConstUnknown)
 			s.RecalculateChartAggregation()
 			return nil
 		}

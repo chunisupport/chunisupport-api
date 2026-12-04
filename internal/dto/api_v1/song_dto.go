@@ -55,9 +55,10 @@ type V1SongsResponse struct {
 
 // UpdateChartConstantRequest は外部APIから譜面定数だけを更新するリクエストです。
 type UpdateChartConstantRequest struct {
-	OfficialIdx string   `json:"official_idx" validate:"required,max=10"`
-	Difficulty  string   `json:"difficulty" validate:"required,len=3"`
-	Const       *float64 `json:"const" validate:"required"`
+	OfficialIdx    string   `json:"official_idx" validate:"required,max=10"`
+	Difficulty     string   `json:"difficulty" validate:"required,len=3"`
+	Const          *float64 `json:"const" validate:"required"`
+	IsConstUnknown *bool    `json:"is_const_unknown" validate:"required"`
 }
 
 // V1UpdateSongRequest は外部API v1 の楽曲更新リクエストです。

@@ -130,9 +130,10 @@ func (h *V1SongHandler) UpdateChartConstant(c *echo.Context) error {
 	}
 
 	song, err := h.songUsecase.UpdateChartConstant(c.Request().Context(), usecase.UpdateChartConstantInput{
-		OfficialIdx: request.OfficialIdx,
-		Difficulty:  request.Difficulty,
-		Const:       *request.Const,
+		OfficialIdx:    request.OfficialIdx,
+		Difficulty:     request.Difficulty,
+		Const:          *request.Const,
+		IsConstUnknown: *request.IsConstUnknown,
 	})
 	if err != nil {
 		return apierror.FromUsecaseError(err)
