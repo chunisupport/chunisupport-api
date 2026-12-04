@@ -27,6 +27,7 @@ const (
 	BulkSelectChunkSize                         = 1000 // IN句のプレースホルダ上限を避けるための分割数
 	DefaultUserListLimit                        = 100
 	AdminUserStatisticsActivePeriod             = 30 * 24 * time.Hour
+	AdminUserStatisticsRegistrationDays         = 30 // 日別新規登録者数を返す日数（今日を含む）
 	AdminRankingLimit                           = 100
 	DefaultSongListLimit                        = 100
 	DefaultBestSlotRankingLimit                 = 50

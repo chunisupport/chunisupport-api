@@ -761,14 +761,18 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 ### GET `/internal/admin/user-stats`
 
 - **認証**: Firebase Bearer (ADMIN)
-- **概要**: ユーザー数、プレイヤーデータ連携済みユーザー数、直近30日以内に更新されたプレイヤーデータ数を返します。
+- **概要**: ユーザー数、プレイヤーデータ連携済みユーザー数、直近30日以内に更新されたプレイヤーデータ数、直近30日間の日別新規登録者数を返します。
 - **レスポンス**: 200 OK
 
 ```json
 {
   "total_users": 100,
   "users_with_player_data": 80,
-  "active_player_data_last_30_days": 50
+  "active_player_data_last_30_days": 50,
+  "daily_registrations": [
+    { "date": "2026-07-03", "count": 2 },
+    { "date": "2026-07-04", "count": 0 }
+  ]
 }
 ```
 
@@ -777,6 +781,9 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 | `total_users` | integer | 全ユーザー数 |
 | `users_with_player_data` | integer | プレイヤーデータが紐付けられているユーザー数 |
 | `active_player_data_last_30_days` | integer | `players.data_collected_at` が取得時点から30日前以降のプレイヤーデータ数（境界日時を含む） |
+| `daily_registrations` | array | 取得日を含む直近30日間（日本時間の暦日）の日別新規登録者数。古い日付順に30件並び、登録者がいない日は `count` が0 |
+| `daily_registrations[].date` | string | 日本時間の日付（`YYYY-MM-DD`） |
+| `daily_registrations[].count` | integer | その日に作成されたユーザー数（`users.created_at`） |
 
 ### GET `/internal/admin/chart-rankings/songs/:id/charts/:difficulty`
 
@@ -6837,6 +6844,7 @@ interface AdminUserStatisticsResponse {
   total_users: number;
   users_with_player_data: number;
   active_player_data_last_30_days: number;
+  daily_registrations: { date: string; count: number }[];
 }
 
 // プロファイル＋レコード統合レスポンス
