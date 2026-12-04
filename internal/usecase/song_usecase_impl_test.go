@@ -101,6 +101,45 @@ func TestUpdateChartConstant_定数不明に差し戻す(t *testing.T) {
 	mockRepo.AssertExpectations(t)
 }
 
+func TestUpdateChartConstant_公式レベル帯外の定数は保存しない(t *testing.T) {
+	// Given
+	original, err := chartconstant.NewChartConstant(15.0)
+	assert.NoError(t, err)
+	song := &entity.Song{
+		ID:          1,
+		DisplayID:   "display-id",
+		OfficialIdx: "123",
+		Charts: []*entity.Chart{{
+			ID:             10,
+			SongID:         1,
+			DifficultyID:   4,
+			Const:          original,
+			IsConstUnknown: true,
+		}},
+	}
+	mockRepo := new(MockSongRepository)
+	mockMasterCache := new(MockSongMasterProvider)
+	mockExec := new(MockExecutor)
+	mockMasterCache.On("SongMasters").Return(&masterdata.SongMasters{
+		Difficulties: map[string]master.ChartDifficulty{
+			"MASTER": {ID: 4, Name: "MASTER", SortOrder: 4},
+		},
+	})
+	mockRepo.On("FindByOfficialIdxForChange", mock.Anything, mockExec, "123").Return(song, nil)
+	uc := NewSongUsecase(mockRepo, mockMasterCache, &passthroughTransactionManager{tx: mockExec}, mockExec)
+
+	// When
+	_, err = uc.UpdateChartConstant(context.Background(), UpdateChartConstantInput{
+		OfficialIdx: "123",
+		Difficulty:  "MAS",
+		Const:       15.5,
+	})
+
+	// Then
+	assert.ErrorIs(t, err, entity.ErrChartConstantOutOfLevel)
+	mockRepo.AssertNotCalled(t, "Save", mock.Anything, mock.Anything, mock.Anything)
+}
+
 // MockSongRepository は SongRepository のモックです。
 type MockSongRepository struct {
 	mock.Mock
