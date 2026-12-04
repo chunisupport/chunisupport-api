@@ -5,9 +5,11 @@ import (
 	"context"
 	"log/slog"
 	"regexp"
+	"runtime/debug"
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	api_internal "github.com/chunisupport/chunisupport-api/internal/usecase/playerdataresult"
@@ -61,6 +63,8 @@ type chartConstantResearchPlayerDataUsecase struct {
 	PlayerDataUsecase
 	sender  ChartConstantResearchSender
 	setting ChartConstantResearchSettingProvider
+	// sends はバックグラウンドで実行中の送信です。
+	sends sync.WaitGroup
 }
 
 // NewChartConstantResearchPlayerDataUsecase は登録後に譜面定数調査サイトへ送信する PlayerDataUsecase を生成します。
@@ -71,6 +75,7 @@ func NewChartConstantResearchPlayerDataUsecase(inner PlayerDataUsecase, sender C
 
 // Register は登録に成功し、かつ送信が有効なときだけ送信します。
 // 送信は調査への協力なので、失敗しても登録結果は変えずにログへ残すだけにします。
+// 調査サイトの遅延や障害で登録の応答を遅らせないよう、送信の完了は待たずに返します。
 func (u *chartConstantResearchPlayerDataUsecase) Register(ctx context.Context, user *entity.User, payload *PlayerDataPayload, bodyHash string) (*api_internal.PlayerDataResult, error) {
 	result, err := u.PlayerDataUsecase.Register(ctx, user, payload, bodyHash)
 	if err != nil {
@@ -84,9 +89,20 @@ func (u *chartConstantResearchPlayerDataUsecase) Register(ctx context.Context, u
 		return result, nil
 	}
 	// 登録は確定済みなので、クライアントが切断しても送信は打ち切りません。上限は送信側のタイムアウトで決まります。
-	if err := u.sender.Send(context.WithoutCancel(ctx), submission); err != nil {
-		slog.WarnContext(ctx, "failed to send chart constant research data", "user_id", user.ID, "error", err)
-	}
+	// shortcut: サーバー停止時に送信中のデータは失われる。送信の取りこぼしが問題になったら停止時に sends を待つ。
+	sendCtx := context.WithoutCancel(ctx)
+	userID := user.ID
+	u.sends.Go(func() {
+		// リクエスト外のゴルーチンはEchoのRecoverで拾われないため、送信のpanicでAPI全体を落とさないよう回収します。
+		defer func() {
+			if recovered := recover(); recovered != nil {
+				slog.ErrorContext(sendCtx, "panic while sending chart constant research data", "user_id", userID, "panic", recovered, "stack", string(debug.Stack()))
+			}
+		}()
+		if err := u.sender.Send(sendCtx, submission); err != nil {
+			slog.WarnContext(sendCtx, "failed to send chart constant research data", "user_id", userID, "error", err)
+		}
+	})
 	return result, nil
 }
 
