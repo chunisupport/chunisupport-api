@@ -461,6 +461,7 @@ func TestFromUsecaseError_エラーコードとステータスの対応(t *testi
 		// リポジトリ層のエラー
 		{name: "楽曲未検出はsong_not_foundの404", err: repository.ErrSongNotFound, wantStatus: 404, wantCode: "song_not_found"},
 		{name: "一括更新の対象譜面未検出はchart_not_foundの404", err: fmt.Errorf("%w (song_id=1, difficulty_id=4)", entity.ErrChartNotFound), wantStatus: 404, wantCode: "chart_not_found"},
+		{name: "公式レベル帯外の譜面定数はchart_constant_out_of_levelの422", err: fmt.Errorf("%w: level=15, const=15.5", entity.ErrChartConstantOutOfLevel), wantStatus: 422, wantCode: "chart_constant_out_of_level"},
 		{name: "公式インデックス重複はduplicate_official_idxの409", err: repository.ErrDuplicateOfficialIdx, wantStatus: 409, wantCode: "duplicate_official_idx"},
 		{name: "リポジトリ側のコース未検出も汎用not_foundの404へ丸める", err: repository.ErrCourseNotFound, wantStatus: 404, wantCode: "not_found"},
 		{name: "未知のコースクラスはvalidation_failedの422へ丸める", err: repository.ErrCourseClassNotFound, wantStatus: 422, wantCode: "validation_failed"},
