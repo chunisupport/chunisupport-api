@@ -137,10 +137,10 @@ func (u *goalUsecase) Update(ctx context.Context, userID int, id uint32, input *
 			}
 			arrangement, err := entity.NewGoalArrangement(userID, goals)
 			if err != nil {
-				return ErrInternalError
+				return fmt.Errorf("%w: %w", ErrInternalError, err)
 			}
 			if err := arrangement.Move(g.ID, input.GroupID); err != nil {
-				return ErrInternalError
+				return fmt.Errorf("%w: %w", ErrInternalError, err)
 			}
 			if err := u.goalRepo.SaveGoalArrangement(ctx, tx, arrangement); err != nil {
 				return err
@@ -191,12 +191,12 @@ func (u *goalUsecase) Delete(ctx context.Context, userID int, id uint32) error {
 		}
 		arrangement, err := entity.NewGoalArrangement(userID, goals)
 		if err != nil {
-			return ErrInternalError
+			return fmt.Errorf("%w: %w", ErrInternalError, err)
 		}
 		if err := arrangement.Remove(id); errors.Is(err, entity.ErrGoalArrangementMissing) {
 			return ErrGoalNotFound
 		} else if err != nil {
-			return ErrInternalError
+			return fmt.Errorf("%w: %w", ErrInternalError, err)
 		}
 		if err := u.goalRepo.DeleteByIDAndUserID(ctx, tx, id, userID); err != nil {
 			if errors.Is(err, repository.ErrGoalNotFound) {
@@ -223,7 +223,7 @@ func (u *goalUsecase) Reorder(ctx context.Context, userID int, groupID *uint32, 
 		}
 		arrangement, err := entity.NewGoalArrangement(userID, goals)
 		if err != nil {
-			return ErrInternalError
+			return fmt.Errorf("%w: %w", ErrInternalError, err)
 		}
 		if err := arrangement.Reorder(groupID, orderedGoalIDs); err != nil {
 			return ErrInvalidGoalOrder
