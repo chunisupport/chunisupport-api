@@ -77,6 +77,7 @@ type XAPI struct {
 // ChartConstantResearch は譜面定数調査サイトへの送信設定です。
 type ChartConstantResearch struct {
 	// URL はベスト枠データの送信先です。ローカルの調査サイトでも確かめられるよう環境変数で指定します。
+	// 空の環境では送信しません。送信するかどうかは管理画面の送信設定で切り替えます。
 	URL string
 }
 
@@ -308,8 +309,7 @@ func loadConfig(loadApplicationSecrets bool, minOpenConns int) (Config, error) {
 		}
 
 		config.ChartConstantResearch.URL = os.Getenv("CHART_CONSTANT_RESEARCH_URL")
-		// 送信が無効な環境では送信先がなくても起動できるようにします。
-		if err := applyChartConstantResearchConfig(&config.ChartConstantResearch, config.FeatureFlags.Enabled(featureflag.ChartConstantResearch)); err != nil {
+		if err := normalizeAndValidateChartConstantResearchConfig(&config.ChartConstantResearch); err != nil {
 			errors = append(errors, err.Error())
 		}
 	}
@@ -572,14 +572,12 @@ func applyOpenAIConfig(openAI *OpenAI, required bool) error {
 	return normalizeAndValidateOpenAIConfig(openAI)
 }
 
-// applyChartConstantResearchConfig は送信が有効なときだけ送信先URLを必須にし、http(s) の絶対URLであることを検証します。
-func applyChartConstantResearchConfig(research *ChartConstantResearch, required bool) error {
+// normalizeAndValidateChartConstantResearchConfig は設定された送信先URLが http(s) の絶対URLであることを検証します。
+// 未設定は送信しない環境として許可し、誤った値は送信のたびに失敗するため起動時に検出します。
+func normalizeAndValidateChartConstantResearchConfig(research *ChartConstantResearch) error {
 	research.URL = strings.TrimSpace(research.URL)
-	if !required {
-		return nil
-	}
 	if research.URL == "" {
-		return fmt.Errorf("CHART_CONSTANT_RESEARCH_URL environment variable is required")
+		return nil
 	}
 	parsed, err := url.Parse(research.URL)
 	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" {

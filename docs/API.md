@@ -270,6 +270,8 @@ Content-Type: application/json
 | `/internal/admin/chart-rankings/worldsend-songs/:id` | GET | Firebase Bearer (ADMIN+) | WORLD'S END譜面の全ユーザーランキング上位100件取得 |
 | `/internal/admin/course-rankings/:id` | GET | Firebase Bearer (ADMIN+) | コースの全ユーザーランキング上位100件取得 |
 | `/internal/admin/maintenance` | PUT | Firebase Bearer (ADMIN+) | メンテナンス状態を開始・終了 |
+| `/internal/admin/chart-constant-research` | GET | Firebase Bearer (ADMIN+) | 譜面定数調査サイトへの送信設定を取得 |
+| `/internal/admin/chart-constant-research` | PUT | Firebase Bearer (ADMIN+) | 譜面定数調査サイトへの送信を有効化・無効化 |
 | `/internal/admin/app-announcements` | GET / POST | Firebase Bearer (ADMIN+) | お知らせの全件一覧・追加 |
 | `/internal/admin/app-announcements/:id` | PUT / DELETE | Firebase Bearer (ADMIN+) | お知らせの更新・削除 |
 | `/internal/admin/song-batch/jobs` | GET / POST | Firebase Bearer (ADMIN+) | 楽曲バッチの実行履歴取得・実行 |
@@ -583,6 +585,43 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
   - 401 Unauthorized: 通常時のFirebase認証失敗
   - 403 Forbidden (`forbidden`): EDITORを含むADMIN以外による状態変更
   - 503 Service Unavailable (`maintenance_mode`): メンテナンス中のPLAYER / EXTDEV / 未認証・不正な認証情報
+
+### GET `/internal/admin/chart-constant-research`
+
+- **認証**: Firebase Bearer (ADMIN)
+- **概要**: [譜面定数調査サイトへの送信](#譜面定数調査サイトへの送信)の設定を返します。
+- **レスポンス**: 200 OK
+
+```json
+{
+  "enabled": false,
+  "available": true,
+  "updated_at": "2026-12-04T00:00:00Z"
+}
+```
+
+| フィールド | 型 | 説明 |
+| ---------- | -- | ---- |
+| `enabled` | boolean | 管理者が送信を有効にしているか。初期値は `false` |
+| `available` | boolean | 送信先 `CHART_CONSTANT_RESEARCH_URL` が設定され、送信できる環境か。`false` の環境では `enabled` にかかわらず送信しません |
+| `updated_at` | string | 設定の最終更新日時（RFC3339） |
+
+- **レスポンスヘッダー**: `Cache-Control: no-store`
+- **主なエラー**:
+  - 403 Forbidden (`forbidden`): ADMIN以外による参照
+
+### PUT `/internal/admin/chart-constant-research`
+
+- **認証**: Firebase Bearer (ADMIN)
+- **概要**: 譜面定数調査サイトへの送信を有効化・無効化します。再起動や再ビルドなしで、次のデータ登録から反映されます。
+- **リクエストボディ**: `{"enabled": true}`。`enabled`（boolean）は必須で、未知のフィールドは受け付けません
+- **レスポンス**: 200 OK。`GET` と同じ形式を返します
+- **レスポンスヘッダー**: `Cache-Control: no-store`
+- **冪等性**: 現在と同じ `enabled` の場合はno-opとなり、最終更新日時は変更されません
+- **主なエラー**:
+  - 400 Bad Request (`bad_request`): JSON不正、`enabled` 未指定、または未知のフィールド
+  - 403 Forbidden (`forbidden`): ADMIN以外による変更
+  - 409 Conflict (`conflict`): `available` が `false` の環境で有効化しようとした場合。無効化はいつでもできます
 
 ---
 
@@ -2279,7 +2318,7 @@ curl -X POST \
 
 #### 譜面定数調査サイトへの送信
 
-フィーチャーフラグ `chart_constant_research` が有効な環境では、登録に成功するたびに、通常譜面のベスト枠・新曲枠と各候補枠を譜面定数調査サイト（chuni.kichi2004.jp）へ送ります。送信先は環境変数 `CHART_CONSTANT_RESEARCH_URL` です（[configuration.md](configuration.md#譜面定数調査サイトへの送信)）。
+管理者が [`PUT /internal/admin/chart-constant-research`](#put-internaladminchart-constant-research) で送信を有効にしている間は、登録に成功するたびに、通常譜面のベスト枠・新曲枠と各候補枠を譜面定数調査サイト（chuni.kichi2004.jp）へ送ります。初期状態は送信しません。送信先は環境変数 `CHART_CONSTANT_RESEARCH_URL` で、未設定の環境では送信しません（[configuration.md](configuration.md#譜面定数調査サイトへの送信)）。
 
 - `research_player_id` がない、または形式が違う場合は送りません
 - 枠はリクエストの `slot` / `order` をそのまま使います。`best` は `best` → `best_candidate`、`new` は `new` → `new_candidate` の順に、それぞれ `order` の昇順で並べます。枠外（`none`）と WORLD'S END は送りません

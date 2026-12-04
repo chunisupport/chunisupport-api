@@ -60,6 +60,16 @@ CREATE TABLE `chart_best_slot_stats_by_rating_band` (
   CONSTRAINT `chart_best_slot_stats_by_rating_band_chk_2` CHECK (((`best_player_percentage` is null) or (`best_player_percentage` between 0 and 100))),
   CONSTRAINT `chart_best_slot_stats_by_rating_band_chk_3` CHECK ((((`eligible_player_count` = 0) and (`best_player_percentage` is null)) or ((`eligible_player_count` > 0) and (`best_player_percentage` is not null))))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE `chart_constant_research_setting` (
+  `id` tinyint unsigned NOT NULL,
+  `enabled` tinyint(1) NOT NULL,
+  `updated_by_user_id` int unsigned DEFAULT NULL,
+  `updated_at` datetime(6) NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `fk_chart_constant_research_setting_updated_by_user` (`updated_by_user_id`),
+  CONSTRAINT `fk_chart_constant_research_setting_updated_by_user` FOREIGN KEY (`updated_by_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `chk_chart_constant_research_setting_singleton` CHECK ((`id` = 1))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE `chart_score_percentiles` (
   `chart_id` mediumint unsigned NOT NULL,
   `thresholds` blob NOT NULL,

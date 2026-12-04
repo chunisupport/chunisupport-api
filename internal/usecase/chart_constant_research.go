@@ -56,23 +56,28 @@ type ChartConstantResearchSender interface {
 }
 
 // chartConstantResearchPlayerDataUsecase は登録に成功したデータを譜面定数調査サイトへ送ります。
-// 登録処理本体に手を入れずにフィーチャーフラグで付け外しできるよう、PlayerDataUsecase を包みます。
+// 登録処理本体に手を入れずに送信先URLのある環境だけで付け外しできるよう、PlayerDataUsecase を包みます。
 type chartConstantResearchPlayerDataUsecase struct {
 	PlayerDataUsecase
-	sender ChartConstantResearchSender
+	sender  ChartConstantResearchSender
+	setting ChartConstantResearchSettingProvider
 }
 
 // NewChartConstantResearchPlayerDataUsecase は登録後に譜面定数調査サイトへ送信する PlayerDataUsecase を生成します。
-func NewChartConstantResearchPlayerDataUsecase(inner PlayerDataUsecase, sender ChartConstantResearchSender) PlayerDataUsecase {
-	return &chartConstantResearchPlayerDataUsecase{PlayerDataUsecase: inner, sender: sender}
+// 送信するのは、管理者が setting で送信を有効にしている間だけです。
+func NewChartConstantResearchPlayerDataUsecase(inner PlayerDataUsecase, sender ChartConstantResearchSender, setting ChartConstantResearchSettingProvider) PlayerDataUsecase {
+	return &chartConstantResearchPlayerDataUsecase{PlayerDataUsecase: inner, sender: sender, setting: setting}
 }
 
-// Register は登録に成功したときだけ送信します。
+// Register は登録に成功し、かつ送信が有効なときだけ送信します。
 // 送信は調査への協力なので、失敗しても登録結果は変えずにログへ残すだけにします。
 func (u *chartConstantResearchPlayerDataUsecase) Register(ctx context.Context, user *entity.User, payload *PlayerDataPayload, bodyHash string) (*api_internal.PlayerDataResult, error) {
 	result, err := u.PlayerDataUsecase.Register(ctx, user, payload, bodyHash)
 	if err != nil {
 		return nil, err
+	}
+	if !u.setting.Current().Enabled {
+		return result, nil
 	}
 	submission, ok := buildChartConstantResearchSubmission(payload)
 	if !ok {

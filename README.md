@@ -58,7 +58,7 @@
     X_API_KEY=<XアプリのAPI Key（OAuth 1.0aコンシューマーキー）>
     X_API_KEY_SECRET=<XアプリのAPI Key Secret>
     OPENAI_API_KEY=<OpenAIのAPIキー（profile_comment が有効な環境で必須。develop と staging）>
-    CHART_CONSTANT_RESEARCH_URL=<譜面定数調査サイトの送信先URL（chart_constant_research が有効な環境で必須）>
+    CHART_CONSTANT_RESEARCH_URL=<譜面定数調査サイトの送信先URL（任意。未設定なら送信しない）>
     DATA_TRANSFER_HMAC_SECRET=<Base64で表現した32バイト以上のランダム値>
     DB_NAME=chunisupport
    DB_HOST=localhost
