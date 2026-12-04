@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"errors"
+	"fmt"
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
@@ -116,12 +117,12 @@ func (u *goalGroupUsecase) Delete(ctx context.Context, userID int, id uint32) er
 		}
 		groupOrder, err := entity.NewGoalGroupOrder(userID, groups)
 		if err != nil {
-			return ErrInternalError
+			return fmt.Errorf("%w: %w", ErrInternalError, err)
 		}
 		if err := groupOrder.Remove(id); errors.Is(err, entity.ErrGoalGroupOrderMissing) {
 			return ErrGoalGroupNotFound
 		} else if err != nil {
-			return ErrInternalError
+			return fmt.Errorf("%w: %w", ErrInternalError, err)
 		}
 		goals, err := u.goalRepo.ListByUserID(ctx, tx, userID)
 		if err != nil {
@@ -129,7 +130,7 @@ func (u *goalGroupUsecase) Delete(ctx context.Context, userID int, id uint32) er
 		}
 		arrangement, err := entity.NewGoalArrangement(userID, goals)
 		if err != nil {
-			return ErrInternalError
+			return fmt.Errorf("%w: %w", ErrInternalError, err)
 		}
 		arrangement.RemoveGroup(id)
 		if err := u.goalRepo.SaveGoalArrangement(ctx, tx, arrangement); err != nil {
@@ -156,7 +157,7 @@ func (u *goalGroupUsecase) Reorder(ctx context.Context, userID int, orderedGroup
 		}
 		order, err := entity.NewGoalGroupOrder(userID, groups)
 		if err != nil {
-			return ErrInternalError
+			return fmt.Errorf("%w: %w", ErrInternalError, err)
 		}
 		if err := order.Reorder(orderedGroupIDs); err != nil {
 			return ErrInvalidGoalGroupOrder
