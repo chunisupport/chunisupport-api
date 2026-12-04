@@ -281,11 +281,12 @@ CHUNITHM の楽曲情報を表すエンティティ。
 
 #### 振る舞い（メソッド）
 
-- **ChangeConstant(constant chartconstant.ChartConstant)**: 譜面定数を変更し、定数不明状態を解除する
+- **ChangeConstant(constant chartconstant.ChartConstant, isConstUnknown bool) error**: 譜面定数と定数不明状態を変更する。現在の `Const` が属する公式表示レベル帯（10以上は "15" なら 15.0〜15.4、"15+" なら 15.5〜15.9、10未満は n.0 / n.5 の1点）から外れる定数は `ErrChartConstantOutOfLevel` で拒否し、状態を変更しない
 
 #### 不変条件
 
 - `Const` は1.0～16.0の範囲（通常譜面の場合）
+- `Const` は常に公式表示レベル帯に収まる（楽曲バッチが新規譜面・大型更新時に表示レベル帯へ揃え、`ChangeConstant` は帯外の定数を拒否する）。このため現在の `Const` から公式表示レベルを一意に判定できる
 - `Notes` は0以上の整数
 - `SongID` + `DifficultyID` の組み合わせは一意
 
