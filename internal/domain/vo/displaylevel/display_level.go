@@ -81,6 +81,13 @@ func (l Level) UpperTenths() int {
 	return lower + BandWidthTenths - 1
 }
 
+// Contains は譜面定数 value がこの表示レベル帯に収まるかを返します。
+// 10以上は0.5幅（"13" は 13.0〜13.4、"13+" は 13.5〜13.9）、10未満は n.0 / n.5 の1点だけです。
+func (l Level) Contains(value float64) bool {
+	tenths := int(math.Round(value * 10))
+	return tenths >= l.LowerTenths() && tenths <= l.UpperTenths()
+}
+
 // FromFloat64 は既存の譜面定数を表示レベル帯として扱うための変換です。
 // 公式表示レベルの入力には Parse を使用し、任意の小数定数を受け取るのは
 // 既存の songbatch 帯判定を同じ丸め規則で維持するために限ります。

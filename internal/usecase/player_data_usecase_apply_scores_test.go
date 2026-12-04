@@ -559,7 +559,7 @@ func TestValidateFullRecordSlots_枠順と件数を検証する(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// When
-			err := validateFullRecordSlots(tt.records, masters)
+			err := validateFullRecordSlots(tt.records, masters, nil)
 
 			// Then
 			if tt.wantErr == "" {
@@ -623,7 +623,7 @@ func TestValidateFullRecordSlots_枠ごとの上限ちょうどは受理する(t
 			}
 
 			// When
-			err := validateFullRecordSlots(records, newApplyScoresTestMasters())
+			err := validateFullRecordSlots(records, newApplyScoresTestMasters(), nil)
 
 			// Then: 上限ちょうどは件数制限と順位範囲のどちらにも掛からず受理される。
 			assert.NoError(t, err)
@@ -657,7 +657,7 @@ func TestValidateFullRecordSlots_枠ごとの上限超過は件数制限で拒�
 			}
 
 			// When
-			err := validateFullRecordSlots(records, newApplyScoresTestMasters())
+			err := validateFullRecordSlots(records, newApplyScoresTestMasters(), nil)
 
 			// Then
 			var validationErr *PlayerDataValidationError
@@ -676,7 +676,7 @@ func TestValidateFullRecordSlots_順位0は範囲外で拒否する(t *testing.T
 	}
 
 	// When
-	err := validateFullRecordSlots(records, newApplyScoresTestMasters())
+	err := validateFullRecordSlots(records, newApplyScoresTestMasters(), nil)
 
 	// Then: 順位範囲の規則で拒否され、件数制限のメッセージではない。
 	var validationErr *PlayerDataValidationError
@@ -697,7 +697,7 @@ func TestValidateFullRecordSlots_best枠が上限を超えたら拒否する(t *
 	}
 
 	// When
-	err := validateFullRecordSlots(records, masters)
+	err := validateFullRecordSlots(records, masters, nil)
 
 	// Then
 	var validationErr *PlayerDataValidationError

@@ -82,6 +82,8 @@ st1027 の `meta.unlock_required` は楽曲の `unlock_required` に反映しま
 
 `internal/domain/songbatch.ResolveChartUpdate` が、既存値・取り込み値・大型更新フラグから保存候補と挿入／更新／スキップを決めます。通常更新で既知定数を不明値へ戻さない規則や、大型更新で10.0以上の定数を表示レベルから0.5未満の範囲で保持する規則は、この純粋な判定に集約しています。
 
+これらの規則により、保存済みの譜面定数は常に公式表示レベル帯に収まります。`PATCH /v1/songs/chart-constant` はこの前提を使い、現在の定数が属する表示レベル帯から外れる定数を `chart_constant_out_of_level` で拒否します。規則を変更する場合は、この前提が崩れないことを確認してください。
+
 ノーツ数・譜面製作者の未取得は `nil` で表し、取得済みの0・空文字と区別します。`internal/infra/songbatch/songchart` はSQLのnullable値との相互変換と、判定に従ったバルク保存を担当します。スキップ時は保存候補をDBへ反映しません。
 
 ### mainframe定数と公式レベル

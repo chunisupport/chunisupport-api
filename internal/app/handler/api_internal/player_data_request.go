@@ -27,6 +27,8 @@ type playerDataRequest struct {
 	Scores       playerDataScoreRequest            `json:"scores"`
 	ScoreHistory []playerDataPlayLogRequest        `json:"score_history"`
 	UpdatedAt    string                            `json:"updated_at"`
+	// ResearchPlayerID は譜面定数調査用のIDです。
+	ResearchPlayerID string `json:"research_player_id"`
 }
 type playerDataOverpowerRequest struct {
 	Value      *float64 `json:"value"`
@@ -108,7 +110,7 @@ func (r playerDataRequest) toUsecase() usecase.PlayerDataPayload {
 			IsNew: value.IsNew, PlayedAt: value.PlayedAt,
 		}
 	}
-	return usecase.PlayerDataPayload{ScoreHistory: playLogs, AppVersion: r.AppVersion, Name: r.Name, Level: r.Level, Rating: r.Rating, LastPlayed: r.LastPlayed, Overpower: usecase.PlayerDataOverpowerPayload{Value: r.Overpower.Value, Percentage: r.Overpower.Percentage}, ClassEmblem: usecase.PlayerDataClassPayload{MedalClass: r.ClassEmblem.MedalClass, BaseClass: r.ClassEmblem.BaseClass}, Possession: r.Possession, Team: usecase.PlayerDataTeamPayload{Name: r.Team.Name, Color: r.Team.Color, Code: r.Team.Code}, Honors: honors, Scores: usecase.PlayerDataScorePayload{Standard: standard, Worldsend: worldsend, Course: courses}, UpdatedAt: r.UpdatedAt}
+	return usecase.PlayerDataPayload{ScoreHistory: playLogs, AppVersion: r.AppVersion, Name: r.Name, Level: r.Level, Rating: r.Rating, LastPlayed: r.LastPlayed, Overpower: usecase.PlayerDataOverpowerPayload{Value: r.Overpower.Value, Percentage: r.Overpower.Percentage}, ClassEmblem: usecase.PlayerDataClassPayload{MedalClass: r.ClassEmblem.MedalClass, BaseClass: r.ClassEmblem.BaseClass}, Possession: r.Possession, Team: usecase.PlayerDataTeamPayload{Name: r.Team.Name, Color: r.Team.Color, Code: r.Team.Code}, Honors: honors, Scores: usecase.PlayerDataScorePayload{Standard: standard, Worldsend: worldsend, Course: courses}, UpdatedAt: r.UpdatedAt, ResearchPlayerID: r.ResearchPlayerID}
 }
 func (r playerDataScoreEntryRequest) toUsecase() usecase.PlayerDataScoreEntry {
 	return usecase.PlayerDataScoreEntry{Diff: r.Diff, Idx: r.Idx, Score: r.Score, ClearLamp: r.ClearLamp, ComboLv: r.ComboLv, FullChain: r.FullChain, Slot: r.Slot, Order: r.Order}

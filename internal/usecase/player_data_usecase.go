@@ -24,6 +24,9 @@ type PlayerDataPayload struct {
 	Scores       PlayerDataScorePayload
 	ScoreHistory []PlayerDataPlayLogEntry
 	UpdatedAt    string
+	// ResearchPlayerID はブラウザー内でフレンドコードから作った譜面定数調査用のIDです。
+	// サーバーがフレンドコードを知らずに済むよう、そのまま調査サイトへ渡すだけで保存しません。
+	ResearchPlayerID string
 }
 
 // PlayerDataOverpowerPayload はオーバーパワー情報です。

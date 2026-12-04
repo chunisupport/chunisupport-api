@@ -471,6 +471,37 @@ func TestApplyOpenAIConfig(t *testing.T) {
 	}
 }
 
+func TestNormalizeAndValidateChartConstantResearchConfig(t *testing.T) {
+	tests := []struct {
+		name    string
+		url     string
+		wantURL string
+		wantErr bool
+	}{
+		{name: "未設定なら送信しない環境として通る"},
+		{name: "空白だけなら未設定として通る", url: "  "},
+		{name: "URLの前後の空白を除いて通る", url: "  https://example.com/api/research/best-frame  ", wantURL: "https://example.com/api/research/best-frame"},
+		{name: "httpのURLも通る", url: "http://localhost:3000/api", wantURL: "http://localhost:3000/api"},
+		{name: "http以外のスキームならエラー", url: "ftp://example.com/api", wantErr: true},
+		{name: "ホストがなければエラー", url: "https:///api", wantErr: true},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Given
+			research := ChartConstantResearch{URL: tt.url}
+			// When
+			err := normalizeAndValidateChartConstantResearchConfig(&research)
+			// Then
+			if tt.wantErr {
+				assert.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantURL, research.URL)
+		})
+	}
+}
+
 func TestNormalizeAndValidateOpenAIConfig(t *testing.T) {
 	tests := []struct {
 		name    string

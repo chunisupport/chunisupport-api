@@ -52,6 +52,8 @@ func FromUsecaseError(err error) *APIError {
 		return ErrMaintenanceMode.WithInternal(err)
 	case errors.Is(err, usecase.ErrInvalidMaintenanceComment):
 		return ErrBadRequest.WithInternal(err)
+	case errors.Is(err, usecase.ErrChartConstantResearchUnavailable):
+		return ErrConflict.WithInternal(err)
 	case errors.Is(err, usecase.ErrInvalidIDToken):
 		return ErrInvalidToken.WithInternal(err)
 	case errors.Is(err, usecase.ErrInvalidTurnstileToken):
@@ -115,6 +117,8 @@ func FromUsecaseError(err error) *APIError {
 		return ErrSongNotFound.WithInternal(err)
 	case errors.Is(err, entity.ErrChartNotFound):
 		return ErrChartNotFound.WithInternal(err)
+	case errors.Is(err, entity.ErrChartConstantOutOfLevel):
+		return ErrChartConstantOutOfLevel.WithInternal(err)
 	case errors.Is(err, repository.ErrDuplicateOfficialIdx):
 		return ErrDuplicateOfficialIdx.WithInternal(err)
 	case errors.Is(err, usecase.ErrCourseNotFound), errors.Is(err, repository.ErrCourseNotFound):
