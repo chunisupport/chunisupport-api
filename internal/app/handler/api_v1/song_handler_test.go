@@ -133,12 +133,17 @@ func TestV1SongHandler_UpdateChartConstant(t *testing.T) {
 	}{
 		{
 			name:      "正常な定数更新を転送する",
-			body:      `{"official_idx":"123","difficulty":"MAS","const":14.7}`,
-			wantInput: usecase.UpdateChartConstantInput{OfficialIdx: "123", Difficulty: "MAS", Const: 14.7},
+			body:      `{"official_idx":"123","difficulty":"MAS","const":14.7,"is_const_unknown":false}`,
+			wantInput: usecase.UpdateChartConstantInput{OfficialIdx: "123", Difficulty: "MAS", Const: 14.7, IsConstUnknown: false},
+		},
+		{
+			name:      "定数不明への差し戻しを転送する",
+			body:      `{"official_idx":"123","difficulty":"MAS","const":14.5,"is_const_unknown":true}`,
+			wantInput: usecase.UpdateChartConstantInput{OfficialIdx: "123", Difficulty: "MAS", Const: 14.5, IsConstUnknown: true},
 		},
 		{
 			name:      "公式IDが10文字でも受理して転送する",
-			body:      `{"official_idx":"1234567890","difficulty":"MAS","const":14.7}`,
+			body:      `{"official_idx":"1234567890","difficulty":"MAS","const":14.7,"is_const_unknown":false}`,
 			wantInput: usecase.UpdateChartConstantInput{OfficialIdx: "1234567890", Difficulty: "MAS", Const: 14.7},
 		},
 	}
@@ -196,18 +201,26 @@ func TestV1SongHandler_UpdateChartConstant(t *testing.T) {
 	}
 }
 
-func TestV1SongHandler_UpdateChartConstant_const未指定を拒否する(t *testing.T) {
+func TestV1SongHandler_UpdateChartConstant_必須項目の未指定を拒否する(t *testing.T) {
 	tests := []struct {
 		name string
 		body string
 	}{
 		{
 			name: "constがない",
-			body: `{"official_idx":"123","difficulty":"MAS"}`,
+			body: `{"official_idx":"123","difficulty":"MAS","is_const_unknown":false}`,
 		},
 		{
 			name: "constがnull",
-			body: `{"official_idx":"123","difficulty":"MAS","const":null}`,
+			body: `{"official_idx":"123","difficulty":"MAS","const":null,"is_const_unknown":false}`,
+		},
+		{
+			name: "is_const_unknownがない",
+			body: `{"official_idx":"123","difficulty":"MAS","const":14.7}`,
+		},
+		{
+			name: "is_const_unknownがnull",
+			body: `{"official_idx":"123","difficulty":"MAS","const":14.7,"is_const_unknown":null}`,
 		},
 	}
 
@@ -246,15 +259,15 @@ func TestV1SongHandler_UpdateChartConstant_長さ境界を拒否する(t *testin
 	}{
 		{
 			name: "公式IDが11文字",
-			body: `{"official_idx":"12345678901","difficulty":"MAS","const":14.7}`,
+			body: `{"official_idx":"12345678901","difficulty":"MAS","const":14.7,"is_const_unknown":false}`,
 		},
 		{
 			name: "難易度略称が2文字",
-			body: `{"official_idx":"123","difficulty":"MA","const":14.7}`,
+			body: `{"official_idx":"123","difficulty":"MA","const":14.7,"is_const_unknown":false}`,
 		},
 		{
 			name: "難易度略称が4文字",
-			body: `{"official_idx":"123","difficulty":"MAST","const":14.7}`,
+			body: `{"official_idx":"123","difficulty":"MAST","const":14.7,"is_const_unknown":false}`,
 		},
 	}
 
