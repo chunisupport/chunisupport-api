@@ -13,6 +13,7 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/domain/featureflag"
 	"github.com/chunisupport/chunisupport-api/internal/domain/service"
 	"github.com/chunisupport/chunisupport-api/internal/info"
+	"github.com/chunisupport/chunisupport-api/internal/infra/chartconstantresearch"
 	"github.com/chunisupport/chunisupport-api/internal/infra/datatransfer"
 	infradb "github.com/chunisupport/chunisupport-api/internal/infra/db"
 	"github.com/chunisupport/chunisupport-api/internal/infra/masterdata"
@@ -161,6 +162,10 @@ func buildRouterDependencies(startupCtx, ctx context.Context, db *sqlx.DB, cfg c
 	)
 	chunirecUsecase := usecase.NewChunirecUsecase(db, userRepo, friendshipRepo, chunirecQuery)
 	playerDataUsecase := usecase.NewPlayerDataUsecase(tm, userRepo, playerRepo, playerRecordRepo, worldsendRecordRepo, honorRepo, playerDataRepo, playerLockedSongRepo, masterCache, scoreHistoryRepo, courseRepo)
+	// 無効な環境では送信クライアントを作らない。送信先URL未設定でも起動でき、調査サイトへも送らない。
+	if cfg.FeatureFlags.Enabled(featureflag.ChartConstantResearch) {
+		playerDataUsecase = usecase.NewChartConstantResearchPlayerDataUsecase(playerDataUsecase, chartconstantresearch.NewSender(cfg.ChartConstantResearch.URL))
+	}
 	courseUsecase := usecase.NewCourseUsecase(db, tm, courseRepo, userRepo, friendshipRepo, scorePercentileProvider)
 	v1CourseUsecase := usecase.NewCourseUsecase(db, tm, courseRepo, userRepo, friendshipRepo, nil)
 	scoreHistoryUsecase := usecase.NewScoreHistoryUsecase(db, userRepo, songRepo, worldsendChartRepo, courseRepo, scoreHistoryRepo, friendshipRepo, masterCache)

@@ -2243,6 +2243,7 @@ curl -X POST \
 | `scores.course` | array | | コーススコア配列。省略時は空配列として扱う |
 | `score_history` | array | ✓ | 直近のプレイ履歴。新しい順で1〜50件 |
 | `updated_at` | string | ✓ | 更新日時 (ISO8601) |
+| `research_player_id` | string | | 譜面定数調査用ID。ブックマークレットがブラウザー内でフレンドコードから作るSHA-256の16進表記（小文字64文字）。プレイヤーデータとしては保存せず、[譜面定数調査サイトへの送信](#譜面定数調査サイトへの送信)にだけ使います（`POST /internal/player-data/temp` では本文ごと一時データに含まれ、commit または有効期限切れで消えます）。形式が違う場合は送信しないだけでエラーにしません |
 
 `rating`、`overpower.value`、`overpower.percentage`は常にセットかつ小数第2位までの値として必要です。いずれかの省略・`null`・小数第3位以下を含む値は`422 validation_failed`となり、既存の公式値を更新しません。`overpower.percentage`は0以上100以下です。既存の`data_collected_at`より古い`updated_at`、同一`updated_at`で異なる公式指標を送信した場合、または同一`updated_at`で保存済み本文と異なる本文を送信した場合は`409 conflict`となり、現在値と履歴の時系列を維持します。同一`updated_at`の再送は、本文のSHA-256ハッシュも一致する場合のみ冪等な入力として受け付けます。
 
@@ -2275,6 +2276,15 @@ curl -X POST \
 - `team.code`がある場合は、そのチームに所属させ、チーム名とカラーも保存します。`team.code`が大文字英数字6桁でない場合、`team.name`が空または64文字を超える場合、`team.color`が英小文字・数字・`_`・`-`以外を含むか16文字を超える場合は`422 validation_failed`となります。
 
 チームはChuniSupport上で独立して管理せず、同じチームコードを持つプレイヤーの集まりとして扱います。チーム名とカラーはプレイヤーごとに保存するため、チーム名の変更前後のデータが混在する間はメンバーによって値が異なることがあります。
+
+#### 譜面定数調査サイトへの送信
+
+フィーチャーフラグ `chart_constant_research` が有効な環境では、登録に成功するたびに、通常譜面のベスト枠・新曲枠と各候補枠を譜面定数調査サイト（chuni.kichi2004.jp）へ送ります。送信先は環境変数 `CHART_CONSTANT_RESEARCH_URL` です（[configuration.md](configuration.md#譜面定数調査サイトへの送信)）。
+
+- `research_player_id` がない、または形式が違う場合は送りません
+- 枠はリクエストの `slot` / `order` をそのまま使います。`best` は `best` → `best_candidate`、`new` は `new` → `new_candidate` の順に、それぞれ `order` の昇順で並べます。枠外（`none`）と WORLD'S END は送りません
+- 送信は登録の確定後、レスポンスを返す前に行います。送信の失敗やタイムアウト（5秒）はログに残すだけで、登録結果とレスポンスは変わりません。クライアントが切断しても送信は打ち切りません
+- `POST /internal/player-data/commit` と `POST /internal/me/register-data` のどちらの登録でも送ります。同じ内容の再登録でも毎回送ります
 
 **スコアエントリスキーマ (`scores.standard` / `scores.worldsend` の各要素)**:
 

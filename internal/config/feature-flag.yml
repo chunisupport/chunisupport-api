@@ -4,3 +4,7 @@ profile_comment:
   develop: true
   staging: true
   production: false
+chart_constant_research:
+  develop: false
+  staging: false
+  production: false
