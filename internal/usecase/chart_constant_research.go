@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"log/slog"
+	"math"
 	"regexp"
 	"runtime/debug"
 	"slices"
@@ -18,38 +19,25 @@ import (
 // researchPlayerIDPattern はブックマークレットが作る SHA-256 の16進表記です。
 var researchPlayerIDPattern = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
-// researchDifficultyNumbers は CHUNITHM-NET のフォームと同じ難易度番号です。
-var researchDifficultyNumbers = map[string]int{
-	"BASIC":    0,
-	"ADVANCED": 1,
-	"EXPERT":   2,
-	"MASTER":   3,
-	"ULTIMA":   4,
-}
-
-// researchSlotGroups は枠名を送信先のリストと並び順（本枠が先、候補枠が後）に対応づけます。
-var researchSlotGroups = map[string]struct {
-	isNew bool
-	rank  int
-}{
-	"best":           {isNew: false, rank: 0},
-	"best_candidate": {isNew: false, rank: 1},
-	"new":            {isNew: true, rank: 0},
-	"new_candidate":  {isNew: true, rank: 1},
-}
+// researchSlotNames は送信する枠です。枠外（none）は送りません。
+var researchSlotNames = []string{"best", "new", "best_candidate", "new_candidate"}
 
 // ChartConstantResearchChart は送信する1譜面です。
 type ChartConstantResearchChart struct {
-	Idx        int
-	Difficulty int
+	Idx int
+	// Difficulty は BASIC 〜 ULTIMA の難易度名です。
+	Difficulty string
 	Score      int
 }
 
 // ChartConstantResearchSubmission は譜面定数調査サイトへ送る1人分のベスト枠・新曲枠と各候補枠です。
+// 各枠は CHUNITHM-NET の表示順です。
 type ChartConstantResearchSubmission struct {
-	PlayerID string
-	Best     []ChartConstantResearchChart
-	New      []ChartConstantResearchChart
+	PlayerID       string
+	Best           []ChartConstantResearchChart
+	New            []ChartConstantResearchChart
+	BestCandidates []ChartConstantResearchChart
+	NewCandidates  []ChartConstantResearchChart
 }
 
 // ChartConstantResearchSender は譜面定数調査サイトへの送信を表します。
@@ -108,7 +96,6 @@ func (u *chartConstantResearchPlayerDataUsecase) Register(ctx context.Context, u
 
 type researchSlotEntry struct {
 	chart ChartConstantResearchChart
-	rank  int
 	order int
 }
 
@@ -120,50 +107,48 @@ func buildChartConstantResearchSubmission(payload *PlayerDataPayload) (ChartCons
 		return ChartConstantResearchSubmission{}, false
 	}
 
-	var best, recent []researchSlotEntry
+	slots := make(map[string][]researchSlotEntry, len(researchSlotNames))
 	for _, entry := range payload.Scores.Standard {
 		if entry.Slot == nil || entry.Order == nil {
 			continue
 		}
-		group, ok := researchSlotGroups[strings.ToLower(strings.TrimSpace(*entry.Slot))]
-		if !ok {
+		slot := strings.ToLower(strings.TrimSpace(*entry.Slot))
+		if !slices.Contains(researchSlotNames, slot) {
 			continue
 		}
+		// 調査サイトが受け付ける公式IDは 1〜2,147,483,647 です。
 		idx, err := strconv.Atoi(entry.Idx)
-		if err != nil {
+		if err != nil || idx < 1 || idx > math.MaxInt32 {
 			continue
 		}
-		difficulty, ok := researchDifficultyNumbers[difficultyCodeToName[strings.ToUpper(strings.TrimSpace(entry.Diff))]]
+		// WORLD'S END は difficultyCodeToName にないため、ここで除かれます。
+		difficulty, ok := difficultyCodeToName[strings.ToUpper(strings.TrimSpace(entry.Diff))]
 		if !ok {
 			continue
 		}
-		slotEntry := researchSlotEntry{
+		slots[slot] = append(slots[slot], researchSlotEntry{
 			chart: ChartConstantResearchChart{Idx: idx, Difficulty: difficulty, Score: entry.Score},
-			rank:  group.rank,
 			order: *entry.Order,
-		}
-		if group.isNew {
-			recent = append(recent, slotEntry)
-		} else {
-			best = append(best, slotEntry)
-		}
+		})
 	}
-	if len(best) == 0 && len(recent) == 0 {
+	if len(slots) == 0 {
 		return ChartConstantResearchSubmission{}, false
 	}
 
 	return ChartConstantResearchSubmission{
-		PlayerID: payload.ResearchPlayerID,
-		Best:     sortedResearchCharts(best),
-		New:      sortedResearchCharts(recent),
+		PlayerID:       payload.ResearchPlayerID,
+		Best:           sortedResearchCharts(slots["best"]),
+		New:            sortedResearchCharts(slots["new"]),
+		BestCandidates: sortedResearchCharts(slots["best_candidate"]),
+		NewCandidates:  sortedResearchCharts(slots["new_candidate"]),
 	}, true
 }
 
-// sortedResearchCharts は本枠、候補枠の順に、それぞれ順位どおりに並べます。
-// 調査サイトのブックマークレットと同じ並びにするためです。
+// sortedResearchCharts は CHUNITHM-NET の表示順（順位の昇順）に並べます。
+// 調査サイトは順位を定数推定に使うため、同じ順位の譜面も入力の順を保ちます。
 func sortedResearchCharts(entries []researchSlotEntry) []ChartConstantResearchChart {
-	slices.SortFunc(entries, func(a, b researchSlotEntry) int {
-		return cmp.Or(cmp.Compare(a.rank, b.rank), cmp.Compare(a.order, b.order))
+	slices.SortStableFunc(entries, func(a, b researchSlotEntry) int {
+		return cmp.Compare(a.order, b.order)
 	})
 	charts := make([]ChartConstantResearchChart, len(entries))
 	for i, entry := range entries {

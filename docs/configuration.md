@@ -22,7 +22,8 @@ API サーバーは、新規登録ユーザー名の禁止語を `.config/userna
 - `X_API_KEY` (必須。X アプリの OAuth 1.0a コンシューマーキー（API Key）)
 - `X_API_KEY_SECRET` (必須。X アプリの OAuth 1.0a コンシューマーシークレット（API Key Secret）)
 - `OPENAI_API_KEY` (フィーチャーフラグ `profile_comment` が有効な環境では必須。プロフィールコメントの内容判定に使う OpenAI の API キー。無効な環境では未設定でも起動できます)
-- `CHART_CONSTANT_RESEARCH_URL` (任意。譜面定数調査サイトの送信先URL。`http` または `https` の絶対URL。未設定の環境では送信しません。送信するかどうかは管理画面で切り替えます)
+- `CHART_CONSTANT_RESEARCH_URL` (任意。譜面定数調査サイトのベスト枠提出APIのURL。`https` の絶対URL（`http` は localhost だけ）。未設定の環境では送信しません。送信するかどうかは管理画面で切り替えます)
+- `CHART_CONSTANT_RESEARCH_TOKEN` (`CHART_CONSTANT_RESEARCH_URL` を設定した環境では必須。譜面定数調査サイトの管理者が発行する Bearer トークン)
 - `DATA_TRANSFER_HMAC_SECRET` (必須。Base64で表現した32バイト以上のデータ移行用共有秘密鍵)
 
 `APP_ENV` は読み込む設定ファイル名を決める値で、`.config/<APP_ENV>.settings.json` が参照されます。
@@ -310,10 +311,11 @@ Firebase を使ったログイン・連携エンドポイントは常に有効�
 
 プレイヤーデータの登録に成功するたびに、通常譜面のベスト枠・新曲枠と各候補枠を譜面定数調査サイト（chuni.kichi2004.jp）へ送ります。送信するには、次の2つがそろっている必要があります。
 
-- 環境変数 `CHART_CONSTANT_RESEARCH_URL` に送信先URL（例: `https://chuni.kichi2004.jp/api/research/best-frame`）が設定されていること。`http` / `https` 以外、またはホストのないURLの場合、アプリケーションは起動時にエラーで終了します。未設定または空白だけの場合は送信クライアントを作らず、送信しません
+- 環境変数 `CHART_CONSTANT_RESEARCH_URL` にベスト枠提出APIのURL（調査サイトの管理者から案内された接続先の `/api/external/best-frame`）が、`CHART_CONSTANT_RESEARCH_TOKEN` に管理者が発行したトークン（スコープ `best-frame:submit`）が設定されていること。URLが `https` でない（`http` は localhost だけ許可）、ホストがない、またはURLがあるのにトークンがない場合、アプリケーションは起動時にエラーで終了します。URLが未設定または空白だけの場合は送信クライアントを作らず、送信しません
 - 管理者が管理画面（`PUT /internal/admin/chart-constant-research`）で送信を有効にしていること。設定はDBの `chart_constant_research_setting` に保存し、初期状態は無効です。再起動や再ビルドなしで次の登録から反映されます。URLが未設定の環境では有効にできません
-- 送信する本文は `{"playerId": <調査用ID>, "best": [[公式ID, 難易度番号, スコア], ...], "new": [...]}` です。難易度番号は 0=BASIC 〜 4=ULTIMA です
-- `playerId` はブックマークレットがブラウザー内でフレンドコードから作った SHA-256 です。サーバーはフレンドコードを受け取りません。調査用IDもプレイヤーデータとしては保存しません（一時データの本文には commit または有効期限切れまで残ります）
+- `Authorization: Bearer <トークン>` を付けて、本文 `{"playerKey": <調査用ID>, "best": [...], "new": [...], "bestCandidates": [...], "newCandidates": [...]}` を POST します。各要素は `{"officialIdx": "<公式ID>", "difficulty": "BAS"〜"ULT", "score": <スコア>}` で、CHUNITHM-NET の表示順のまま送ります
+- 応答が 200 で `status` が `failed` 以外（`applied` / `fallback`、提出済みの `duplicate`、保留受付の `held`）なら成功です。`failed`（保存されたが計算を適用できなかった）と 200 以外の応答はエラーとしてログに残します。受付停止中（503）の `Retry-After` には従わず、次の登録時に改めて送ります
+- `playerKey` はブックマークレットがブラウザー内でフレンドコードから作った SHA-256 です。サーバーはフレンドコードを受け取りません。調査用IDもプレイヤーデータとしては保存しません（一時データの本文には commit または有効期限切れまで残ります）
 - 送信の失敗やタイムアウト（5秒）は登録結果に影響しません。詳細は [API.md](API.md#譜面定数調査サイトへの送信) を参照してください
 
 ## オブジェクトストレージ静的データ

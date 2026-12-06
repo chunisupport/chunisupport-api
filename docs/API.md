@@ -2328,8 +2328,8 @@ curl -X POST \
 管理者が [`PUT /internal/admin/chart-constant-research`](#put-internaladminchart-constant-research) で送信を有効にしている間は、登録に成功するたびに、通常譜面のベスト枠・新曲枠と各候補枠を譜面定数調査サイト（chuni.kichi2004.jp）へ送ります。初期状態は送信しません。送信先は環境変数 `CHART_CONSTANT_RESEARCH_URL` で、未設定の環境では送信しません（[configuration.md](configuration.md#譜面定数調査サイトへの送信)）。
 
 - `research_player_id` がない、または形式が違う場合は送りません
-- 枠はリクエストの `slot` / `order` をそのまま使います。`best` は `best` → `best_candidate`、`new` は `new` → `new_candidate` の順に、それぞれ `order` の昇順で並べます。枠外（`none`）と WORLD'S END は送りません
-- 送信は登録の確定後にバックグラウンドで行い、レスポンスは送信の完了を待たずに返します。送信の失敗やタイムアウト（5秒）はログに残すだけで、登録結果とレスポンスは変わりません。クライアントが切断しても送信は打ち切りません。サーバー停止時に送信中だったデータは送られません
+- 枠はリクエストの `slot` / `order` をそのまま使い、ベスト枠・新曲枠・ベスト候補枠・新曲候補枠を分けて、それぞれ `order` の昇順（同じ `order` は入力順）で送ります。枠外（`none`）と WORLD'S END は送りません
+- 送信は登録の確定後にバックグラウンドで行い、レスポンスは送信の完了を待たずに返します。送信の失敗やタイムアウト（5秒）、調査サイト側で計算を適用できなかった場合はログに残すだけで、登録結果とレスポンスは変わりません。クライアントが切断しても送信は打ち切りません。サーバー停止時に送信中だったデータは送られません
 - `POST /internal/player-data/commit` と `POST /internal/me/register-data` のどちらの登録でも送ります。同じ内容の再登録でも毎回送ります
 
 **スコアエントリスキーマ (`scores.standard` / `scores.worldsend` の各要素)**:
