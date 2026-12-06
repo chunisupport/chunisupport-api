@@ -170,7 +170,7 @@ func buildRouterDependencies(startupCtx, ctx context.Context, db *sqlx.DB, cfg c
 	// 送信先URLのない環境では送信クライアントを作らず、管理画面の設定にかかわらず送らない。
 	// 送信するかどうかは、管理者が切り替える送信設定で登録のたびに判定する。
 	if cfg.ChartConstantResearch.URL != "" {
-		playerDataUsecase = usecase.NewChartConstantResearchPlayerDataUsecase(playerDataUsecase, chartconstantresearch.NewSender(cfg.ChartConstantResearch.URL), chartConstantResearchSettingUsecase)
+		playerDataUsecase = usecase.NewChartConstantResearchPlayerDataUsecase(playerDataUsecase, chartconstantresearch.NewSender(cfg.ChartConstantResearch.URL, cfg.ChartConstantResearch.Token), chartConstantResearchSettingUsecase)
 	}
 	courseUsecase := usecase.NewCourseUsecase(db, tm, courseRepo, userRepo, friendshipRepo, scorePercentileProvider)
 	v1CourseUsecase := usecase.NewCourseUsecase(db, tm, courseRepo, userRepo, friendshipRepo, nil)

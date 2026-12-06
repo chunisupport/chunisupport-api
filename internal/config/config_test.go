@@ -473,22 +473,27 @@ func TestApplyOpenAIConfig(t *testing.T) {
 
 func TestNormalizeAndValidateChartConstantResearchConfig(t *testing.T) {
 	tests := []struct {
-		name    string
-		url     string
-		wantURL string
-		wantErr bool
+		name      string
+		url       string
+		token     string
+		wantURL   string
+		wantToken string
+		wantErr   bool
 	}{
 		{name: "未設定なら送信しない環境として通る"},
 		{name: "空白だけなら未設定として通る", url: "  "},
-		{name: "URLの前後の空白を除いて通る", url: "  https://example.com/api/research/best-frame  ", wantURL: "https://example.com/api/research/best-frame"},
-		{name: "httpのURLも通る", url: "http://localhost:3000/api", wantURL: "http://localhost:3000/api"},
-		{name: "http以外のスキームならエラー", url: "ftp://example.com/api", wantErr: true},
-		{name: "ホストがなければエラー", url: "https:///api", wantErr: true},
+		{name: "URLとトークンの前後の空白を除いて通る", url: "  https://example.com/api/external/best-frame  ", token: " token ", wantURL: "https://example.com/api/external/best-frame", wantToken: "token"},
+		{name: "localhostへのhttpなら通る", url: "http://localhost:3000/api", token: "token", wantURL: "http://localhost:3000/api", wantToken: "token"},
+		{name: "ループバックIPへのhttpなら通る", url: "http://[::1]:3000/api", token: "token", wantURL: "http://[::1]:3000/api", wantToken: "token"},
+		{name: "localhost以外へのhttpはトークンが平文で流れるためエラー", url: "http://example.com/api", token: "token", wantErr: true},
+		{name: "URLがあるのにトークンがなければエラー", url: "https://example.com/api", token: "  ", wantErr: true},
+		{name: "http以外のスキームならエラー", url: "ftp://example.com/api", token: "token", wantErr: true},
+		{name: "ホストがなければエラー", url: "https:///api", token: "token", wantErr: true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Given
-			research := ChartConstantResearch{URL: tt.url}
+			research := ChartConstantResearch{URL: tt.url, Token: tt.token}
 			// When
 			err := normalizeAndValidateChartConstantResearchConfig(&research)
 			// Then
@@ -498,6 +503,7 @@ func TestNormalizeAndValidateChartConstantResearchConfig(t *testing.T) {
 			}
 			require.NoError(t, err)
 			assert.Equal(t, tt.wantURL, research.URL)
+			assert.Equal(t, tt.wantToken, research.Token)
 		})
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -30,7 +31,8 @@ import (
 
 type mockTemporaryPlayerDataUsecase struct{ mock.Mock }
 
-const expectedTempDataMaxUncompressedBytes = 5 * 1024 * 1024
+// 展開後のプレイヤーデータJSONの上限の仕様値（バイト）。info.PlayerDataMaxBytes と一致すること。
+const expectedPlayerDataMaxBytes = 5 * 1024 * 1024
 
 // 圧縮本文サイズ上限の仕様値（バイト）。info.TempDataMaxCompressedBytes と一致すること。
 const expectedTempDataMaxCompressedBytes = 512000
@@ -271,8 +273,8 @@ func TestTemporaryPlayerDataHandler_CreateTemporaryData_解凍後JSONが5MiBな�
 	mockUC := new(mockTemporaryPlayerDataUsecase)
 	h := NewTemporaryPlayerDataHandler(mockUC)
 
-	require.Equal(t, expectedTempDataMaxUncompressedBytes, info.TempDataMaxUncompressedBytes)
-	body := gzipTemporaryPlayerDataJSONWithSize(t, expectedTempDataMaxUncompressedBytes)
+	require.Equal(t, expectedPlayerDataMaxBytes, info.PlayerDataMaxBytes)
+	body := gzipTemporaryPlayerDataJSONWithSize(t, expectedPlayerDataMaxBytes)
 	req := httptest.NewRequest(http.MethodPost, "/internal/player-data/temp", bytes.NewReader(body))
 	req.Header.Set(echo.HeaderContentEncoding, "gzip")
 	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
@@ -295,7 +297,7 @@ func TestTemporaryPlayerDataHandler_CreateTemporaryData_解凍後JSONが5MiBよ�
 	e := echo.New()
 	h := NewTemporaryPlayerDataHandler(new(mockTemporaryPlayerDataUsecase))
 
-	body := gzipTemporaryPlayerDataJSONWithSize(t, expectedTempDataMaxUncompressedBytes+1)
+	body := gzipTemporaryPlayerDataJSONWithSize(t, expectedPlayerDataMaxBytes+1)
 	req := httptest.NewRequest(http.MethodPost, "/internal/player-data/temp", bytes.NewReader(body))
 	req.Header.Set(echo.HeaderContentEncoding, "gzip")
 	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
@@ -506,7 +508,7 @@ func TestTemporaryPlayerData_一時保存した本文をcommit時に登録でき
 func TestDecodeTemporaryPlayerDataPayload_プレイ履歴を確定保存に渡す(t *testing.T) {
 	body := gzipJSON(t, json.RawMessage(`{"score_history":[{"title":"曲","diff":"worldsend","score":0,"clear_lamp":null,"cmb_lv":1,"fch_lv":1,"is_new":false,"played_at":"2026/11/26 00:10"}]}`))
 
-	payload, err := DecodeTemporaryPlayerDataPayload(body)
+	payload, err := DecodeTemporaryPlayerDataPayload(context.Background(), body)
 
 	require.NoError(t, err)
 	require.NotNil(t, payload)
@@ -516,6 +518,25 @@ func TestDecodeTemporaryPlayerDataPayload_プレイ履歴を確定保存に渡�
 	}}, payload.ScoreHistory)
 }
 
+func TestDecodeTemporaryPlayerDataPayload_未知のフィールドを警告ログに残す(t *testing.T) {
+	// Given: 公式エクスポート形式に増えた未知のフィールドを含む本文
+	var output bytes.Buffer
+	original := slog.Default()
+	slog.SetDefault(slog.New(slog.NewTextHandler(&output, nil)))
+	t.Cleanup(func() { slog.SetDefault(original) })
+	body := gzipJSON(t, json.RawMessage(`{"name":"TEST","new_field":1}`))
+
+	// When
+	payload, err := DecodeTemporaryPlayerDataPayload(context.Background(), body)
+
+	// Then: 直接登録と同じく、登録は続けて未知のフィールド名を警告ログへ残す
+	require.NoError(t, err)
+	require.NotNil(t, payload)
+	assert.Equal(t, "TEST", payload.Name)
+	assert.Contains(t, output.String(), "level=WARN")
+	assert.Contains(t, output.String(), "unknown_fields=[new_field]")
+}
+
 func TestDecodeTemporaryPlayerDataPayload_不正な保存本文はエラー(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -523,13 +544,13 @@ func TestDecodeTemporaryPlayerDataPayload_不正な保存本文はエラー(t *t
 	}{
 		{name: "JSONとして壊れている", stored: gzipBytes(t, []byte(`{"name":"TEST"`))},
 		{name: "gzipではない", stored: []byte(`{"name":"TEST"}`)},
-		{name: "展開後サイズが上限を超える", stored: gzipTemporaryPlayerDataJSONWithSize(t, expectedTempDataMaxUncompressedBytes+1)},
+		{name: "展開後サイズが上限を超える", stored: gzipTemporaryPlayerDataJSONWithSize(t, expectedPlayerDataMaxBytes+1)},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// When
-			_, err := DecodeTemporaryPlayerDataPayload(tt.stored)
+			_, err := DecodeTemporaryPlayerDataPayload(context.Background(), tt.stored)
 
 			// Then
 			assert.Error(t, err)

@@ -79,6 +79,8 @@ type ChartConstantResearch struct {
 	// URL はベスト枠データの送信先です。ローカルの調査サイトでも確かめられるよう環境変数で指定します。
 	// 空の環境では送信しません。送信するかどうかは管理画面の送信設定で切り替えます。
 	URL string
+	// Token は送信先の管理者が発行する Bearer トークンです。ログやブラウザーへ出してはいけません。
+	Token string
 }
 
 // TempData は一時プレイヤーデータ保存設定です。
@@ -309,6 +311,7 @@ func loadConfig(loadApplicationSecrets bool, minOpenConns int) (Config, error) {
 		}
 
 		config.ChartConstantResearch.URL = os.Getenv("CHART_CONSTANT_RESEARCH_URL")
+		config.ChartConstantResearch.Token = os.Getenv("CHART_CONSTANT_RESEARCH_TOKEN")
 		if err := normalizeAndValidateChartConstantResearchConfig(&config.ChartConstantResearch); err != nil {
 			errors = append(errors, err.Error())
 		}
@@ -572,18 +575,27 @@ func applyOpenAIConfig(openAI *OpenAI, required bool) error {
 	return normalizeAndValidateOpenAIConfig(openAI)
 }
 
-// normalizeAndValidateChartConstantResearchConfig は設定された送信先URLが http(s) の絶対URLであることを検証します。
+// normalizeAndValidateChartConstantResearchConfig は送信先URLとトークンを検証します。
 // 未設定は送信しない環境として許可し、誤った値は送信のたびに失敗するため起動時に検出します。
+// トークンを平文で流さないよう、http はローカルの調査サイトで確かめる場合だけ許可します。
 func normalizeAndValidateChartConstantResearchConfig(research *ChartConstantResearch) error {
 	research.URL = strings.TrimSpace(research.URL)
+	research.Token = strings.TrimSpace(research.Token)
 	if research.URL == "" {
 		return nil
 	}
 	parsed, err := url.Parse(research.URL)
-	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" {
-		return fmt.Errorf("CHART_CONSTANT_RESEARCH_URL must be an absolute http or https URL")
+	if err != nil || parsed.Host == "" || (parsed.Scheme != "https" && (parsed.Scheme != "http" || !isLoopbackHost(parsed.Hostname()))) {
+		return fmt.Errorf("CHART_CONSTANT_RESEARCH_URL must be an absolute https URL (http is allowed only for localhost)")
+	}
+	if research.Token == "" {
+		return fmt.Errorf("CHART_CONSTANT_RESEARCH_TOKEN is required when CHART_CONSTANT_RESEARCH_URL is set")
 	}
 	return nil
+}
+
+func isLoopbackHost(host string) bool {
+	return host == "localhost" || net.ParseIP(host).IsLoopback()
 }
 
 // normalizeAndValidateOpenAIConfig は OpenAI の API キーが設定されていることを検証します。

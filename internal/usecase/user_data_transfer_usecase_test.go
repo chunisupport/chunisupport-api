@@ -58,7 +58,7 @@ func TestUserDataTransferUsecaseValidateReturnsBlockersAndLimitsReferences(t *te
 	repo := &transferRepositoryStub{snapshot: snapshot, unresolved: unresolved, empty: false}
 	codec := &transferCodecStub{decoded: snapshot}
 
-	usecase := NewUserDataTransferUsecase(codec, repo)
+	usecase := NewUserDataTransferUsecase(codec, repo, &transferGoalValidatorStub{})
 
 	output, err := usecase.Validate(context.Background(), 1, []byte("signed"))
 
@@ -75,7 +75,7 @@ func TestUserDataTransferUsecaseImportLocksAndSavesInTransaction(t *testing.T) {
 	repo := &transferRepositoryStub{snapshot: snapshot, empty: true, importedPlayerID: 42}
 	codec := &transferCodecStub{decoded: snapshot}
 
-	usecase := NewUserDataTransferUsecase(codec, repo)
+	usecase := NewUserDataTransferUsecase(codec, repo, &transferGoalValidatorStub{})
 
 	output, err := usecase.Import(context.Background(), 1, []byte("signed"))
 
@@ -88,7 +88,7 @@ func TestUserDataTransferUsecaseExportEncodesSnapshot(t *testing.T) {
 	snapshot := validTransferSnapshot(t)
 	repo := &transferRepositoryStub{snapshot: snapshot}
 	codec := &transferCodecStub{encoded: []byte("exported")}
-	usecaseImpl := NewUserDataTransferUsecase(codec, repo)
+	usecaseImpl := NewUserDataTransferUsecase(codec, repo, &transferGoalValidatorStub{})
 
 	output, err := usecaseImpl.Export(context.Background(), 1)
 
@@ -106,7 +106,7 @@ func TestUserDataTransferUsecaseExportPreservesSnapshotValidationReason(t *testi
 		TypeName:   "normal",
 		EquippedAt: time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC),
 	}}
-	transfer := NewUserDataTransferUsecase(&transferCodecStub{}, &transferRepositoryStub{snapshot: snapshot})
+	transfer := NewUserDataTransferUsecase(&transferCodecStub{}, &transferRepositoryStub{snapshot: snapshot}, &transferGoalValidatorStub{})
 
 	_, err := transfer.Export(context.Background(), 1)
 

@@ -3,11 +3,12 @@ package api_internal
 import (
 	"bytes"
 	"compress/gzip"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"io"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -68,11 +69,11 @@ func (h *TemporaryPlayerDataHandler) CreateTemporaryData(c *echo.Context) error 
 	defer gzipReader.Close()
 
 	hash := sha256.New()
-	uncompressedBytes, err := io.Copy(hash, io.LimitReader(gzipReader, int64(info.TempDataMaxUncompressedBytes)+1))
+	uncompressedBytes, err := io.Copy(hash, io.LimitReader(gzipReader, int64(info.PlayerDataMaxBytes)+1))
 	if err != nil {
 		return apierror.ErrBadRequest.WithInternal(err)
 	}
-	if uncompressedBytes > info.TempDataMaxUncompressedBytes {
+	if uncompressedBytes > info.PlayerDataMaxBytes {
 		return apierror.ErrPayloadTooLarge
 	}
 
@@ -99,15 +100,16 @@ func (h *TemporaryPlayerDataHandler) CreateTemporaryData(c *echo.Context) error 
 }
 
 // DecodeTemporaryPlayerDataPayload は一時保存されたgzip本文をプレイヤーデータへデコードします。
-// 入力JSONの形式はこの層が持つため、確定保存時にユースケースへ渡して使います。未知フィールドは json.Unmarshal により無視されます。
-func DecodeTemporaryPlayerDataPayload(stored []byte) (*usecase.PlayerDataPayload, error) {
+// 入力JSONの形式はこの層が持つため、確定保存時にユースケースへ渡して使います。
+// 直接登録と同じ decodePlayerDataRequest で読み、公式エクスポート形式の変化に気づけるよう未知フィールドを警告ログへ残します。
+func DecodeTemporaryPlayerDataPayload(ctx context.Context, stored []byte) (*usecase.PlayerDataPayload, error) {
 	gzipReader, err := gzip.NewReader(bytes.NewReader(stored))
 	if err != nil {
 		return nil, err
 	}
 	defer gzipReader.Close()
 
-	jsonBody, exceeded, err := readAllWithMaxBytes(gzipReader, info.TempDataMaxUncompressedBytes)
+	jsonBody, exceeded, err := readAllWithMaxBytes(gzipReader, info.PlayerDataMaxBytes)
 	if err != nil {
 		return nil, err
 	}
@@ -115,9 +117,12 @@ func DecodeTemporaryPlayerDataPayload(stored []byte) (*usecase.PlayerDataPayload
 		return nil, errors.New("temporary player data exceeds max uncompressed size")
 	}
 
-	var request playerDataRequest
-	if err := json.Unmarshal(jsonBody, &request); err != nil {
+	request, unknownFields, err := decodePlayerDataRequest(jsonBody)
+	if err != nil {
 		return nil, err
+	}
+	if len(unknownFields) > 0 {
+		slog.WarnContext(ctx, "unknown fields in player data payload", "unknown_fields", unknownFields)
 	}
 	payload := request.toUsecase()
 	return &payload, nil

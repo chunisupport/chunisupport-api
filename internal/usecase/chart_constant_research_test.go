@@ -53,7 +53,7 @@ func TestBuildChartConstantResearchSubmission(t *testing.T) {
 		expected *ChartConstantResearchSubmission
 	}{
 		{
-			name: "本枠の後に候補枠を順位どおりに並べ、枠外とWORLD'S ENDは送らない",
+			name: "枠ごとに順位どおりに並べ、枠外とWORLD'S ENDは送らない",
 			payload: PlayerDataPayload{
 				ResearchPlayerID: testResearchPlayerID,
 				Scores: PlayerDataScorePayload{
@@ -72,14 +72,12 @@ func TestBuildChartConstantResearchSubmission(t *testing.T) {
 			expected: &ChartConstantResearchSubmission{
 				PlayerID: testResearchPlayerID,
 				Best: []ChartConstantResearchChart{
-					{Idx: 10, Difficulty: 4, Score: 1007000},
-					{Idx: 20, Difficulty: 2, Score: 1005000},
-					{Idx: 30, Difficulty: 3, Score: 1000000},
+					{Idx: 10, Difficulty: "ULTIMA", Score: 1007000},
+					{Idx: 20, Difficulty: "EXPERT", Score: 1005000},
 				},
-				New: []ChartConstantResearchChart{
-					{Idx: 50, Difficulty: 1, Score: 995000},
-					{Idx: 60, Difficulty: 0, Score: 990000},
-				},
+				New:            []ChartConstantResearchChart{{Idx: 50, Difficulty: "ADVANCED", Score: 995000}},
+				BestCandidates: []ChartConstantResearchChart{{Idx: 30, Difficulty: "MASTER", Score: 1000000}},
+				NewCandidates:  []ChartConstantResearchChart{{Idx: 60, Difficulty: "BASIC", Score: 990000}},
 			},
 		},
 		{
@@ -104,14 +102,37 @@ func TestBuildChartConstantResearchSubmission(t *testing.T) {
 				ResearchPlayerID: testResearchPlayerID,
 				Scores: PlayerDataScorePayload{Standard: []PlayerDataScoreEntry{
 					researchScoreEntry("x", "MAS", 1000000, "best", 1),
+					researchScoreEntry("0", "MAS", 1000000, "best", 1),
 					researchScoreEntry("20", "WE", 1000000, "best", 2),
 					researchScoreEntry("30", "master", 1000000, "best", 3),
 				}},
 			},
 			expected: &ChartConstantResearchSubmission{
+				PlayerID:       testResearchPlayerID,
+				Best:           []ChartConstantResearchChart{{Idx: 30, Difficulty: "MASTER", Score: 1000000}},
+				New:            []ChartConstantResearchChart{},
+				BestCandidates: []ChartConstantResearchChart{},
+				NewCandidates:  []ChartConstantResearchChart{},
+			},
+		},
+		{
+			name: "同じ順位の譜面は入力の順を保つ",
+			payload: PlayerDataPayload{
+				ResearchPlayerID: testResearchPlayerID,
+				Scores: PlayerDataScorePayload{Standard: []PlayerDataScoreEntry{
+					researchScoreEntry("20", "MAS", 1000000, "best", 1),
+					researchScoreEntry("10", "MAS", 1000000, "best", 1),
+				}},
+			},
+			expected: &ChartConstantResearchSubmission{
 				PlayerID: testResearchPlayerID,
-				Best:     []ChartConstantResearchChart{{Idx: 30, Difficulty: 3, Score: 1000000}},
-				New:      []ChartConstantResearchChart{},
+				Best: []ChartConstantResearchChart{
+					{Idx: 20, Difficulty: "MASTER", Score: 1000000},
+					{Idx: 10, Difficulty: "MASTER", Score: 1000000},
+				},
+				New:            []ChartConstantResearchChart{},
+				BestCandidates: []ChartConstantResearchChart{},
+				NewCandidates:  []ChartConstantResearchChart{},
 			},
 		},
 	}

@@ -94,7 +94,7 @@ func (u *temporaryPlayerDataUsecase) Commit(ctx context.Context, input CommitTem
 
 	// クライアント切断後も予約の解除・削除を確実に行うため、キャンセルを伝播させないcontextを使う。
 	finishCtx := context.WithoutCancel(ctx)
-	payload, err := u.decodePayload(entry.Payload)
+	payload, err := u.decodePayload(ctx, entry.Payload)
 	if err != nil {
 		// 保存本文が読めない状態は再送しても変わらないため、予約を解除せずに破棄する。
 		if deleteErr := u.repo.Delete(finishCtx, u.exec, input.UploadToken); deleteErr != nil && !errors.Is(deleteErr, domainrepo.ErrTemporaryPlayerDataNotFound) {

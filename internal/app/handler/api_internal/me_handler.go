@@ -8,18 +8,14 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"io"
 	"log/slog"
 	"net/http"
 
 	"github.com/chunisupport/chunisupport-api/internal/app/apierror"
 	dto_internal "github.com/chunisupport/chunisupport-api/internal/dto/api_internal"
+	"github.com/chunisupport/chunisupport-api/internal/info"
 	"github.com/chunisupport/chunisupport-api/internal/usecase"
 	"github.com/labstack/echo/v5"
-)
-
-const (
-	maxPlayerDataPayloadSize = 5 * 1024 * 1024
 )
 
 // MeHandler は認証済みユーザー向けエンドポイントを扱います。
@@ -86,16 +82,15 @@ func (h *MeHandler) RegisterData(c *echo.Context) error {
 
 	format := c.QueryParam("format")
 
-	limitedReader := io.LimitReader(c.Request().Body, maxPlayerDataPayloadSize+1)
-	raw, err := io.ReadAll(limitedReader)
+	raw, exceeded, err := readAllWithMaxBytes(c.Request().Body, info.PlayerDataMaxBytes)
 	if err != nil {
 		return apierror.ErrBadRequest.WithInternal(err)
 	}
+	if exceeded {
+		return apierror.ErrPayloadTooLarge
+	}
 	if len(raw) == 0 {
 		return apierror.ErrBadRequest
-	}
-	if len(raw) > maxPlayerDataPayloadSize {
-		return apierror.ErrPayloadTooLarge
 	}
 
 	var jsonData []byte
@@ -105,12 +100,11 @@ func (h *MeHandler) RegisterData(c *echo.Context) error {
 		jsonData = raw
 		hash = sha256.Sum256(raw)
 	} else {
-		decompressed, err := decodeAndDecompressGzipBase64(raw)
+		decompressed, exceeded, err := decodeAndDecompressGzipBase64(raw)
 		if err != nil {
 			return apierror.ErrBadRequest.WithInternal(err)
 		}
-
-		if len(decompressed) > maxPlayerDataPayloadSize {
+		if exceeded {
 			return apierror.ErrPayloadTooLarge
 		}
 
@@ -155,26 +149,20 @@ func (h *MeHandler) DeletePlayerData(c *echo.Context) error {
 }
 
 // decodeAndDecompressGzipBase64 はbase64エンコードされたgzip圧縮データをデコード・解凍します。
-func decodeAndDecompressGzipBase64(data []byte) ([]byte, error) {
+// 圧縮爆弾によるメモリ枯渇を防ぐため、解凍後が上限を超えたら読むのをやめて exceeded を返します。
+func decodeAndDecompressGzipBase64(data []byte) (decompressed []byte, exceeded bool, err error) {
 	decoded := make([]byte, base64.StdEncoding.DecodedLen(len(data)))
 	n, err := base64.StdEncoding.Decode(decoded, data)
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	decoded = decoded[:n]
 
 	gzipReader, err := gzip.NewReader(bytes.NewReader(decoded))
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
 	defer gzipReader.Close()
 
-	// io.LimitReaderで解凍後サイズを制限し、圧縮爆弾によるメモリ枯渇を防止
-	limitedReader := io.LimitReader(gzipReader, int64(maxPlayerDataPayloadSize)+1)
-	decompressed, err := io.ReadAll(limitedReader)
-	if err != nil {
-		return nil, err
-	}
-
-	return decompressed, nil
+	return readAllWithMaxBytes(gzipReader, info.PlayerDataMaxBytes)
 }

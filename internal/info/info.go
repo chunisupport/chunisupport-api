@@ -181,14 +181,17 @@ const (
 	// ClientIPv6PrefixBits はIPv6の送信元を1つとして数えるプレフィックス長です。
 	ClientIPv6PrefixBits = 64
 
-	TempDataTTL                  = 5 * time.Minute
-	TempDataMaxCompressedBytes   = 512000
-	TempDataMaxUncompressedBytes = 5 * 1024 * 1024
-	TempDataMaxEntriesPerIP      = 3
-	DefaultTempDataMaxTotalMB    = 64
-	TempDataRateLimitPerMin      = 30
-	TempDataRateLimitWindow      = 1 * time.Minute
-	ExternalCORSAllowOrigin      = "https://new.chunithm-net.com"
+	TempDataTTL                = 5 * time.Minute
+	TempDataMaxCompressedBytes = 512000
+	TempDataMaxEntriesPerIP    = 3
+	DefaultTempDataMaxTotalMB  = 64
+	TempDataRateLimitPerMin    = 30
+	TempDataRateLimitWindow    = 1 * time.Minute
+	ExternalCORSAllowOrigin    = "https://new.chunithm-net.com"
+
+	// PlayerDataMaxBytes は直接登録と一時保存で共通の、プレイヤーデータJSON（展開後）の上限です。
+	// 経路によって受け付ける大きさが食い違わないよう、1か所で定めます。
+	PlayerDataMaxBytes = 5 * 1024 * 1024
 
 	// セキュリティヘッダー
 	// APIはJSONだけを返し、HTMLとして描画・埋め込みされることがないため、最も制限の強い値を使います。
