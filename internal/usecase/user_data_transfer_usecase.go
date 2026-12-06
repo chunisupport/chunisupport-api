@@ -56,11 +56,9 @@ type userDataTransferUsecase struct {
 	goalValidator UserDataTransferGoalValidator
 }
 
-func NewUserDataTransferUsecase(codec UserDataTransferCodec, repo repository.UserDataTransferRepository, goalValidators ...UserDataTransferGoalValidator) UserDataTransferUsecase {
-	var goalValidator UserDataTransferGoalValidator
-	if len(goalValidators) > 0 {
-		goalValidator = goalValidators[0]
-	}
+// NewUserDataTransferUsecase は UserDataTransferUsecase を生成します。
+// 目標はDB側で検証しないため、渡し忘れで検証が黙って飛ばないよう goalValidator を必須にしています。
+func NewUserDataTransferUsecase(codec UserDataTransferCodec, repo repository.UserDataTransferRepository, goalValidator UserDataTransferGoalValidator) UserDataTransferUsecase {
 	return &userDataTransferUsecase{codec: codec, repo: repo, goalValidator: goalValidator}
 }
 
@@ -94,7 +92,7 @@ func (u *userDataTransferUsecase) Validate(ctx context.Context, userID int, enco
 	if err != nil {
 		return nil, err
 	}
-	if len(unresolved) == 0 && u.goalValidator != nil {
+	if len(unresolved) == 0 {
 		if err := u.goalValidator.ValidateTransferredGoals(ctx, snapshot.Goals); err != nil {
 			return nil, err
 		}
@@ -129,10 +127,8 @@ func (u *userDataTransferUsecase) Import(ctx context.Context, userID int, encode
 	if err != nil {
 		return nil, err
 	}
-	if u.goalValidator != nil {
-		if err := u.goalValidator.ValidateTransferredGoals(ctx, snapshot.Goals); err != nil {
-			return nil, err
-		}
+	if err := u.goalValidator.ValidateTransferredGoals(ctx, snapshot.Goals); err != nil {
+		return nil, err
 	}
 	playerID, err := u.repo.ImportSnapshot(ctx, userID, snapshot)
 	if err != nil {
