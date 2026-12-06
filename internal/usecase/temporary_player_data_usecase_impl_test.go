@@ -94,7 +94,7 @@ func (s *stubPlayerDataUsecase) GetRecentUpdates(_ context.Context, _ *entity.Us
 func (s *stubPlayerDataUsecase) Delete(_ context.Context, _ *entity.User) error { return nil }
 
 // decodeTestTemporaryPayload は保存形式の詳細に依存せずユースケースを検証するためのデコーダです。
-func decodeTestTemporaryPayload(stored []byte) (*PlayerDataPayload, error) {
+func decodeTestTemporaryPayload(_ context.Context, stored []byte) (*PlayerDataPayload, error) {
 	var payload PlayerDataPayload
 	if err := json.Unmarshal(stored, &payload); err != nil {
 		return nil, err

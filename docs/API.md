@@ -81,8 +81,8 @@ JSONボディを受け取るエンドポイントは、原則として `BindStri
 
 例外:
 
-- `POST /internal/me/register-data`: 公式エクスポートJSONの前方互換のため、未知フィールドは無視します。
-- `POST /internal/player-data/temp`: 受付時はJSONをデコードしないため、構文不正でも 201 を返します。デコードは `POST /internal/player-data/commit` の実行時に行い、未知フィールドは無視、構文不正は 400 です。
+- `POST /internal/me/register-data`: 公式エクスポートJSONの前方互換のため、未知フィールドは無視し、フィールド名を警告ログに記録します。
+- `POST /internal/player-data/temp`: 受付時はJSONをデコードしないため、構文不正でも 201 を返します。デコードは `POST /internal/player-data/commit` の実行時に行い、未知フィールドは直接登録と同じく無視して警告ログに記録し、構文不正は 400 です。
 - `POST /internal/me/data-transfer/validate` と `POST /internal/me/data-transfer/import`: 移行ファイル本体を受け取り、未知フィールドの拒否は専用コーデック側で行います。
 - `DELETE /internal/me/locked-songs/:id`: JSONボディではなく path / query をバインドします。
 
