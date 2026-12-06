@@ -2073,7 +2073,7 @@ friend_played = both_played + friend_only_played
   - デフォルト（クエリパラメータなし）: `application/octet-stream` または `text/plain`（base64+gzip形式）
   - `?format=json`: `application/json`（デバッグ用、通常は使用しない）
 - **レートリミット**: ユーザーIDベースで30秒に1回
-- **制限**: リクエストボディ最大5MB（圧縮前のJSONデータに対して適用）。空ボディや余分なデータは 400。ファイルサイズ超過で 413。
+- **制限**: リクエストボディ最大5MiB（圧縮前のJSONデータに対して適用）。空ボディや余分なデータは 400。ファイルサイズ超過で 413。
 - **リクエストボディ**: 
   - **デフォルト形式（推奨）**: JSONデータをgzip圧縮後、base64エンコードした文字列
   - **デバッグ形式（`?format=json`）**: `PlayerDataPayload` 構造に準拠した生JSON。ブックマークレットが収集するプレイヤーデータと同じ形式です。
@@ -2529,7 +2529,7 @@ curl -X POST \
   - 400 Bad Request (`bad_request` / `resource_not_found`): JSON構文不備・楽曲マスタ未登録など
   - 401 Unauthorized (`missing_token` / `invalid_token`): Bearerトークン欠如または無効
   - 409 Conflict (`conflict`): 別ユーザーのプレイヤーデータと競合
-  - 413 Request Entity Too Large (`payload_too_large`): ボディサイズ5MB超過
+  - 413 Request Entity Too Large (`payload_too_large`): ボディサイズ5MiB超過
   - 422 Unprocessable Entity (`validation_failed`): バリデーションエラー（スコア範囲外など）
 
 ---
