@@ -31,7 +31,8 @@ import (
 
 type mockTemporaryPlayerDataUsecase struct{ mock.Mock }
 
-const expectedTempDataMaxUncompressedBytes = 5 * 1024 * 1024
+// 展開後のプレイヤーデータJSONの上限の仕様値（バイト）。info.PlayerDataMaxBytes と一致すること。
+const expectedPlayerDataMaxBytes = 5 * 1024 * 1024
 
 // 圧縮本文サイズ上限の仕様値（バイト）。info.TempDataMaxCompressedBytes と一致すること。
 const expectedTempDataMaxCompressedBytes = 512000
@@ -272,8 +273,8 @@ func TestTemporaryPlayerDataHandler_CreateTemporaryData_解凍後JSONが5MiBな�
 	mockUC := new(mockTemporaryPlayerDataUsecase)
 	h := NewTemporaryPlayerDataHandler(mockUC)
 
-	require.Equal(t, expectedTempDataMaxUncompressedBytes, info.PlayerDataMaxBytes)
-	body := gzipTemporaryPlayerDataJSONWithSize(t, expectedTempDataMaxUncompressedBytes)
+	require.Equal(t, expectedPlayerDataMaxBytes, info.PlayerDataMaxBytes)
+	body := gzipTemporaryPlayerDataJSONWithSize(t, expectedPlayerDataMaxBytes)
 	req := httptest.NewRequest(http.MethodPost, "/internal/player-data/temp", bytes.NewReader(body))
 	req.Header.Set(echo.HeaderContentEncoding, "gzip")
 	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
@@ -296,7 +297,7 @@ func TestTemporaryPlayerDataHandler_CreateTemporaryData_解凍後JSONが5MiBよ�
 	e := echo.New()
 	h := NewTemporaryPlayerDataHandler(new(mockTemporaryPlayerDataUsecase))
 
-	body := gzipTemporaryPlayerDataJSONWithSize(t, expectedTempDataMaxUncompressedBytes+1)
+	body := gzipTemporaryPlayerDataJSONWithSize(t, expectedPlayerDataMaxBytes+1)
 	req := httptest.NewRequest(http.MethodPost, "/internal/player-data/temp", bytes.NewReader(body))
 	req.Header.Set(echo.HeaderContentEncoding, "gzip")
 	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
@@ -543,7 +544,7 @@ func TestDecodeTemporaryPlayerDataPayload_不正な保存本文はエラー(t *t
 	}{
 		{name: "JSONとして壊れている", stored: gzipBytes(t, []byte(`{"name":"TEST"`))},
 		{name: "gzipではない", stored: []byte(`{"name":"TEST"}`)},
-		{name: "展開後サイズが上限を超える", stored: gzipTemporaryPlayerDataJSONWithSize(t, expectedTempDataMaxUncompressedBytes+1)},
+		{name: "展開後サイズが上限を超える", stored: gzipTemporaryPlayerDataJSONWithSize(t, expectedPlayerDataMaxBytes+1)},
 	}
 
 	for _, tt := range tests {
