@@ -186,6 +186,10 @@ var (
 	ErrChartStatsBatchAlreadyRunning = New(CodeChartStatsBatchAlreadyRunning, http.StatusConflict)
 	ErrChartStatsBatchJobNotFound    = New(CodeChartStatsBatchJobNotFound, http.StatusNotFound)
 	ErrInvalidChartStatsBatchJobID   = New(CodeInvalidChartStatsBatchJobID, http.StatusBadRequest)
+
+	ErrPlayerDataBatchAlreadyRunning = New(CodePlayerDataBatchAlreadyRunning, http.StatusConflict)
+	ErrPlayerDataBatchJobNotFound    = New(CodePlayerDataBatchJobNotFound, http.StatusNotFound)
+	ErrInvalidPlayerDataBatchJobID   = New(CodeInvalidPlayerDataBatchJobID, http.StatusBadRequest)
 )
 
 // ErrorResponse はエラーレスポンスの構造体です

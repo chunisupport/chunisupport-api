@@ -136,4 +136,9 @@ const (
 	CodeChartStatsBatchAlreadyRunning = "chart_stats_batch_already_running"
 	CodeChartStatsBatchJobNotFound    = "chart_stats_batch_job_not_found"
 	CodeInvalidChartStatsBatchJobID   = "invalid_chart_stats_batch_job_id"
+
+	// プレイヤーデータ再計算バッチ関連エラー
+	CodePlayerDataBatchAlreadyRunning = "player_data_batch_already_running"
+	CodePlayerDataBatchJobNotFound    = "player_data_batch_job_not_found"
+	CodeInvalidPlayerDataBatchJobID   = "invalid_player_data_batch_job_id"
 )

@@ -106,4 +106,7 @@ var (
 
 	// ErrChartStatsBatchJobNotFound は譜面統計バッチジョブが見つからない場合に返されます。
 	ErrChartStatsBatchJobNotFound = errors.New("chart stats batch job not found")
+
+	// ErrPlayerDataBatchJobNotFound はプレイヤーデータ再計算バッチジョブが見つからない場合に返されます。
+	ErrPlayerDataBatchJobNotFound = errors.New("player data batch job not found")
 )

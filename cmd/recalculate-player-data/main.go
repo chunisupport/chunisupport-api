@@ -6,10 +6,8 @@ import (
 	"os"
 	"os/signal"
 	"syscall"
-	"time"
 
 	"github.com/chunisupport/chunisupport-api/internal/config"
-	"github.com/chunisupport/chunisupport-api/internal/info"
 	"github.com/chunisupport/chunisupport-api/internal/infra/db"
 	"github.com/chunisupport/chunisupport-api/internal/infra/logger"
 	infrarepo "github.com/chunisupport/chunisupport-api/internal/infra/repository"
@@ -41,41 +39,24 @@ func run() int {
 		return 1
 	}
 	defer database.Close()
-	lock, acquired, err := db.NewAdvisoryLockProvider(database).TryAcquire(ctx, info.PlayerDataBatchLockName)
+	// 管理画面と同じジョブとして記録し、実行履歴に CLI からの実行も残す
+	jobUsecase := usecase.NewPlayerDataBatchJobUsecase(
+		ctx,
+		db.NewAdvisoryLockProvider(database),
+		infrarepo.NewPlayerDataBatchJobRepository(database),
+		usecase.NewPlayerDataRecalculationBatchUsecase(infrarepo.NewPlayerDataBatchRepository(database)),
+	)
+	acquired, err := jobUsecase.RunFromCLI(ctx)
+	// 停止シグナルによる中断は処理済みのプレイヤーが確定しており次回に続きを再計算できるため、正常終了として扱う
+	if ctx.Err() != nil {
+		return 0
+	}
 	if err != nil {
-		slog.Error("バッチロックの取得に失敗しました", "error", err)
+		slog.Error("プレイヤーデータ再計算バッチに失敗しました", "error", err)
 		return 1
 	}
 	if !acquired {
 		slog.Info("別のプレイヤーデータ再計算バッチが実行中のためスキップします")
-		return 0
-	}
-	defer func() {
-		releaseCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-		defer cancel()
-		if err := lock.Release(releaseCtx); err != nil {
-			slog.Error("バッチロックの解放に失敗しました", "error", err)
-		}
-	}()
-	batchUsecase := usecase.NewPlayerDataRecalculationBatchUsecase(infrarepo.NewPlayerDataBatchRepository(database))
-	start := time.Now()
-	result, executeErr := batchUsecase.Execute(ctx)
-	slog.Info("プレイヤーデータ再計算バッチを終了しました",
-		"started_at", result.StartedAt, "operational_date", result.OperationalDate.Format(time.DateOnly),
-		"current_version", result.CurrentVersion, "master_fingerprint", result.MasterFingerprint.String(),
-		"upper_bound_player_id", result.UpperBoundPlayerID,
-		"processed", result.Processed, "success", result.Success, "current_preserved", result.CurrentPreserved,
-		"current_broken_rebuilt", result.CurrentBrokenRebuilt, "legacy_rebuilt", result.LegacyRebuilt,
-		"slots_unchanged", result.SlotsUnchanged,
-		"conflict_skipped", result.ConflictSkipped,
-		"deleted_skipped", result.DeletedSkipped, "failed", result.Failed,
-		"last_player_id", result.LastPlayerID, "duration", time.Since(start))
-	if ctx.Err() != nil {
-		return 0
-	}
-	if executeErr != nil {
-		slog.Error("プレイヤーデータ再計算バッチに失敗しました", "error", executeErr)
-		return 1
 	}
 	return 0
 }

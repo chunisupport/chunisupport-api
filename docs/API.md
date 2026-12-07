@@ -278,6 +278,8 @@ Content-Type: application/json
 | `/internal/admin/song-batch/jobs/:id` | GET | Firebase Bearer (ADMIN+) | 楽曲バッチジョブの状態取得 |
 | `/internal/admin/chart-stats-batch/jobs` | GET / POST | Firebase Bearer (ADMIN+) | 譜面統計バッチの実行履歴取得・実行 |
 | `/internal/admin/chart-stats-batch/jobs/:id` | GET | Firebase Bearer (ADMIN+) | 譜面統計バッチジョブの状態取得 |
+| `/internal/admin/player-data-batch/jobs` | GET / POST | Firebase Bearer (ADMIN+) | プレイヤーデータ再計算バッチの実行履歴取得・実行 |
+| `/internal/admin/player-data-batch/jobs/:id` | GET | Firebase Bearer (ADMIN+) | プレイヤーデータ再計算バッチジョブの状態取得 |
 | `/internal/me` | GET | Firebase Bearer | 自身のユーザー情報 |
 | `/internal/me/privacy` | PUT | Firebase Bearer | 非公開設定更新 |
 | `/internal/me` | DELETE | Firebase Bearer + X-Reauth-Token | アカウント物理削除 |
@@ -1028,6 +1030,44 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 - **主なエラー**:
   - 400 Bad Request (`invalid_chart_stats_batch_job_id`): `id` が UUID 形式でない
   - 404 Not Found (`chart_stats_batch_job_not_found`): ジョブが存在しない
+
+### プレイヤーデータ再計算バッチ `/internal/admin/player-data-batch/jobs`
+
+プレイヤーデータ再計算バッチ（`cmd/recalculate-player-data` と同じ処理）を管理画面から実行し、実行履歴を確認します。最新マスタに基づいて全プレイヤーの Rating と OVER POWER を再計算します。楽曲の削除・復活や譜面定数の変更を、日次の定期実行を待たずに反映するときに使います。
+
+- **認証**: Firebase Bearer（ADMINのみ）
+- **レスポンスヘッダー**: `Cache-Control: no-store`
+
+#### POST `/internal/admin/player-data-batch/jobs`
+
+プレイヤーデータ再計算バッチの実行を受け付けます。全プレイヤーの再計算には時間がかかるため、API プロセス内でバックグラウンド実行し、開始したジョブを 202 Accepted で返します。結果は `GET` で確認してください。
+
+実行条件はないため、リクエストボディは不要です（送信しても参照しません）。
+
+- CLI（cron）と同じ MySQL アドバイザリロックを使うため、CLI・管理画面のどちらかで再計算バッチが実行中の場合は受け付けません。
+- 再計算はプレイヤー単位のトランザクションで確定するため、実行中は再計算済みのプレイヤーと未処理のプレイヤーが混在します。
+- マスタが前回の再計算から変わっていないプレイヤーは処理を省略します。
+- 譜面統計・コース統計・ベスト枠採用率のレーティング帯は再計算後の Rating を使うため、再計算が完了してから譜面統計バッチを実行してください。
+- API の停止時に実行中だったジョブはキャンセルされて `INTERRUPTED` になります。停止処理が始まった後の要求は 503 Service Unavailable (`service_unavailable`) で拒否します。
+- **主なエラー**:
+  - 409 Conflict (`player_data_batch_already_running`): 再計算バッチが実行中
+  - 503 Service Unavailable (`service_unavailable`): API の停止処理中
+
+#### GET `/internal/admin/player-data-batch/jobs`
+
+開始日時の新しい順に実行履歴を返します（最大50件）。CLI（cron）から実行したものも含みます。実行履歴は最新50件だけを保持し、新しいジョブを記録した時点でそれより古いジョブを削除します。
+
+レスポンスの形式とフィールドは [譜面統計バッチの実行履歴](#get-internaladminchart-stats-batchjobs) と同じです。
+
+`FAILED` は一部のプレイヤーの再計算に失敗したか、マスタや対象プレイヤーの取得など処理の途中で失敗したことを表します。`FAILED`・`INTERRUPTED` のどちらでも、それまでに再計算したプレイヤーの更新は確定済みです。未処理のプレイヤーは次の実行で再計算されます。
+
+#### GET `/internal/admin/player-data-batch/jobs/:id`
+
+指定したジョブを `GET /internal/admin/player-data-batch/jobs` の要素と同じ形式で返します。
+
+- **主なエラー**:
+  - 400 Bad Request (`invalid_player_data_batch_job_id`): `id` が UUID 形式でない
+  - 404 Not Found (`player_data_batch_job_not_found`): ジョブが存在しない
 
 ---
 

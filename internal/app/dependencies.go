@@ -70,6 +70,7 @@ type Handlers struct {
 	AdminAppAnnouncement         *api_internal.AdminAppAnnouncementHandler
 	SongBatch                    *api_internal.SongBatchHandler
 	ChartStatsBatch              *api_internal.ChartStatsBatchHandler
+	PlayerDataBatch              *api_internal.PlayerDataBatchHandler
 	// 外部API v1 用ハンドラ
 	V1Song        *api_v1.V1SongHandler
 	V1Worldsend   *api_v1.V1WorldsendHandler
@@ -228,6 +229,12 @@ func buildRouterDependencies(startupCtx, ctx context.Context, db *sqlx.DB, cfg c
 		usecase.NewChartStatsBatchUsecase(infra.NewChartStatsBatchRepository(db)),
 		scorePercentileProvider,
 	)
+	playerDataBatchJobUsecase := usecase.NewPlayerDataBatchJobUsecase(
+		ctx,
+		infradb.NewAdvisoryLockProvider(db),
+		infra.NewPlayerDataBatchJobRepository(db),
+		usecase.NewPlayerDataRecalculationBatchUsecase(infra.NewPlayerDataBatchRepository(db)),
+	)
 
 	// 許可ホストはフロントの CORS オリジンだけを使う。
 	// 外部サイト向けに追加する new.chunithm-net.com はログイン画面のホストではない。
@@ -287,6 +294,7 @@ func buildRouterDependencies(startupCtx, ctx context.Context, db *sqlx.DB, cfg c
 		AdminAppAnnouncement:         api_internal.NewAdminAppAnnouncementHandler(usecase.NewAdminAppAnnouncementUsecase(appAnnouncementRepo, tm)),
 		SongBatch:                    api_internal.NewSongBatchHandler(songBatchJobUsecase),
 		ChartStatsBatch:              api_internal.NewChartStatsBatchHandler(chartStatsBatchJobUsecase),
+		PlayerDataBatch:              api_internal.NewPlayerDataBatchHandler(playerDataBatchJobUsecase),
 		V1Song:                       api_v1.NewV1SongHandler(songUsecase, chartStatsUsecase, masterCache, staticMasterCache),
 		V1Worldsend:                  api_v1.NewV1WorldsendHandler(worldsendUsecase, masterCache),
 		V1User:                       api_v1.NewV1UserHandler(v1UserUsecase),
@@ -305,7 +313,7 @@ func buildRouterDependencies(startupCtx, ctx context.Context, db *sqlx.DB, cfg c
 		firebaseAuthenticatorReadOptimized: firebaseAuthUsecaseReadOptimized,
 		apiTokenUsecase:                    apiTokenUsecase,
 		maintenanceStateProvider:           systemMaintenanceUsecase,
-		batchJobs:                          []backgroundBatchJobs{songBatchJobUsecase, chartStatsBatchJobUsecase},
+		batchJobs:                          []backgroundBatchJobs{songBatchJobUsecase, chartStatsBatchJobUsecase, playerDataBatchJobUsecase},
 		songCatalogProvider:                songCatalogProvider,
 		scorePercentileProvider:            scorePercentileProvider,
 	}, nil

@@ -380,6 +380,20 @@ CREATE TABLE `player_course_records` (
   CONSTRAINT `fk_player_course_records_player` FOREIGN KEY (`player_id`) REFERENCES `players` (`id`) ON DELETE CASCADE,
   CONSTRAINT `chk_player_course_records_score` CHECK ((`score` between 0 and 3030000))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE `player_data_batch_jobs` (
+  `id` binary(16) NOT NULL,
+  `trigger_type` varchar(16) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `status` varchar(32) COLLATE utf8mb4_unicode_ci NOT NULL,
+  `requested_by_user_id` int unsigned DEFAULT NULL,
+  `started_at` datetime(6) NOT NULL,
+  `finished_at` datetime(6) DEFAULT NULL,
+  `error_message` varchar(1000) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  PRIMARY KEY (`id`),
+  KEY `fk_player_data_batch_jobs_requested_by_user` (`requested_by_user_id`),
+  KEY `idx_player_data_batch_jobs_started_at` (`started_at`),
+  KEY `idx_player_data_batch_jobs_status` (`status`),
+  CONSTRAINT `fk_player_data_batch_jobs_requested_by_user` FOREIGN KEY (`requested_by_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE `player_favorite_songs` (
   `player_id` int unsigned NOT NULL,
   `song_id` int unsigned NOT NULL,

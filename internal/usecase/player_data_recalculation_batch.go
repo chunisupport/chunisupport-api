@@ -85,8 +85,9 @@ func (u *PlayerDataRecalculationBatchUsecase) Execute(ctx context.Context) (Play
 	}
 	afterID := 0
 	for {
+		// 中断を完了と区別できるよう、キャンセルはエラーとして返す（処理済みのプレイヤーは確定済み）
 		if err := ctx.Err(); err != nil {
-			return result, nil
+			return result, err
 		}
 		keys, err := u.repository.ListPlayerKeys(ctx, afterID, snapshot.UpperBound, playerDataBatchPageSize, prepared.fingerprint)
 		if err != nil {
@@ -96,8 +97,8 @@ func (u *PlayerDataRecalculationBatchUsecase) Execute(ctx context.Context) (Play
 			break
 		}
 		for _, key := range keys {
-			if ctx.Err() != nil {
-				return result, nil
+			if err := ctx.Err(); err != nil {
+				return result, err
 			}
 			result.Processed++
 			result.LastPlayerID = key.ID
@@ -115,6 +116,10 @@ func (u *PlayerDataRecalculationBatchUsecase) Execute(ctx context.Context) (Play
 				return update, err
 			})
 			if processErr != nil {
+				// 中断で途中まで進んだプレイヤーはロールバック済みのため、失敗ではなく中断として返す
+				if err := ctx.Err(); err != nil {
+					return result, err
+				}
 				slog.ErrorContext(ctx, "プレイヤーデータの再計算に失敗しました",
 					"player_id", key.ID,
 					"rebuild_reason", playerRebuildReason(isCurrent, currentBroken, lastPlayedAt),

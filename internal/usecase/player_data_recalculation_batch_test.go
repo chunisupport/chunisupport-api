@@ -738,6 +738,7 @@ type batchRepositoryStub struct {
 	data            map[int]repository.PlayerBatchData
 	updates         map[int]repository.PlayerBatchUpdate
 	afterBuildErr   error
+	onProcess       func()
 }
 
 func (s *batchRepositoryStub) LoadSnapshot(_ context.Context, operationalDate time.Time) (repository.PlayerDataMasterSnapshot, error) {
@@ -761,6 +762,9 @@ func (s *batchRepositoryStub) ListPlayerKeys(_ context.Context, afterID, _ int, 
 }
 
 func (s *batchRepositoryStub) ProcessPlayer(_ context.Context, key repository.PlayerBatchKey, buildUpdate func(repository.PlayerBatchData) (repository.PlayerBatchUpdate, error)) (repository.PlayerBatchProcessStatus, error) {
+	if s.onProcess != nil {
+		s.onProcess()
+	}
 	update, err := buildUpdate(s.data[key.ID])
 	if err != nil {
 		return repository.PlayerBatchUpdated, err
@@ -826,4 +830,51 @@ func TestPrepareBatchSnapshot_非数値の公式IDを持つ楽曲のIDが負数�
 
 	// Then: 符号なしへの変換前にエラーで止める
 	assert.ErrorContains(t, err, "楽曲IDが負数")
+}
+
+// 管理画面のジョブが中断を成功と記録しないよう、キャンセルされた実行はエラーで返す。
+func TestPlayerDataRecalculationBatchUsecase_キャンセルされた場合はエラーを返す(t *testing.T) {
+	// Given
+	jst := time.FixedZone("Asia/Tokyo", 9*60*60)
+	repo := &batchRepositoryStub{
+		snapshot: batchSnapshotForSlotTest(2),
+		keys:     []repository.PlayerBatchKey{{ID: 1}},
+		data:     map[int]repository.PlayerBatchData{1: {ID: 1}},
+	}
+	usecase := NewPlayerDataRecalculationBatchUsecase(repo)
+	usecase.now = func() time.Time { return time.Date(2026, 7, 6, 12, 0, 0, 0, jst) }
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	// When
+	result, err := usecase.Execute(ctx)
+
+	// Then
+	assert.ErrorIs(t, err, context.Canceled)
+	assert.Zero(t, result.Processed)
+}
+
+// 中断のたびに無関係な失敗ログと失敗件数が増えないよう、処理中のキャンセルは失敗として数えない。
+func TestPlayerDataRecalculationBatchUsecase_処理中のキャンセルは失敗として数えない(t *testing.T) {
+	// Given
+	jst := time.FixedZone("Asia/Tokyo", 9*60*60)
+	ctx, cancel := context.WithCancel(context.Background())
+	t.Cleanup(cancel)
+	repo := &batchRepositoryStub{
+		snapshot:      batchSnapshotForSlotTest(2),
+		keys:          []repository.PlayerBatchKey{{ID: 1}, {ID: 2}},
+		data:          map[int]repository.PlayerBatchData{1: {ID: 1}, 2: {ID: 2}},
+		afterBuildErr: context.Canceled,
+		onProcess:     cancel,
+	}
+	usecase := NewPlayerDataRecalculationBatchUsecase(repo)
+	usecase.now = func() time.Time { return time.Date(2026, 7, 6, 12, 0, 0, 0, jst) }
+
+	// When
+	result, err := usecase.Execute(ctx)
+
+	// Then
+	assert.ErrorIs(t, err, context.Canceled)
+	assert.Zero(t, result.Failed)
+	assert.Equal(t, 1, result.Processed)
 }

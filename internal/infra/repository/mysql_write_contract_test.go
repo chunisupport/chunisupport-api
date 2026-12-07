@@ -109,3 +109,26 @@ func TestChartStatsBatchJobMySQL_同値の保存も既存行として扱う(t *t
 	require.NoError(t, db.Get(&count, "SELECT COUNT(*) FROM chart_stats_batch_jobs"))
 	assert.Equal(t, 1, count)
 }
+
+func TestPlayerDataBatchJobMySQL_同値の保存も既存行として扱う(t *testing.T) {
+	db := mysqltest.NewDatabase(t, "")
+	repo := NewPlayerDataBatchJobRepository(db)
+	ctx := context.Background()
+	startedAt := time.Date(2026, 11, 12, 0, 0, 0, 0, time.UTC)
+	job := entity.StartPlayerDataBatchJobFromCLI(uuid.NewV4(), startedAt)
+	require.NoError(t, repo.Save(ctx, job))
+
+	// clientFoundRowsが無効なら、同値UPDATEを0件と誤認して主キー重複になる。
+	require.NoError(t, repo.Save(ctx, job))
+	actual, err := repo.FindByID(ctx, job.ID())
+	require.NoError(t, err)
+	assert.Equal(t, job, actual)
+	require.NoError(t, job.Complete(startedAt.Add(time.Minute)))
+	require.NoError(t, repo.Save(ctx, job))
+	actual, err = repo.FindByID(ctx, job.ID())
+	require.NoError(t, err)
+	assert.Equal(t, job, actual)
+	var count int
+	require.NoError(t, db.Get(&count, "SELECT COUNT(*) FROM player_data_batch_jobs"))
+	assert.Equal(t, 1, count)
+}

@@ -265,6 +265,9 @@ func registerInternalAdminRoutes(internal *echo.Group, handlers *Handlers, mw in
 	adminGroup.GET("/chart-stats-batch/jobs", handlers.ChartStatsBatch.List)
 	adminGroup.POST("/chart-stats-batch/jobs", handlers.ChartStatsBatch.Start)
 	adminGroup.GET("/chart-stats-batch/jobs/:id", handlers.ChartStatsBatch.Get)
+	adminGroup.GET("/player-data-batch/jobs", handlers.PlayerDataBatch.List)
+	adminGroup.POST("/player-data-batch/jobs", handlers.PlayerDataBatch.Start)
+	adminGroup.GET("/player-data-batch/jobs/:id", handlers.PlayerDataBatch.Get)
 
 	honorsGroup := internal.Group("/honors")
 	honorsGroup.Use(mw.firebaseAuthStrict, mw.requireAdmin)
