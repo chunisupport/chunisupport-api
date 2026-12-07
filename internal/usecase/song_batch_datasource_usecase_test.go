@@ -61,6 +61,10 @@ func TestSongBatchDatasourceUsecase_Update(t *testing.T) {
 			want: &entity.SongBatchDatasource{Type: songbatch.DataSourceMainframe, Enabled: true, Location: "old-sheet", UpdatedAt: before},
 		},
 		{
+			name: "未設定の取得先を空のまま保存しようとするとエラー", sourceType: songbatch.DataSourceOfficial, enabled: true, location: "",
+			wantErr: entity.ErrSongBatchDatasourceLocationInvalid,
+		},
+		{
 			name: "不正な取得先は保存しない", sourceType: songbatch.DataSourceMainframe, enabled: true, location: "a/b",
 			wantErr: entity.ErrSongBatchDatasourceLocationInvalid,
 		},
@@ -75,7 +79,10 @@ func TestSongBatchDatasourceUsecase_Update(t *testing.T) {
 		t.Run(tt.name, func(t *testing.T) {
 			// Given
 			repo := &songBatchDatasourceRepositoryStub{
-				found:   []*entity.SongBatchDatasource{{Type: songbatch.DataSourceMainframe, Enabled: true, Location: "old-sheet", UpdatedAt: before}},
+				found: []*entity.SongBatchDatasource{
+					{Type: songbatch.DataSourceOfficial, Enabled: true, UpdatedAt: before},
+					{Type: songbatch.DataSourceMainframe, Enabled: true, Location: "old-sheet", UpdatedAt: before},
+				},
 				findErr: tt.findErr,
 				saveErr: tt.saveErr,
 			}

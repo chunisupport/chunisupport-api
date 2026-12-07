@@ -45,7 +45,8 @@ func (u *SongBatchDatasourceUsecase) Update(ctx context.Context, actorUserID int
 	if target == nil {
 		return nil, fmt.Errorf("%w: %s", repository.ErrSongBatchDatasourceNotFound, sourceType)
 	}
-	if target.Enabled == enabled && target.Location == location {
+	// 未設定の取得先に空文字が送られた場合は、内容が同じでも検証に回して拒否します。
+	if target.Location != "" && target.Enabled == enabled && target.Location == location {
 		return target, nil
 	}
 

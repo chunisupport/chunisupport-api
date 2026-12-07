@@ -4,7 +4,9 @@ import (
 	"errors"
 	"net/url"
 	"regexp"
+	"strings"
 	"time"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/songbatch"
@@ -84,6 +86,7 @@ func (d *SongBatchDatasource) Update(enabled bool, location string, updaterUserI
 // validateSongBatchDatasourceLocation は取得先がデータソースの種類に合った形式かを検証します。
 // URLは取得に使えるHTTP(S)の絶対URLだけを許可し、file: などのスキームを受け付けないようにします。
 // 認証情報入りのURLは画面やログに資格情報が残るため拒否します。
+// コピー時に混ざりやすい空白も、取得時まで気づけないため保存時に拒否します。
 // shortcut: 内部ホスト宛てのURLは拒否しない。設定できるのはADMINだけのため許容し、権限を広げるときに宛先制限を足す。
 func validateSongBatchDatasourceLocation(sourceType songbatch.DataSourceType, location string) error {
 	if location == "" || utf8.RuneCountInString(location) > SongBatchDatasourceLocationMaxLength {
@@ -96,7 +99,7 @@ func validateSongBatchDatasourceLocation(sourceType songbatch.DataSourceType, lo
 		return nil
 	}
 	parsed, err := url.Parse(location)
-	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Host == "" || parsed.User != nil {
+	if err != nil || (parsed.Scheme != "https" && parsed.Scheme != "http") || parsed.Hostname() == "" || parsed.User != nil || strings.ContainsFunc(location, unicode.IsSpace) {
 		return ErrSongBatchDatasourceLocationInvalid
 	}
 	return nil

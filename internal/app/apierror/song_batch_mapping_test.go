@@ -56,10 +56,10 @@ func TestFromUsecaseError_楽曲バッチ関連エラー(t *testing.T) {
 			expectedCode:   CodeSongBatchDatasourceNotFound,
 		},
 		{
-			name:           "データソース設定の行がない場合は404",
+			name:           "データソース設定の行がない場合はサーバー側の異常として500",
 			err:            repository.ErrSongBatchDatasourceNotFound,
-			expectedStatus: http.StatusNotFound,
-			expectedCode:   CodeSongBatchDatasourceNotFound,
+			expectedStatus: http.StatusInternalServerError,
+			expectedCode:   CodeInternalError,
 		},
 		{
 			name:           "取得先の形式が不正な場合は400",

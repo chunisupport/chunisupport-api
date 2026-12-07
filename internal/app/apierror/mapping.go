@@ -155,7 +155,7 @@ func FromUsecaseError(err error) *APIError {
 		return ErrSongBatchJobNotFound.WithInternal(err)
 	case errors.Is(err, songbatch.ErrInvalidRunMode):
 		return ErrInvalidSongBatchMode.WithInternal(err)
-	case errors.Is(err, songbatch.ErrInvalidDataSourceType), errors.Is(err, repository.ErrSongBatchDatasourceNotFound):
+	case errors.Is(err, songbatch.ErrInvalidDataSourceType):
 		return ErrSongBatchDatasourceNotFound.WithInternal(err)
 	case errors.Is(err, entity.ErrSongBatchDatasourceLocationInvalid):
 		return ErrInvalidSongBatchDatasourceLocation.WithInternal(err)

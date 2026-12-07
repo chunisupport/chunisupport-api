@@ -65,6 +65,8 @@ func TestSongBatchDatasource_Update(t *testing.T) {
 		{name: "ホストのないURLは拒否する", sourceType: songbatch.DataSourceOfficial, enabled: true, location: "https:///a.json", updater: 10, now: now, wantErr: ErrSongBatchDatasourceLocationInvalid},
 		{name: "スプレッドシートIDに区切り文字は使えない", sourceType: songbatch.DataSourceAdditionalSongs, enabled: true, location: "abc/def", updater: 10, now: now, wantErr: ErrSongBatchDatasourceLocationInvalid},
 		{name: "最大文字数ちょうどの取得先は受け付ける", sourceType: songbatch.DataSourceMainframe, enabled: true, location: strings.Repeat("a", SongBatchDatasourceLocationMaxLength), updater: 10, now: now},
+		{name: "ホスト名のないURLは拒否する", sourceType: songbatch.DataSourceOfficial, enabled: true, location: "https://:8080/a.json", updater: 10, now: now, wantErr: ErrSongBatchDatasourceLocationInvalid},
+		{name: "空白を含むURLは拒否する", sourceType: songbatch.DataSourceOfficial, enabled: true, location: "https://example.com/music.json ", updater: 10, now: now, wantErr: ErrSongBatchDatasourceLocationInvalid},
 		{name: "認証情報を含むURLは拒否する", sourceType: songbatch.DataSourceOfficial, enabled: true, location: "https://user:pass@example.com/music.json", updater: 10, now: now, wantErr: ErrSongBatchDatasourceLocationInvalid},
 		{name: "最大文字数を超える取得先は拒否する", sourceType: songbatch.DataSourceMainframe, enabled: true, location: strings.Repeat("a", SongBatchDatasourceLocationMaxLength+1), updater: 10, now: now, wantErr: ErrSongBatchDatasourceLocationInvalid},
 		{name: "更新者IDが0以下なら拒否する", sourceType: songbatch.DataSourceOfficial, enabled: true, location: "https://example.com/music.json", updater: 0, now: now, wantErr: ErrSongBatchDatasourceUpdaterIDInvalid},
