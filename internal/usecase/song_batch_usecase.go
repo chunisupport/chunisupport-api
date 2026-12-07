@@ -8,6 +8,7 @@ import (
 	"os"
 	"slices"
 
+	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/chunisupport/chunisupport-api/internal/domain/songbatch"
 	"github.com/chunisupport/chunisupport-api/internal/info"
 )
@@ -20,6 +21,7 @@ type SongBatchResult struct {
 
 // SongBatchUsecase は楽曲バッチの取得・検証・統合を実行します。
 type SongBatchUsecase struct {
+	datasources   repository.SongBatchDatasourceRepository
 	resolver      SongBatchDatasourceResolver
 	newDownloader SongBatchDownloaderFactory
 	importer      SongBatchSourceImporter
@@ -32,13 +34,16 @@ type songBatchSourceInput struct {
 }
 
 // NewSongBatchUsecase は SongBatchUsecase を生成します。
+// datasources は管理画面で設定したデータソースの利用有無と取得先で、実行のたびに読み込みます。
 func NewSongBatchUsecase(
+	datasources repository.SongBatchDatasourceRepository,
 	resolver SongBatchDatasourceResolver,
 	newDownloader SongBatchDownloaderFactory,
 	sourceImporter SongBatchSourceImporter,
 	consolidator SongBatchConsolidator,
 ) *SongBatchUsecase {
 	return &SongBatchUsecase{
+		datasources:   datasources,
 		resolver:      resolver,
 		newDownloader: newDownloader,
 		importer:      sourceImporter,
@@ -60,12 +65,17 @@ func (u *SongBatchUsecase) Execute(ctx context.Context, req songbatch.RunRequest
 		}
 	}()
 
-	inputs, warningCount, err := u.inputsFromDownload(ctx, req.Mode, tempDir)
+	plan, locations, err := u.planSources(ctx, req.Mode)
+	if err != nil {
+		return SongBatchResult{}, err
+	}
+
+	inputs, warningCount, err := u.inputsFromDownload(ctx, plan, locations, tempDir)
 	if err != nil {
 		return SongBatchResult{WarningCount: warningCount}, err
 	}
 
-	sources, importWarnings, err := u.importInputs(req.Mode, inputs)
+	sources, importWarnings, err := u.importInputs(plan, inputs)
 	warningCount += importWarnings
 	if err != nil {
 		return SongBatchResult{WarningCount: warningCount}, err
@@ -83,16 +93,37 @@ func (u *SongBatchUsecase) Execute(ctx context.Context, req songbatch.RunRequest
 	return SongBatchResult{WarningCount: warningCount}, nil
 }
 
-func (u *SongBatchUsecase) inputsFromDownload(ctx context.Context, mode songbatch.RunMode, tempDir string) ([]songBatchSourceInput, int, error) {
-	targets := mode.TargetSources()
+// planSources は管理画面のデータソース設定を読み込み、止められたデータソースを除いた取得計画と、取得先を返します。
+// 止めたデータソースは運用者が意図して外したものなので、警告には数えずログだけを残します。
+func (u *SongBatchUsecase) planSources(ctx context.Context, mode songbatch.RunMode) (songbatch.SourcePlan, map[songbatch.DataSourceType]string, error) {
+	datasources, err := u.datasources.FindAll(ctx)
+	if err != nil {
+		return songbatch.SourcePlan{}, nil, fmt.Errorf("failed to load datasource settings: %w", err)
+	}
+	locations := make(map[songbatch.DataSourceType]string, len(datasources))
+	var disabled []songbatch.DataSourceType
+	for _, ds := range datasources {
+		locations[ds.Type] = ds.Location
+		if !ds.Enabled {
+			disabled = append(disabled, ds.Type)
+		}
+	}
+	if len(disabled) > 0 {
+		slog.Info("管理画面で止められているデータソースを除外します", "sources", disabled)
+	}
+	return mode.PlanSources(disabled), locations, nil
+}
+
+func (u *SongBatchUsecase) inputsFromDownload(ctx context.Context, plan songbatch.SourcePlan, locations map[songbatch.DataSourceType]string, tempDir string) ([]songBatchSourceInput, int, error) {
+	targets := plan.Targets()
 	resolved := make(map[songbatch.DataSourceType]SongBatchDatasourceRef, len(targets))
 	toDownload := make([]SongBatchDatasourceRef, 0, len(targets))
 	warningCount := 0
 
 	for _, name := range targets {
-		ds, err := u.resolver.Resolve(name)
+		ds, err := u.resolver.Resolve(name, locations[name])
 		if err != nil {
-			if mode.IsRequired(name) {
+			if plan.IsRequired(name) {
 				return nil, warningCount, fmt.Errorf("required datasource %s failed at resolve stage: %w", name, err)
 			}
 			logComplementaryFailure(name, "resolve", err.Error())
@@ -131,7 +162,7 @@ func (u *SongBatchUsecase) inputsFromDownload(ctx context.Context, mode songbatc
 		if ok && result.Error != "" {
 			reason = result.Error
 		}
-		if mode.IsRequired(name) {
+		if plan.IsRequired(name) {
 			return nil, warningCount, fmt.Errorf("required datasource %s failed at download stage: %s", name, reason)
 		}
 		logComplementaryFailure(name, "download", reason)
@@ -141,7 +172,7 @@ func (u *SongBatchUsecase) inputsFromDownload(ctx context.Context, mode songbatc
 	return inputs, warningCount, nil
 }
 
-func (u *SongBatchUsecase) importInputs(mode songbatch.RunMode, inputs []songBatchSourceInput) ([]songbatch.ImportedSource, int, error) {
+func (u *SongBatchUsecase) importInputs(plan songbatch.SourcePlan, inputs []songBatchSourceInput) ([]songbatch.ImportedSource, int, error) {
 	sources := make([]songbatch.ImportedSource, 0, len(inputs))
 	warningCount := 0
 
@@ -152,7 +183,7 @@ func (u *SongBatchUsecase) importInputs(mode songbatch.RunMode, inputs []songBat
 		}
 		if err != nil {
 			stage := importFailureStage(err)
-			if mode.IsRequired(in.Type) {
+			if plan.IsRequired(in.Type) {
 				return nil, warningCount, fmt.Errorf("required datasource %s failed at %s stage: %w", in.Type, stage, err)
 			}
 			logComplementaryFailure(in.Type, stage, err.Error())
@@ -162,7 +193,7 @@ func (u *SongBatchUsecase) importInputs(mode songbatch.RunMode, inputs []songBat
 		sources = append(sources, songbatch.ImportedSource{Type: in.Type, Data: result.Data})
 	}
 
-	for _, required := range mode.RequiredSources() {
+	for _, required := range plan.Required() {
 		if !slices.ContainsFunc(sources, func(source songbatch.ImportedSource) bool { return source.Type == required }) {
 			return nil, warningCount, fmt.Errorf("required datasource %s is missing after validation", required)
 		}

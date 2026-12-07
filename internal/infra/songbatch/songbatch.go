@@ -4,6 +4,7 @@ package songbatch
 import (
 	apirepo "github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	domainsongbatch "github.com/chunisupport/chunisupport-api/internal/domain/songbatch"
+	infrarepo "github.com/chunisupport/chunisupport-api/internal/infra/repository"
 	"github.com/chunisupport/chunisupport-api/internal/infra/songbatch/consolidation"
 	"github.com/chunisupport/chunisupport-api/internal/infra/songbatch/datasource"
 	"github.com/chunisupport/chunisupport-api/internal/infra/songbatch/importer"
@@ -17,6 +18,7 @@ import (
 // NewSongBatchUsecase は CLI と API で共通の楽曲バッチユースケースを組み立てます。
 func NewSongBatchUsecase(database *sqlx.DB, wikiBaseURL string) *usecase.SongBatchUsecase {
 	return usecase.NewSongBatchUsecase(
+		infrarepo.NewSongBatchDatasourceRepository(database),
 		registry.Resolver{},
 		datasource.NewSongBatchDownloader,
 		importer.NewSourceImporter(),

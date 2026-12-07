@@ -264,6 +264,8 @@ func registerInternalAdminRoutes(internal *echo.Group, handlers *Handlers, mw in
 	adminGroup.GET("/song-batch/jobs/:id", handlers.SongBatch.Get)
 	adminGroup.GET("/song-batch/schedule", handlers.SongBatchScheduleSetting.Get)
 	adminGroup.PUT("/song-batch/schedule", handlers.SongBatchScheduleSetting.Update)
+	adminGroup.GET("/song-batch/datasources", handlers.SongBatchDatasource.List)
+	adminGroup.PUT("/song-batch/datasources/:type", handlers.SongBatchDatasource.Update)
 	adminGroup.GET("/chart-stats-batch/jobs", handlers.ChartStatsBatch.List)
 	adminGroup.POST("/chart-stats-batch/jobs", handlers.ChartStatsBatch.Start)
 	adminGroup.GET("/chart-stats-batch/jobs/:id", handlers.ChartStatsBatch.Get)

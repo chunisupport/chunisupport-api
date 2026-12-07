@@ -137,6 +137,8 @@ func routeRolePolicies() map[string]string {
 		"GET /internal/admin/song-batch/jobs/:id":                            "firebaseAdmin",
 		"GET /internal/admin/song-batch/schedule":                            "firebaseAdmin",
 		"PUT /internal/admin/song-batch/schedule":                            "firebaseAdmin",
+		"GET /internal/admin/song-batch/datasources":                         "firebaseAdmin",
+		"PUT /internal/admin/song-batch/datasources/:type":                   "firebaseAdmin",
 		"GET /internal/admin/chart-stats-batch/jobs":                         "firebaseAdmin",
 		"POST /internal/admin/chart-stats-batch/jobs":                        "firebaseAdmin",
 		"GET /internal/admin/chart-stats-batch/jobs/:id":                     "firebaseAdmin",

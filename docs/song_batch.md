@@ -37,11 +37,40 @@ ADMIN は管理画面（`/admin/batch` の楽曲バッチタブ）から、CLI �
 - API の停止時に実行中だったジョブはキャンセルされ、MySQL への同期はロールバックされます。
 - 管理画面から実行して成功した場合は、API プロセス内の OVER POWER 分母キャッシュをすぐに無効化します。CLI から実行した場合は、キャッシュの有効期限（10分）で反映されます。
 - MySQL 同期は同じトランザクション内で `song_catalog_revision` の世代を進めます。API プロセスの楽曲カタログキャッシュには、管理画面から実行した場合はジョブの成功を記録する前に反映します（管理画面がジョブの完了を検知した時点で反映済み）。CLI から実行した場合は最大10秒（世代確認の間隔）＋再構築時間で反映されます。キャッシュの再構築に失敗した場合はこの時間を保証せず、10秒ごとの再試行が成功した時点で反映されます。再構築の失敗はDB同期の失敗ではないため、ジョブは成功として記録し、失敗はERRORログに残します。詳細は [楽曲カタログキャッシュ](master_data_preload_policy.md#楽曲カタログキャッシュ) を参照してください。
-- データソースの環境変数は API プロセスでも必要です。値を変更した場合、管理画面からの実行に反映するには API の再起動が必要です。
+- データソースの利用有無と取得先は、CLI・管理画面のどちらの実行でも、実行のたびに DB から読み込みます（[データソース設定](#データソース設定)）。
+
+## データソース設定
+
+データソースごとの利用有無と取得先（URL またはスプレッドシート ID）は `song_batch_datasources` テーブルに保持し、管理画面（`PUT /internal/admin/song-batch/datasources/:type`）から変更します。変更は再起動なしで次の実行から反映されます。
+
+| データソース | 取得先 | 止められるか |
+| --- | --- | --- |
+| official | URL | 不可（全モードで必須） |
+| additional_songs | スプレッドシート ID | 不可（全モードで必須） |
+| st1027 | URL | 可 |
+| mainframe | スプレッドシート ID | 可 |
+| otoge_db | URL | 可 |
+
+- 止めたデータソースは取得せず、必須からも外します。運用者が意図して外したものなので、警告件数には数えません。そのデータソースが補完する既存値は維持されます。
+- 通常実行で mainframe を止めると、公式・追加楽曲・st1027・otoge_db だけで同期します。大型アップデート直後に mainframe を止めたまま通常実行した場合の譜面定数の扱いは検証していないため、その期間は[定期実行の停止](#定期実行の停止)を使ってください。
+- 取得先が未設定のデータソースは、解決に失敗したものとして扱います（必須なら実行失敗、補完なら除外して警告付き成功）。
+- スプレッドシートの取得に使う API キーと Sheets API のベース URL は、秘密情報を DB に置かないため環境変数のままです（[設定ファイル・環境変数](configuration.md#楽曲データ収集バッチ)）。
+- 取得先の URL は認証情報を含まない `http` / `https` の絶対 URL、スプレッドシート ID は英数字・`-`・`_` だけを受け付けます。最大500文字です。内部ホスト宛ての URL は拒否しないため、変更できるのは ADMIN 以上に限っています。
+- マイグレーション `000084` は取得先を未設定で作成します。取得先は環境ごとに異なるため、次の順で移行してください（ローカル開発環境も同じで、`.env` の値を移します）。
+  1. [定期実行の停止](#定期実行の停止)を有効にする。止めずに適用すると、取得先を設定するまでの cron 実行が失敗します
+  2. `000084` を適用し、新しいバイナリをデプロイする
+  3. 管理画面か SQL で、廃止した環境変数の値を取得先に移す（`CHUNISUPPORT_BATCH_OFFICIAL_URL` → official、`_ADDITIONAL_SONGS_SHEET_ID` → additional_songs、`_ST1027_URL` → st1027、`_GOOGLE_SHEET_ID` → mainframe、`_OTOGE_DB_URL` → otoge_db）
+  4. 定期実行の停止を解除し、旧環境変数を削除する
+- SQL で設定する場合は上記の形式をアプリが検証しません。形式に合わない値を入れると、一覧取得と楽曲バッチがその行の復元に失敗するため、できるだけ管理画面から設定してください。
+
+```sql
+UPDATE song_batch_datasources SET location = 'https://chunithm.sega.jp/storage/json/music.json', updated_at = UTC_TIMESTAMP(6) WHERE source_type = 'official';
+-- additional_songs / st1027 / mainframe / otoge_db も同様に設定する
+```
 
 ## 定期実行の停止
 
-大型アップデートでは mainframe のスプレッドシートが新しいものに変わります。環境変数 `CHUNISUPPORT_BATCH_GOOGLE_SHEET_ID` を切り替えるまでに cron の通常実行が動くと、新しい公式データと古い mainframe の定数を組み合わせて同期してしまいます。これを防ぐため、管理画面（`PUT /internal/admin/song-batch/schedule`）から定期実行を停止できます。
+大型アップデートでは mainframe のスプレッドシートが新しいものに変わります。取得先を新しいスプレッドシートに切り替えるまでに cron の通常実行が動くと、新しい公式データと古い mainframe の定数を組み合わせて同期してしまいます。これを防ぐため、管理画面（`PUT /internal/admin/song-batch/schedule`）から定期実行を停止できます。
 
 - 停止中は、CLI から起動した通常実行と `--fill-missing-release-date` を、実行履歴に記録せず終了コード 0 で終了します。cron で `&&` の後に続くコマンドは実行されます。
 - mainframe を読まない `--major-update` と、管理画面からの実行は停止中も実行します。
@@ -52,7 +81,7 @@ ADMIN は管理画面（`/admin/batch` の楽曲バッチタブ）から、CLI �
 
 1. 大型アップデートの前に、管理画面で定期実行を停止する
 2. 大型アップデートモードで実行する
-3. mainframe の新しいスプレッドシートIDを環境変数に設定し、API を再起動する
+3. 管理画面のデータソース設定で、mainframe の取得先を新しいスプレッドシート ID に変更する
 4. 管理画面で定期実行を再開する
 
 ## 実行履歴
@@ -73,7 +102,7 @@ CLI・管理画面のどちらから実行した場合も、`song_batch_jobs` �
 ## 処理フロー
 
 1. **ロック** – 全起動経路（CLI・管理画面）で MySQL アドバイザリロック `chunisupport:song-batch` を取得します。通常実行と `--fill-missing-release-date` は競合時にスキップ（終了コード 0）、`--major-update` はエラー終了します。
-2. **データソース解決** – 通常実行は全データソースを解決します。`--major-update` は official と additional_songs だけを対象にします。
+2. **データソース解決** – DB のデータソース設定を読み込み、実行モードの対象から止められたデータソースを除いて、設定された取得先から解決します。通常実行は全データソース、`--major-update` は official と additional_songs だけが対象です。
 3. **データダウンロード** – 実行専用の一時ディレクトリへ毎回取得し、終了後に削除します。過去に取得した JSON は読み込みません。
 4. **インポートと検証** – データソースごとのインポーターが JSON を読み取り、構造・必須項目・ソース全体の異常を検証します。
 5. **ワークスペース統合** – SQLite ワークスペースを構築し、全ソースのデータを統合します。
@@ -110,7 +139,7 @@ st1027 の `meta.unlock_required` は楽曲の `unlock_required` に反映しま
 
 ## 環境変数
 
-データソースの URL や Google スプレッドシートの ID は `CHUNISUPPORT_BATCH_*` 環境変数で指定します。変数の一覧と必須・任意の区別は [設定ファイル・環境変数](configuration.md#楽曲データ収集バッチ) を参照してください。
+データソースの取得先は DB で管理します（[データソース設定](#データソース設定)）。Google Sheets API のキーとベース URL などは `CHUNISUPPORT_BATCH_*` 環境変数で指定します。変数の一覧は [設定ファイル・環境変数](configuration.md#楽曲データ収集バッチ) を参照してください。
 
 ## `display_id` の生成
 
@@ -124,7 +153,7 @@ st1027 の `meta.unlock_required` は楽曲の `unlock_required` に反映しま
 | `internal/domain/songbatch` | 実行モード、データソース種別、必須判定などの業務ルールと、取り込み用のエンティティ・値オブジェクト |
 | `internal/usecase/song_batch_usecase.go` | 取得・必須判定・インポート・統合の実行 |
 | `internal/usecase/song_batch_job_usecase.go` | ロック取得、実行履歴の記録、管理画面からのバックグラウンド実行 |
-| `internal/infra/songbatch/registry` | 環境変数からデータソース定義を解決 |
+| `internal/infra/songbatch/registry` | DB に設定した取得先と環境変数（APIキーなど）からデータソース定義を解決 |
 | `internal/infra/songbatch/datasource` | ダウンローダー（HTTP、Google Sheets） |
 | `internal/infra/songbatch/importer` | JSON 取り込みと検証 |
 | `internal/infra/songbatch/consolidation` | データソースごとの統合処理と MySQL 同期の実行 |
@@ -132,6 +161,6 @@ st1027 の `meta.unlock_required` は楽曲の `unlock_required` に反映しま
 
 ## トラブルシューティング
 
-- **データソース解決に失敗する**: 必須データソースの環境変数が未設定の可能性があります。
+- **データソース解決に失敗する**: 管理画面のデータソース設定で取得先が未設定か、スプレッドシート用の環境変数（API キー・ベース URL）が未設定の可能性があります。
 - **必須データソースのダウンロードが失敗する**: 保存済み JSON へのフォールバックは行いません。429/502/503/504 は数回再試行します。mainframe と additional_songs は同じ API キーを直列に呼びます。
 - **別プロセスが実行中**: 通常実行は終了コード 0 でスキップします。`--major-update` はエラー終了します。

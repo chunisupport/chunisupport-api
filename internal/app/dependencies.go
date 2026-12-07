@@ -70,6 +70,7 @@ type Handlers struct {
 	AdminAppAnnouncement         *api_internal.AdminAppAnnouncementHandler
 	SongBatch                    *api_internal.SongBatchHandler
 	SongBatchScheduleSetting     *api_internal.SongBatchScheduleSettingHandler
+	SongBatchDatasource          *api_internal.SongBatchDatasourceHandler
 	ChartStatsBatch              *api_internal.ChartStatsBatchHandler
 	PlayerDataBatch              *api_internal.PlayerDataBatchHandler
 	// 外部API v1 用ハンドラ
@@ -295,6 +296,7 @@ func buildRouterDependencies(startupCtx, ctx context.Context, db *sqlx.DB, cfg c
 		AdminAppAnnouncement:         api_internal.NewAdminAppAnnouncementHandler(usecase.NewAdminAppAnnouncementUsecase(appAnnouncementRepo, tm)),
 		SongBatch:                    api_internal.NewSongBatchHandler(songBatchJobUsecase),
 		SongBatchScheduleSetting:     api_internal.NewSongBatchScheduleSettingHandler(usecase.NewSongBatchScheduleSettingUsecase(infra.NewSongBatchScheduleSettingRepository(db))),
+		SongBatchDatasource:          api_internal.NewSongBatchDatasourceHandler(usecase.NewSongBatchDatasourceUsecase(infra.NewSongBatchDatasourceRepository(db))),
 		ChartStatsBatch:              api_internal.NewChartStatsBatchHandler(chartStatsBatchJobUsecase),
 		PlayerDataBatch:              api_internal.NewPlayerDataBatchHandler(playerDataBatchJobUsecase),
 		V1Song:                       api_v1.NewV1SongHandler(songUsecase, chartStatsUsecase, masterCache, staticMasterCache),

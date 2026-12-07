@@ -102,6 +102,8 @@ var (
 	ErrChartConstantResearchSettingNotFound = errors.New("chart constant research setting not found")
 	// ErrSongBatchScheduleSettingNotFound は楽曲バッチの定期実行設定の単一行が存在しない場合に返されます。
 	ErrSongBatchScheduleSettingNotFound = errors.New("song batch schedule setting not found")
+	// ErrSongBatchDatasourceNotFound は楽曲バッチのデータソース設定の行が存在しない場合に返されます。
+	ErrSongBatchDatasourceNotFound = errors.New("song batch datasource not found")
 
 	// ErrSongBatchJobNotFound は楽曲バッチジョブが見つからない場合に返されます。
 	ErrSongBatchJobNotFound = errors.New("song batch job not found")

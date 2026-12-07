@@ -34,20 +34,10 @@ const (
 const (
 	songBatchEnvPrefix = "CHUNISUPPORT_BATCH_"
 
-	// SongBatchEnvOfficialURL は公式データソースのURLを指す環境変数名です。
-	SongBatchEnvOfficialURL = songBatchEnvPrefix + "OFFICIAL_URL"
-	// SongBatchEnvOtogeDbURL はotoge-dbデータソースのURLを指す環境変数名です。
-	SongBatchEnvOtogeDbURL = songBatchEnvPrefix + "OTOGE_DB_URL"
 	// SongBatchEnvGoogleCloudAPIKey はGoogle Cloud APIキーを指す環境変数名です。
 	SongBatchEnvGoogleCloudAPIKey = songBatchEnvPrefix + "GOOGLE_CLOUD_API_KEY"
-	// SongBatchEnvGoogleSheetID はmainframeのGoogle Sheet IDを指す環境変数名です。
-	SongBatchEnvGoogleSheetID = songBatchEnvPrefix + "GOOGLE_SHEET_ID"
 	// SongBatchEnvGoogleSpreadsheetBaseURL はGoogle Spreadsheet APIのベースURLを指す環境変数名です。
 	SongBatchEnvGoogleSpreadsheetBaseURL = songBatchEnvPrefix + "GOOGLE_SPREADSHEET_BASE_URL"
-	// SongBatchEnvAdditionalSongsSheetID は追加楽曲用Google Sheet IDを指す環境変数名です。
-	SongBatchEnvAdditionalSongsSheetID = songBatchEnvPrefix + "ADDITIONAL_SONGS_SHEET_ID"
-	// SongBatchEnvSt1027URL はst1027データソースのURLを指す環境変数名です。
-	SongBatchEnvSt1027URL = songBatchEnvPrefix + "ST1027_URL"
 	// SongBatchEnvWikiBaseURL はwikiwiki_urlからページタイトルを取り出す際に除去するWikiのベースURLを指す環境変数名です。
 	SongBatchEnvWikiBaseURL = songBatchEnvPrefix + "WIKI_BASE_URL"
 )

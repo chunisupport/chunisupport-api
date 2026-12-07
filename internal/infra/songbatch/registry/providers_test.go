@@ -4,6 +4,9 @@ import (
 	"os"
 	"strings"
 	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 func TestRequireNonEmptyEnv(t *testing.T) {
@@ -45,4 +48,42 @@ func TestRequireNonEmptyEnv(t *testing.T) {
 			t.Fatalf("expected %q, got %q", expected, value)
 		}
 	})
+}
+
+func TestResolve_管理画面の取得先から定義を組み立てる(t *testing.T) {
+	t.Setenv("CHUNISUPPORT_BATCH_GOOGLE_CLOUD_API_KEY", "api-key")
+	t.Setenv("CHUNISUPPORT_BATCH_GOOGLE_SPREADSHEET_BASE_URL", "https://sheets.example.com/v4/spreadsheets")
+	tests := []struct {
+		name       string
+		sourceType string
+		location   string
+		wantURL    string
+		wantParams any
+		wantErr    error
+	}{
+		{name: "URLのデータソースは取得先をそのまま使う", sourceType: "official", location: "https://example.com/music.json", wantURL: "https://example.com/music.json"},
+		{
+			name: "スプレッドシートのデータソースはIDと環境変数のAPIキーを使う", sourceType: "mainframe", location: "sheet-id",
+			wantURL:    "https://docs.google.com/spreadsheets/d/sheet-id",
+			wantParams: map[string]string{"apiKey": "api-key", "sheetID": "sheet-id", "baseURL": "https://sheets.example.com/v4/spreadsheets"},
+		},
+		{name: "URLの取得先が未設定ならエラー", sourceType: "otoge_db", wantErr: errLocationNotSet},
+		{name: "スプレッドシートIDが未設定ならエラー", sourceType: "additional_songs", wantErr: errLocationNotSet},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// When
+			ds, err := Resolve(tt.sourceType, tt.location)
+
+			// Then
+			if tt.wantErr != nil {
+				assert.ErrorIs(t, err, tt.wantErr)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.sourceType, ds.Type)
+			assert.Equal(t, tt.wantURL, ds.URL)
+			assert.Equal(t, tt.wantParams, ds.Params)
+		})
+	}
 }

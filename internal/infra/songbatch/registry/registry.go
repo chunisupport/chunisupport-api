@@ -13,8 +13,8 @@ type Definition struct {
 	Params any
 }
 
-// Provider はデータソースの定義を構築します。
-type Provider func() (Definition, error)
+// Provider は管理画面で設定した取得先（URLまたはスプレッドシートID）からデータソースの定義を構築します。
+type Provider func(location string) (Definition, error)
 
 // providers はデータソース名とそのプロバイダーを関連付けます。
 var providers = map[string]Provider{}
@@ -30,14 +30,14 @@ func Register(name string, provider Provider) {
 	providers[name] = provider
 }
 
-// Resolve は指定された名前のデータソース定義を構築します。
-func Resolve(name string) (infra.Datasource, error) {
+// Resolve は指定された名前と取得先からデータソース定義を構築します。
+func Resolve(name, location string) (infra.Datasource, error) {
 	provider, ok := providers[name]
 	if !ok {
 		return infra.Datasource{}, fmt.Errorf("datasource provider %q not found", name)
 	}
 
-	definition, err := provider()
+	definition, err := provider(location)
 	if err != nil {
 		return infra.Datasource{}, fmt.Errorf("failed to build datasource %q: %w", name, err)
 	}

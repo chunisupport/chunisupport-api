@@ -965,3 +965,35 @@ func TestSchemaMySQL_楽曲バッチの定期実行設定テーブルを含む(t
 	assert.Contains(t, schemaSQL, "CONSTRAINT `fk_song_batch_schedule_setting_updated_by_user` FOREIGN KEY (`updated_by_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL")
 	assert.Contains(t, schemaSQL, "CONSTRAINT `chk_song_batch_schedule_setting_singleton` CHECK ((`id` = 1))")
 }
+
+func TestCreateSongBatchDatasourcesUp_取得先が未設定の全データソースを作成する(t *testing.T) {
+	// Given
+	upSQL := readNormalizedMigrationSQL(t, "000084_create_song_batch_datasources.up.sql")
+
+	// Then
+	assert.Contains(t, upSQL, "CREATE TABLE song_batch_datasources")
+	assert.Contains(t, upSQL, "location VARCHAR(500) NULL")
+	assert.Contains(t, upSQL, "FOREIGN KEY (updated_by_user_id) REFERENCES users (id) ON DELETE SET NULL")
+	assert.Contains(t, upSQL, "CHECK (enabled OR source_type NOT IN ('official', 'additional_songs'))")
+	for _, sourceType := range []string{"official", "additional_songs", "st1027", "mainframe", "otoge_db"} {
+		assert.Contains(t, upSQL, "('"+sourceType+"', TRUE, NULL, NULL, UTC_TIMESTAMP(6))")
+	}
+}
+
+func TestCreateSongBatchDatasourcesDown_設定を削除する(t *testing.T) {
+	// Given
+	downSQL := readNormalizedMigrationSQL(t, "000084_create_song_batch_datasources.down.sql")
+
+	// Then
+	assert.Contains(t, downSQL, "DROP TABLE IF EXISTS song_batch_datasources")
+}
+
+func TestSchemaMySQL_楽曲バッチのデータソース設定テーブルを含む(t *testing.T) {
+	// Given
+	schemaSQL := readNormalizedMigrationSQL(t, "../schema_mysql.sql")
+
+	// Then
+	assert.Contains(t, schemaSQL, "CREATE TABLE `song_batch_datasources`")
+	assert.Contains(t, schemaSQL, "PRIMARY KEY (`source_type`)")
+	assert.Contains(t, schemaSQL, "CONSTRAINT `fk_song_batch_datasources_updated_by_user` FOREIGN KEY (`updated_by_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL")
+}

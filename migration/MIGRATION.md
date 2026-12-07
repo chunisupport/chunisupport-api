@@ -94,6 +94,16 @@ go install -tags mysql github.com/golang-migrate/migrate/v4/cmd/migrate@latest
     - `updated_at`: 設定の最終更新日時（マイクロ秒精度）。
 - **初期行**: `id = 1`、`paused = false` で作成します。行が欠落している場合、楽曲バッチの CLI は終了コード 1 で終了します。
 
+#### `song_batch_datasources`
+- **役割**: 楽曲バッチがデータソースを使うかと、その取得先を、データソースごとに1行で永続化します。取得先の変更やデータソースの一時停止を、環境変数の書き換えと再起動なしに管理画面から行うためのものです。
+- **主なカラム**:
+    - `source_type`: データソースの種類（主キー）。`official` / `additional_songs` / `st1027` / `mainframe` / `otoge_db` だけを許可します。
+    - `enabled`: 楽曲バッチで使うか。`official` と `additional_songs` は全モードで必須のため、`CHECK` 制約で `false` にできません。
+    - `location`: 取得先。`additional_songs` と `mainframe` はスプレッドシート ID、それ以外は URL です。未設定は NULL。
+    - `updated_by_user_id`: 最後に設定を変更したユーザー。`users.id` を参照し、ユーザー削除時はNULLになります。
+    - `updated_at`: 設定の最終更新日時（マイクロ秒精度）。
+- **初期行**: 5種類すべてを `enabled = true`、`location = NULL` で作成します。楽曲バッチは実行のたびに全行を読み込み、行が欠けていれば実行に失敗します。
+
 ### プレイヤー・ゲームデータ関連
 
 #### `players`
@@ -405,6 +415,14 @@ downは型縮小より前に接続の`@@SESSION.sql_mode`をSQLで検証し、`S
 適用中はAPIトークンの発行・一覧・改名を停止する。既存トークンには`read_write`を設定し、新しいトークンは`read`または`read_write`を明示して発行する。API更新後に管理APIを再開する。
 
 downでは`permission`列と値のCHECK制約を削除する。新バイナリはこの列を必須とするため、ロールバック時は旧バイナリへ切り替えてからdownを実行すること。
+
+### 000084 楽曲バッチのデータソース設定
+
+`song_batch_datasources` を追加し、全データソースを有効・取得先未設定の状態で入れる。取得先は環境ごとに異なるためマイグレーションでは設定しない。
+
+楽曲バッチ（CLI・管理画面）は実行のたびにこのテーブルから取得先を読み、`CHUNISUPPORT_BATCH_OFFICIAL_URL` などの環境変数は読まなくなる。デプロイでは `000084` のupを適用し、新しいバイナリで楽曲バッチを実行する前に、管理画面またはSQLで全データソースの取得先を設定すること。適用前に `000083` の定期実行の停止を必ず有効にし、取得先を設定し終えてから解除すること。手順は [song_batch.md](../docs/song_batch.md#データソース設定) を参照。
+
+downはテーブルと保存済みの設定を削除する。旧バイナリは環境変数から取得先を読むため、ロールバックでは環境変数が残っていることを確認すること。
 
 ### 000083 楽曲バッチの定期実行設定
 

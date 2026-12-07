@@ -277,6 +277,8 @@ Content-Type: application/json
 | `/internal/admin/song-batch/jobs` | GET / POST | Firebase Bearer (ADMIN+) | 楽曲バッチの実行履歴取得・実行 |
 | `/internal/admin/song-batch/jobs/:id` | GET | Firebase Bearer (ADMIN+) | 楽曲バッチジョブの状態取得 |
 | `/internal/admin/song-batch/schedule` | GET / PUT | Firebase Bearer (ADMIN+) | 楽曲バッチの定期実行の停止状態を取得・切り替え |
+| `/internal/admin/song-batch/datasources` | GET | Firebase Bearer (ADMIN+) | 楽曲バッチのデータソース設定の一覧取得 |
+| `/internal/admin/song-batch/datasources/:type` | PUT | Firebase Bearer (ADMIN+) | 楽曲バッチのデータソースの利用有無・取得先を変更 |
 | `/internal/admin/chart-stats-batch/jobs` | GET / POST | Firebase Bearer (ADMIN+) | 譜面統計バッチの実行履歴取得・実行 |
 | `/internal/admin/chart-stats-batch/jobs/:id` | GET | Firebase Bearer (ADMIN+) | 譜面統計バッチジョブの状態取得 |
 | `/internal/admin/player-data-batch/jobs` | GET / POST | Firebase Bearer (ADMIN+) | プレイヤーデータ再計算バッチの実行履歴取得・実行 |
@@ -917,7 +919,7 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 | `fill_missing_release_date` | boolean | | `true` でリリース日補完を行います（CLI の `--fill-missing-release-date` 相当）。省略時は `false` |
 
 - CLI（cron）と同じ MySQL アドバイザリロックを使うため、CLI・管理画面のどちらかで楽曲バッチが実行中の場合は受け付けません。
-- データソースの URL とシート ID は API プロセスの環境変数から解決します。環境変数を変更した場合は API の再起動後に反映されます。
+- データソースの利用有無と取得先は、実行のたびに [データソース設定](#get-internaladminsong-batchdatasources) から読み込みます。
 - API の停止時に実行中だったジョブはキャンセルされ、MySQL への同期はロールバックされて `INTERRUPTED` になります。停止処理が始まった後の要求は 503 Service Unavailable (`service_unavailable`) で拒否します。
 - **主なエラー**:
   - 400 Bad Request (`bad_request`): JSON不正、未知のフィールド
@@ -1000,6 +1002,61 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 - **主なエラー**:
   - 400 Bad Request (`bad_request`): JSON不正、`paused` 未指定、または未知のフィールド
   - 403 Forbidden (`forbidden`): ADMIN以外による変更
+
+#### GET `/internal/admin/song-batch/datasources`
+
+楽曲バッチのデータソースごとの利用有無と取得先を、統合順に返します。仕様は [song_batch.md](song_batch.md#データソース設定) を参照してください。
+
+```json
+{
+  "datasources": [
+    {
+      "type": "official",
+      "enabled": true,
+      "can_disable": false,
+      "location_kind": "URL",
+      "location": "https://chunithm.sega.jp/storage/json/music.json",
+      "updated_at": "2026-12-07T00:00:00Z"
+    },
+    {
+      "type": "mainframe",
+      "enabled": false,
+      "can_disable": true,
+      "location_kind": "SHEET_ID",
+      "location": "1AbCdEfGhIjKlMnOpQrStUvWxYz",
+      "updated_at": "2026-12-07T00:00:00Z"
+    }
+  ]
+}
+```
+
+| フィールド | 型 | 説明 |
+| ---------- | -- | ---- |
+| `type` | string | `official` / `additional_songs` / `st1027` / `mainframe` / `otoge_db` |
+| `enabled` | boolean | 楽曲バッチで使うか。`false` の間は取得せず、必須からも外します |
+| `can_disable` | boolean | 止められるか。`official` と `additional_songs` は全モードで必須のため `false` |
+| `location_kind` | string | 取得先の形式。`URL` または `SHEET_ID`（Google スプレッドシートの ID） |
+| `location` | string \| null | 取得先。未設定は `null` |
+| `updated_at` | string | 設定の最終更新日時（RFC3339） |
+
+- **主なエラー**:
+  - 403 Forbidden (`forbidden`): ADMIN以外による参照
+
+#### PUT `/internal/admin/song-batch/datasources/:type`
+
+指定したデータソースの利用有無と取得先を変更します。再起動なしで次の実行から反映されます。
+
+- **パスパラメータ**: `type` はデータソースの種類（`GET` の `type`）
+- **リクエストボディ**: `{"enabled": false, "location": "<スプレッドシートID>"}`。`enabled`（boolean）と `location`（string）は必須で、未知のフィールドは受け付けません
+- **取得先の形式**: `location_kind` が `URL` なら `http` / `https` の絶対 URL、`SHEET_ID` なら英数字・`-`・`_` だけ。最大500文字で、空にはできません
+- **レスポンス**: 200 OK。`GET` の要素と同じ形式を返します
+- **冪等性**: 現在と同じ内容の場合はno-opとなり、最終更新日時は変更されません
+- **主なエラー**:
+  - 400 Bad Request (`bad_request`): JSON不正、`enabled` / `location` 未指定、または未知のフィールド
+  - 400 Bad Request (`invalid_song_batch_datasource_location`): 取得先の形式が不正
+  - 400 Bad Request (`song_batch_datasource_cannot_be_disabled`): 止められないデータソースを止めようとした
+  - 403 Forbidden (`forbidden`): ADMIN以外による変更
+  - 404 Not Found (`song_batch_datasource_not_found`): 未定義のデータソース
 
 ### 譜面統計バッチ `/internal/admin/chart-stats-batch/jobs`
 
