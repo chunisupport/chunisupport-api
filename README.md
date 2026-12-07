@@ -171,6 +171,7 @@ cd /home/ubuntu/apps/chunisupport/api && ./chunisupport-song-batch-linux-amd64
 | 管理画面 `/admin/batch`（楽曲バッチタブ） | ADMINが上記と同じ処理を任意のタイミングで実行（API プロセス内でバックグラウンド実行） |
 
 - CLI と管理画面は同じ MySQL アドバイザリロックを使うため、同時に実行される楽曲バッチは常に1つです。
+- 大型アップデートで mainframe のスプレッドシートを切り替えるまでの間は、管理画面から CLI の定期実行（通常実行・リリース日補完）を停止できます（[定期実行の停止](docs/song_batch.md#定期実行の停止)）。
 - 実行結果は `song_batch_jobs` テーブルに記録され、管理画面で確認できます。保持するのは最新50件までです。
 - データソースの URL や Google スプレッドシートの ID は `CHUNISUPPORT_BATCH_*` 環境変数で指定します。API サーバーと CLI の両方の実行環境に設定してください（[設定ファイル・環境変数](docs/configuration.md#楽曲データ収集バッチ)）。
 

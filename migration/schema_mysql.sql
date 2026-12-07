@@ -626,6 +626,16 @@ CREATE TABLE `slots` (
   PRIMARY KEY (`id`),
   UNIQUE KEY `name` (`name`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+CREATE TABLE `song_batch_schedule_setting` (
+  `id` tinyint unsigned NOT NULL,
+  `paused` tinyint(1) NOT NULL,
+  `updated_by_user_id` int unsigned DEFAULT NULL,
+  `updated_at` datetime(6) NOT NULL,
+  PRIMARY KEY (`id`),
+  KEY `fk_song_batch_schedule_setting_updated_by_user` (`updated_by_user_id`),
+  CONSTRAINT `fk_song_batch_schedule_setting_updated_by_user` FOREIGN KEY (`updated_by_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL,
+  CONSTRAINT `chk_song_batch_schedule_setting_singleton` CHECK ((`id` = 1))
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE `song_catalog_revision` (
   `id` tinyint unsigned NOT NULL,
   `revision` bigint unsigned NOT NULL,

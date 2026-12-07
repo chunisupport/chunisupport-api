@@ -931,3 +931,37 @@ func TestSchemaMySQL_譜面定数調査の送信設定テーブルを含む(t *t
 	assert.Contains(t, schemaSQL, "CONSTRAINT `fk_chart_constant_research_setting_updated_by_user` FOREIGN KEY (`updated_by_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL")
 	assert.Contains(t, schemaSQL, "CONSTRAINT `chk_chart_constant_research_setting_singleton` CHECK ((`id` = 1))")
 }
+
+func TestCreateSongBatchScheduleSettingUp_停止していない単一行を作成する(t *testing.T) {
+	// Given
+	upSQL := readNormalizedMigrationSQL(t, "000083_create_song_batch_schedule_setting.up.sql")
+
+	// Then
+	assert.Contains(t, upSQL, "CREATE TABLE song_batch_schedule_setting")
+	assert.Contains(t, upSQL, "paused BOOLEAN NOT NULL")
+	assert.Contains(t, upSQL, "FOREIGN KEY (updated_by_user_id) REFERENCES users (id) ON DELETE SET NULL")
+	assert.Contains(t, upSQL, "CHECK (id = 1)")
+	assert.Contains(
+		t,
+		upSQL,
+		"INSERT INTO song_batch_schedule_setting (id, paused, updated_by_user_id, updated_at) VALUES (1, FALSE, NULL, UTC_TIMESTAMP(6))",
+	)
+}
+
+func TestCreateSongBatchScheduleSettingDown_設定を削除する(t *testing.T) {
+	// Given
+	downSQL := readNormalizedMigrationSQL(t, "000083_create_song_batch_schedule_setting.down.sql")
+
+	// Then
+	assert.Contains(t, downSQL, "DROP TABLE IF EXISTS song_batch_schedule_setting")
+}
+
+func TestSchemaMySQL_楽曲バッチの定期実行設定テーブルを含む(t *testing.T) {
+	// Given
+	schemaSQL := readNormalizedMigrationSQL(t, "../schema_mysql.sql")
+
+	// Then
+	assert.Contains(t, schemaSQL, "CREATE TABLE `song_batch_schedule_setting`")
+	assert.Contains(t, schemaSQL, "CONSTRAINT `fk_song_batch_schedule_setting_updated_by_user` FOREIGN KEY (`updated_by_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL")
+	assert.Contains(t, schemaSQL, "CONSTRAINT `chk_song_batch_schedule_setting_singleton` CHECK ((`id` = 1))")
+}

@@ -69,6 +69,17 @@ func run() int {
 	}
 	defer database.Close()
 
+	// cron などからの定期実行を管理画面で止めている間は、mainframe を読む実行をせずに正常終了する
+	skip, err := usecase.NewSongBatchScheduleSettingUsecase(infrarepo.NewSongBatchScheduleSettingRepository(database)).ShouldSkipCLIRun(ctx, req)
+	if err != nil {
+		slog.Error("楽曲バッチの定期実行設定の読み込みに失敗しました", "error", err)
+		return 1
+	}
+	if skip {
+		slog.Info("楽曲バッチの定期実行が停止中のためスキップします", "mode", req.Mode, "fill_missing_release_date", req.FillMissingReleaseDate)
+		return 0
+	}
+
 	jobUsecase := usecase.NewSongBatchJobUsecase(
 		ctx,
 		db.NewAdvisoryLockProvider(database),

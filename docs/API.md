@@ -276,6 +276,7 @@ Content-Type: application/json
 | `/internal/admin/app-announcements/:id` | PUT / DELETE | Firebase Bearer (ADMIN+) | お知らせの更新・削除 |
 | `/internal/admin/song-batch/jobs` | GET / POST | Firebase Bearer (ADMIN+) | 楽曲バッチの実行履歴取得・実行 |
 | `/internal/admin/song-batch/jobs/:id` | GET | Firebase Bearer (ADMIN+) | 楽曲バッチジョブの状態取得 |
+| `/internal/admin/song-batch/schedule` | GET / PUT | Firebase Bearer (ADMIN+) | 楽曲バッチの定期実行の停止状態を取得・切り替え |
 | `/internal/admin/chart-stats-batch/jobs` | GET / POST | Firebase Bearer (ADMIN+) | 譜面統計バッチの実行履歴取得・実行 |
 | `/internal/admin/chart-stats-batch/jobs/:id` | GET | Firebase Bearer (ADMIN+) | 譜面統計バッチジョブの状態取得 |
 | `/internal/admin/player-data-batch/jobs` | GET / POST | Firebase Bearer (ADMIN+) | プレイヤーデータ再計算バッチの実行履歴取得・実行 |
@@ -969,6 +970,36 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 - **主なエラー**:
   - 400 Bad Request (`invalid_song_batch_job_id`): `id` が UUID 形式でない
   - 404 Not Found (`song_batch_job_not_found`): ジョブが存在しない
+
+#### GET `/internal/admin/song-batch/schedule`
+
+楽曲バッチの定期実行を停止しているかを返します。停止中は、CLI（cron など）から起動した通常実行とリリース日補完を実行せずに終了します。大型アップデート（`--major-update`）と管理画面からの実行は停止しません。用途は [song_batch.md](song_batch.md#定期実行の停止) を参照してください。
+
+```json
+{
+  "paused": false,
+  "updated_at": "2026-12-07T00:00:00Z"
+}
+```
+
+| フィールド | 型 | 説明 |
+| ---------- | -- | ---- |
+| `paused` | boolean | 定期実行を停止しているか。初期値は `false` |
+| `updated_at` | string | 設定の最終更新日時（RFC3339） |
+
+- **主なエラー**:
+  - 403 Forbidden (`forbidden`): ADMIN以外による参照
+
+#### PUT `/internal/admin/song-batch/schedule`
+
+楽曲バッチの定期実行を停止・再開します。API の再起動なしで、次に CLI が起動したときから反映されます。
+
+- **リクエストボディ**: `{"paused": true}`。`paused`（boolean）は必須で、未知のフィールドは受け付けません
+- **レスポンス**: 200 OK。`GET` と同じ形式を返します
+- **冪等性**: 現在と同じ `paused` の場合はno-opとなり、最終更新日時は変更されません
+- **主なエラー**:
+  - 400 Bad Request (`bad_request`): JSON不正、`paused` 未指定、または未知のフィールド
+  - 403 Forbidden (`forbidden`): ADMIN以外による変更
 
 ### 譜面統計バッチ `/internal/admin/chart-stats-batch/jobs`
 
