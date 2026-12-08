@@ -100,10 +100,17 @@ var (
 	ErrSystemMaintenanceNotFound = errors.New("system maintenance not found")
 	// ErrChartConstantResearchSettingNotFound は譜面定数調査の送信設定の単一行が存在しない場合に返されます。
 	ErrChartConstantResearchSettingNotFound = errors.New("chart constant research setting not found")
+	// ErrSongBatchScheduleSettingNotFound は楽曲バッチの定期実行設定の単一行が存在しない場合に返されます。
+	ErrSongBatchScheduleSettingNotFound = errors.New("song batch schedule setting not found")
+	// ErrSongBatchDatasourceNotFound は楽曲バッチのデータソース設定の行が存在しない場合に返されます。
+	ErrSongBatchDatasourceNotFound = errors.New("song batch datasource not found")
 
 	// ErrSongBatchJobNotFound は楽曲バッチジョブが見つからない場合に返されます。
 	ErrSongBatchJobNotFound = errors.New("song batch job not found")
 
 	// ErrChartStatsBatchJobNotFound は譜面統計バッチジョブが見つからない場合に返されます。
 	ErrChartStatsBatchJobNotFound = errors.New("chart stats batch job not found")
+
+	// ErrPlayerDataBatchJobNotFound はプレイヤーデータ再計算バッチジョブが見つからない場合に返されます。
+	ErrPlayerDataBatchJobNotFound = errors.New("player data batch job not found")
 )

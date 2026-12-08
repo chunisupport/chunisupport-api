@@ -132,8 +132,18 @@ const (
 	CodeInvalidSongBatchJobID   = "invalid_song_batch_job_id"
 	CodeInvalidSongBatchMode    = "invalid_song_batch_mode"
 
+	// 楽曲バッチのデータソース設定関連エラー
+	CodeSongBatchDatasourceNotFound         = "song_batch_datasource_not_found"
+	CodeInvalidSongBatchDatasourceLocation  = "invalid_song_batch_datasource_location"
+	CodeSongBatchDatasourceCannotBeDisabled = "song_batch_datasource_cannot_be_disabled"
+
 	// 譜面統計バッチ関連エラー
 	CodeChartStatsBatchAlreadyRunning = "chart_stats_batch_already_running"
 	CodeChartStatsBatchJobNotFound    = "chart_stats_batch_job_not_found"
 	CodeInvalidChartStatsBatchJobID   = "invalid_chart_stats_batch_job_id"
+
+	// プレイヤーデータ再計算バッチ関連エラー
+	CodePlayerDataBatchAlreadyRunning = "player_data_batch_already_running"
+	CodePlayerDataBatchJobNotFound    = "player_data_batch_job_not_found"
+	CodeInvalidPlayerDataBatchJobID   = "invalid_player_data_batch_job_id"
 )

@@ -155,6 +155,12 @@ func FromUsecaseError(err error) *APIError {
 		return ErrSongBatchJobNotFound.WithInternal(err)
 	case errors.Is(err, songbatch.ErrInvalidRunMode):
 		return ErrInvalidSongBatchMode.WithInternal(err)
+	case errors.Is(err, songbatch.ErrInvalidDataSourceType):
+		return ErrSongBatchDatasourceNotFound.WithInternal(err)
+	case errors.Is(err, entity.ErrSongBatchDatasourceLocationInvalid):
+		return ErrInvalidSongBatchDatasourceLocation.WithInternal(err)
+	case errors.Is(err, entity.ErrSongBatchDatasourceCannotBeDisabled):
+		return ErrSongBatchDatasourceCannotBeDisabled.WithInternal(err)
 	case errors.Is(err, usecase.ErrChartStatsBatchUnavailable):
 		return ErrServiceUnavailable.WithInternal(err)
 	case errors.Is(err, usecase.ErrChartStatsBatchAlreadyRunning):
@@ -163,6 +169,14 @@ func FromUsecaseError(err error) *APIError {
 		return ErrInvalidChartStatsBatchJobID.WithInternal(err)
 	case errors.Is(err, repository.ErrChartStatsBatchJobNotFound):
 		return ErrChartStatsBatchJobNotFound.WithInternal(err)
+	case errors.Is(err, usecase.ErrPlayerDataBatchUnavailable):
+		return ErrServiceUnavailable.WithInternal(err)
+	case errors.Is(err, usecase.ErrPlayerDataBatchAlreadyRunning):
+		return ErrPlayerDataBatchAlreadyRunning.WithInternal(err)
+	case errors.Is(err, usecase.ErrInvalidPlayerDataBatchJobID):
+		return ErrInvalidPlayerDataBatchJobID.WithInternal(err)
+	case errors.Is(err, repository.ErrPlayerDataBatchJobNotFound):
+		return ErrPlayerDataBatchJobNotFound.WithInternal(err)
 	case errors.Is(err, repository.ErrScoreHistoryTimestampConflict):
 		return ErrConflict.WithInternal(err)
 	case errors.Is(err, repository.ErrPlayerMetricHistoryTimestampConflict):

@@ -11,19 +11,22 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	"github.com/chunisupport/chunisupport-api/internal/domain/songbatch"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
 
 type stubResolver struct {
-	sources map[songbatch.DataSourceType]SongBatchDatasourceRef
-	errs    map[songbatch.DataSourceType]error
-	called  []songbatch.DataSourceType
+	sources   map[songbatch.DataSourceType]SongBatchDatasourceRef
+	errs      map[songbatch.DataSourceType]error
+	called    []songbatch.DataSourceType
+	locations []string
 }
 
-func (s *stubResolver) Resolve(name songbatch.DataSourceType) (SongBatchDatasourceRef, error) {
+func (s *stubResolver) Resolve(name songbatch.DataSourceType, location string) (SongBatchDatasourceRef, error) {
 	s.called = append(s.called, name)
+	s.locations = append(s.locations, location)
 	if err, ok := s.errs[name]; ok {
 		return SongBatchDatasourceRef{}, err
 	}
@@ -108,6 +111,30 @@ func successfulDownloads(t *testing.T, outputDir string, datasources []SongBatch
 	return results, nil
 }
 
+type stubSongBatchDatasourceRepository struct {
+	datasources []*entity.SongBatchDatasource
+	err         error
+}
+
+func (r *stubSongBatchDatasourceRepository) FindAll(context.Context) ([]*entity.SongBatchDatasource, error) {
+	return r.datasources, r.err
+}
+
+func (r *stubSongBatchDatasourceRepository) Save(context.Context, *entity.SongBatchDatasource) error {
+	return errors.New("not used")
+}
+
+// enabledDatasources は全データソースを有効にし、取得先を "loc-<名前>" とした設定を返します。
+// disabled に渡したデータソースだけを止めます。
+func enabledDatasources(disabled ...songbatch.DataSourceType) []*entity.SongBatchDatasource {
+	names := songbatch.SupportedDataSources()
+	datasources := make([]*entity.SongBatchDatasource, 0, len(names))
+	for _, name := range names {
+		datasources = append(datasources, &entity.SongBatchDatasource{Type: name, Enabled: !slices.Contains(disabled, name), Location: "loc-" + string(name)})
+	}
+	return datasources
+}
+
 func newUsecase(
 	resolver *stubResolver,
 	downloadFn func(outputDir string, datasources []SongBatchDatasourceRef) ([]SongBatchDownloadResult, error),
@@ -115,7 +142,19 @@ func newUsecase(
 	consolidator *stubConsolidator,
 	tempDir *string,
 ) *SongBatchUsecase {
+	return newUsecaseWithDatasources(&stubSongBatchDatasourceRepository{datasources: enabledDatasources()}, resolver, downloadFn, importFn, consolidator, tempDir)
+}
+
+func newUsecaseWithDatasources(
+	datasources *stubSongBatchDatasourceRepository,
+	resolver *stubResolver,
+	downloadFn func(outputDir string, datasources []SongBatchDatasourceRef) ([]SongBatchDownloadResult, error),
+	importFn func(sourceType songbatch.DataSourceType, filePath string) (*songbatch.ImportedSource, error),
+	consolidator *stubConsolidator,
+	tempDir *string,
+) *SongBatchUsecase {
 	return NewSongBatchUsecase(
+		datasources,
 		resolver,
 		func(outputDir string) SongBatchDownloader {
 			*tempDir = outputDir
@@ -547,6 +586,77 @@ func TestExecute_警告件数と統合順(t *testing.T) {
 			}
 			require.NoError(t, err)
 			assert.Equal(t, tt.expectedNames, consolidator.names())
+		})
+	}
+}
+
+func TestExecute_データソース設定(t *testing.T) {
+	loadErr := errors.New("load failed")
+	tests := []struct {
+		name string
+		// Given
+		repo *stubSongBatchDatasourceRepository
+		// Then
+		wantErr          error
+		wantResolved     []songbatch.DataSourceType
+		wantLocations    []string
+		wantConsolidated []string
+		wantWarningCount int
+	}{
+		{
+			name:             "設定した取得先をデータソースの解決に渡す",
+			repo:             &stubSongBatchDatasourceRepository{datasources: enabledDatasources()},
+			wantResolved:     songbatch.SupportedDataSources(),
+			wantLocations:    []string{"loc-official", "loc-additional_songs", "loc-st1027", "loc-mainframe", "loc-otoge_db"},
+			wantConsolidated: []string{"official", "additional_songs", "st1027", "mainframe", "otoge_db"},
+		},
+		{
+			name:             "止めたmainframeは取得せず警告にも数えずに同期する",
+			repo:             &stubSongBatchDatasourceRepository{datasources: enabledDatasources(songbatch.DataSourceMainframe)},
+			wantResolved:     []songbatch.DataSourceType{"official", "additional_songs", "st1027", "otoge_db"},
+			wantLocations:    []string{"loc-official", "loc-additional_songs", "loc-st1027", "loc-otoge_db"},
+			wantConsolidated: []string{"official", "additional_songs", "st1027", "otoge_db"},
+		},
+		{
+			name:    "設定を読めなければ取得せずに失敗する",
+			repo:    &stubSongBatchDatasourceRepository{err: loadErr},
+			wantErr: loadErr,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Given
+			resolver := &stubResolver{sources: allResolved()}
+			consolidator := &stubConsolidator{}
+			var tempDir string
+			uc := newUsecaseWithDatasources(
+				tt.repo,
+				resolver,
+				func(outputDir string, datasources []SongBatchDatasourceRef) ([]SongBatchDownloadResult, error) {
+					return successfulDownloads(t, outputDir, datasources)
+				},
+				func(sourceType songbatch.DataSourceType, _ string) (*songbatch.ImportedSource, error) {
+					return successfulImport(sourceType), nil
+				},
+				consolidator,
+				&tempDir,
+			)
+
+			// When
+			result, err := uc.Execute(context.Background(), songbatch.NewRunRequest(false, false))
+
+			// Then
+			if tt.wantErr != nil {
+				assert.ErrorIs(t, err, tt.wantErr)
+				assert.Empty(t, resolver.called)
+				assert.False(t, consolidator.called)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantResolved, resolver.called)
+			assert.Equal(t, tt.wantLocations, resolver.locations)
+			assert.Equal(t, tt.wantConsolidated, consolidator.names())
+			assert.Equal(t, tt.wantWarningCount, result.WarningCount)
 		})
 	}
 }

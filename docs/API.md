@@ -276,8 +276,13 @@ Content-Type: application/json
 | `/internal/admin/app-announcements/:id` | PUT / DELETE | Firebase Bearer (ADMIN+) | お知らせの更新・削除 |
 | `/internal/admin/song-batch/jobs` | GET / POST | Firebase Bearer (ADMIN+) | 楽曲バッチの実行履歴取得・実行 |
 | `/internal/admin/song-batch/jobs/:id` | GET | Firebase Bearer (ADMIN+) | 楽曲バッチジョブの状態取得 |
+| `/internal/admin/song-batch/schedule` | GET / PUT | Firebase Bearer (ADMIN+) | 楽曲バッチの定期実行の停止状態を取得・切り替え |
+| `/internal/admin/song-batch/datasources` | GET | Firebase Bearer (ADMIN+) | 楽曲バッチのデータソース設定の一覧取得 |
+| `/internal/admin/song-batch/datasources/:type` | PUT | Firebase Bearer (ADMIN+) | 楽曲バッチのデータソースの利用有無・取得先を変更 |
 | `/internal/admin/chart-stats-batch/jobs` | GET / POST | Firebase Bearer (ADMIN+) | 譜面統計バッチの実行履歴取得・実行 |
 | `/internal/admin/chart-stats-batch/jobs/:id` | GET | Firebase Bearer (ADMIN+) | 譜面統計バッチジョブの状態取得 |
+| `/internal/admin/player-data-batch/jobs` | GET / POST | Firebase Bearer (ADMIN+) | プレイヤーデータ再計算バッチの実行履歴取得・実行 |
+| `/internal/admin/player-data-batch/jobs/:id` | GET | Firebase Bearer (ADMIN+) | プレイヤーデータ再計算バッチジョブの状態取得 |
 | `/internal/me` | GET | Firebase Bearer | 自身のユーザー情報 |
 | `/internal/me/privacy` | PUT | Firebase Bearer | 非公開設定更新 |
 | `/internal/me` | DELETE | Firebase Bearer + X-Reauth-Token | アカウント物理削除 |
@@ -914,7 +919,7 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 | `fill_missing_release_date` | boolean | | `true` でリリース日補完を行います（CLI の `--fill-missing-release-date` 相当）。省略時は `false` |
 
 - CLI（cron）と同じ MySQL アドバイザリロックを使うため、CLI・管理画面のどちらかで楽曲バッチが実行中の場合は受け付けません。
-- データソースの URL とシート ID は API プロセスの環境変数から解決します。環境変数を変更した場合は API の再起動後に反映されます。
+- データソースの利用有無と取得先は、実行のたびに [データソース設定](#get-internaladminsong-batchdatasources) から読み込みます。
 - API の停止時に実行中だったジョブはキャンセルされ、MySQL への同期はロールバックされて `INTERRUPTED` になります。停止処理が始まった後の要求は 503 Service Unavailable (`service_unavailable`) で拒否します。
 - **主なエラー**:
   - 400 Bad Request (`bad_request`): JSON不正、未知のフィールド
@@ -967,6 +972,91 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 - **主なエラー**:
   - 400 Bad Request (`invalid_song_batch_job_id`): `id` が UUID 形式でない
   - 404 Not Found (`song_batch_job_not_found`): ジョブが存在しない
+
+#### GET `/internal/admin/song-batch/schedule`
+
+楽曲バッチの定期実行を停止しているかを返します。停止中は、CLI（cron など）から起動した通常実行とリリース日補完を実行せずに終了します。大型アップデート（`--major-update`）と管理画面からの実行は停止しません。用途は [song_batch.md](song_batch.md#定期実行の停止) を参照してください。
+
+```json
+{
+  "paused": false,
+  "updated_at": "2026-12-07T00:00:00Z"
+}
+```
+
+| フィールド | 型 | 説明 |
+| ---------- | -- | ---- |
+| `paused` | boolean | 定期実行を停止しているか。初期値は `false` |
+| `updated_at` | string | 設定の最終更新日時（RFC3339） |
+
+- **主なエラー**:
+  - 403 Forbidden (`forbidden`): ADMIN以外による参照
+
+#### PUT `/internal/admin/song-batch/schedule`
+
+楽曲バッチの定期実行を停止・再開します。API の再起動なしで、次に CLI が起動したときから反映されます。
+
+- **リクエストボディ**: `{"paused": true}`。`paused`（boolean）は必須で、未知のフィールドは受け付けません
+- **レスポンス**: 200 OK。`GET` と同じ形式を返します
+- **冪等性**: 現在と同じ `paused` の場合はno-opとなり、最終更新日時は変更されません
+- **主なエラー**:
+  - 400 Bad Request (`bad_request`): JSON不正、`paused` 未指定、または未知のフィールド
+  - 403 Forbidden (`forbidden`): ADMIN以外による変更
+
+#### GET `/internal/admin/song-batch/datasources`
+
+楽曲バッチのデータソースごとの利用有無と取得先を、統合順に返します。仕様は [song_batch.md](song_batch.md#データソース設定) を参照してください。
+
+```json
+{
+  "datasources": [
+    {
+      "type": "official",
+      "enabled": true,
+      "can_disable": false,
+      "location_kind": "URL",
+      "location": "https://chunithm.sega.jp/storage/json/music.json",
+      "updated_at": "2026-12-07T00:00:00Z"
+    },
+    {
+      "type": "mainframe",
+      "enabled": false,
+      "can_disable": true,
+      "location_kind": "SHEET_ID",
+      "location": "1AbCdEfGhIjKlMnOpQrStUvWxYz",
+      "updated_at": "2026-12-07T00:00:00Z"
+    }
+  ]
+}
+```
+
+| フィールド | 型 | 説明 |
+| ---------- | -- | ---- |
+| `type` | string | `official` / `additional_songs` / `st1027` / `mainframe` / `otoge_db` |
+| `enabled` | boolean | 楽曲バッチで使うか。`false` の間は取得せず、必須からも外します |
+| `can_disable` | boolean | 止められるか。`official` と `additional_songs` は全モードで必須のため `false` |
+| `location_kind` | string | 取得先の形式。`URL` または `SHEET_ID`（Google スプレッドシートの ID） |
+| `location` | string \| null | 取得先。未設定は `null` |
+| `updated_at` | string | 設定の最終更新日時（RFC3339） |
+
+- **主なエラー**:
+  - 403 Forbidden (`forbidden`): ADMIN以外による参照
+
+#### PUT `/internal/admin/song-batch/datasources/:type`
+
+指定したデータソースの利用有無と取得先を変更します。再起動なしで次の実行から反映されます。
+
+- **パスパラメータ**: `type` はデータソースの種類（`GET` の `type`）
+- **リクエストボディ**: `{"enabled": false, "location": "<スプレッドシートID>"}`。`enabled`（boolean）と `location`（string）は必須で、未知のフィールドは受け付けません
+- **取得先の形式**: `location_kind` が `URL` なら `http` / `https` の絶対 URL、`SHEET_ID` なら英数字・`-`・`_` だけ。最大500文字で、空にはできません
+- **レスポンス**: 200 OK。`GET` の要素と同じ形式を返します
+- **冪等性**: 現在と同じ内容の場合はno-opとなり、最終更新日時は変更されません
+- **主なエラー**:
+  - 400 Bad Request (`bad_request`): JSON不正、`enabled` / `location` 未指定、または未知のフィールド
+  - 400 Bad Request (`invalid_song_batch_datasource_location`): 取得先の形式が不正
+  - 400 Bad Request (`song_batch_datasource_cannot_be_disabled`): 止められないデータソースを止めようとした
+  - 403 Forbidden (`forbidden`): ADMIN以外による変更
+  - 404 Not Found (`song_batch_datasource_not_found`): 未定義のデータソース
 
 ### 譜面統計バッチ `/internal/admin/chart-stats-batch/jobs`
 
@@ -1028,6 +1118,44 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 - **主なエラー**:
   - 400 Bad Request (`invalid_chart_stats_batch_job_id`): `id` が UUID 形式でない
   - 404 Not Found (`chart_stats_batch_job_not_found`): ジョブが存在しない
+
+### プレイヤーデータ再計算バッチ `/internal/admin/player-data-batch/jobs`
+
+プレイヤーデータ再計算バッチ（`cmd/recalculate-player-data` と同じ処理）を管理画面から実行し、実行履歴を確認します。最新マスタに基づいて全プレイヤーの Rating と OVER POWER を再計算します。楽曲の削除・復活や譜面定数の変更を、日次の定期実行を待たずに反映するときに使います。
+
+- **認証**: Firebase Bearer（ADMINのみ）
+- **レスポンスヘッダー**: `Cache-Control: no-store`
+
+#### POST `/internal/admin/player-data-batch/jobs`
+
+プレイヤーデータ再計算バッチの実行を受け付けます。全プレイヤーの再計算には時間がかかるため、API プロセス内でバックグラウンド実行し、開始したジョブを 202 Accepted で返します。結果は `GET` で確認してください。
+
+実行条件はないため、リクエストボディは不要です（送信しても参照しません）。
+
+- CLI（cron）と同じ MySQL アドバイザリロックを使うため、CLI・管理画面のどちらかで再計算バッチが実行中の場合は受け付けません。
+- 再計算はプレイヤー単位のトランザクションで確定するため、実行中は再計算済みのプレイヤーと未処理のプレイヤーが混在します。
+- マスタが前回の再計算から変わっていないプレイヤーは処理を省略します。
+- 譜面統計・コース統計・ベスト枠採用率のレーティング帯は再計算後の Rating を使うため、再計算が完了してから譜面統計バッチを実行してください。
+- API の停止時に実行中だったジョブはキャンセルされて `INTERRUPTED` になります。停止処理が始まった後の要求は 503 Service Unavailable (`service_unavailable`) で拒否します。
+- **主なエラー**:
+  - 409 Conflict (`player_data_batch_already_running`): 再計算バッチが実行中
+  - 503 Service Unavailable (`service_unavailable`): API の停止処理中
+
+#### GET `/internal/admin/player-data-batch/jobs`
+
+開始日時の新しい順に実行履歴を返します（最大50件）。CLI（cron）から実行したものも含みます。実行履歴は最新50件だけを保持し、新しいジョブを記録した時点でそれより古いジョブを削除します。
+
+レスポンスの形式とフィールドは [譜面統計バッチの実行履歴](#get-internaladminchart-stats-batchjobs) と同じです。
+
+`FAILED` は一部のプレイヤーの再計算に失敗したか、マスタや対象プレイヤーの取得など処理の途中で失敗したことを表します。`FAILED`・`INTERRUPTED` のどちらでも、それまでに再計算したプレイヤーの更新は確定済みです。未処理のプレイヤーは次の実行で再計算されます。
+
+#### GET `/internal/admin/player-data-batch/jobs/:id`
+
+指定したジョブを `GET /internal/admin/player-data-batch/jobs` の要素と同じ形式で返します。
+
+- **主なエラー**:
+  - 400 Bad Request (`invalid_player_data_batch_job_id`): `id` が UUID 形式でない
+  - 404 Not Found (`player_data_batch_job_not_found`): ジョブが存在しない
 
 ---
 

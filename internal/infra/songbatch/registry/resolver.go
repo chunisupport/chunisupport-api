@@ -10,9 +10,9 @@ type Resolver struct{}
 
 var _ usecase.SongBatchDatasourceResolver = Resolver{}
 
-// Resolve は指定データソースの定義を環境変数から組み立てます。
-func (Resolver) Resolve(sourceType songbatch.DataSourceType) (usecase.SongBatchDatasourceRef, error) {
-	ds, err := Resolve(string(sourceType))
+// Resolve は指定データソースの定義を、管理画面で設定した取得先から組み立てます。
+func (Resolver) Resolve(sourceType songbatch.DataSourceType, location string) (usecase.SongBatchDatasourceRef, error) {
+	ds, err := Resolve(string(sourceType), location)
 	if err != nil {
 		return usecase.SongBatchDatasourceRef{}, err
 	}

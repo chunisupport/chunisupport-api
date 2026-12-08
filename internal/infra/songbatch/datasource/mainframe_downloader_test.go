@@ -131,6 +131,7 @@ func TestMainframeDownloader_isDifficultyShort(t *testing.T) {
 
 func TestMainframeDownloader_Download_Integration(t *testing.T) {
 	// 統合テストは環境変数が必要なためスキップ可能に
+	// CHUNISUPPORT_BATCH_GOOGLE_SHEET_ID はこのテスト専用。本番の取得先は管理画面のデータソース設定から読む
 	apiKey := os.Getenv("CHUNISUPPORT_BATCH_GOOGLE_CLOUD_API_KEY")
 	sheetID := os.Getenv("CHUNISUPPORT_BATCH_GOOGLE_SHEET_ID")
 

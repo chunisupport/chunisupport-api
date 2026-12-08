@@ -430,6 +430,30 @@ func TestFromUsecaseError_譜面統計バッチ関連エラー(t *testing.T) {
 			wantStatus: http.StatusNotFound,
 			wantCode:   CodeChartStatsBatchJobNotFound,
 		},
+		{
+			name:       "再計算バッチの停止処理中は503",
+			err:        usecase.ErrPlayerDataBatchUnavailable,
+			wantStatus: http.StatusServiceUnavailable,
+			wantCode:   CodeServiceUnavailable,
+		},
+		{
+			name:       "再計算バッチの実行中は409",
+			err:        usecase.ErrPlayerDataBatchAlreadyRunning,
+			wantStatus: http.StatusConflict,
+			wantCode:   CodePlayerDataBatchAlreadyRunning,
+		},
+		{
+			name:       "再計算バッチのジョブID不正は400",
+			err:        usecase.ErrInvalidPlayerDataBatchJobID,
+			wantStatus: http.StatusBadRequest,
+			wantCode:   CodeInvalidPlayerDataBatchJobID,
+		},
+		{
+			name:       "再計算バッチのジョブ未検出は404",
+			err:        repository.ErrPlayerDataBatchJobNotFound,
+			wantStatus: http.StatusNotFound,
+			wantCode:   CodePlayerDataBatchJobNotFound,
+		},
 	}
 
 	for _, tt := range tests {

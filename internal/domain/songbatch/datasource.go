@@ -1,7 +1,10 @@
 // Package songbatch は楽曲データ収集バッチのドメインルールを提供します。
 package songbatch
 
-import "errors"
+import (
+	"errors"
+	"slices"
+)
 
 // DataSourceType は楽曲データソースの種類を表します。
 type DataSourceType string
@@ -33,6 +36,43 @@ func SupportedDataSources() []DataSourceType {
 		DataSourceMainframe,
 		DataSourceOtogeDb,
 	}
+}
+
+// ErrInvalidDataSourceType は未定義のデータソースが指定されたことを表します。
+var ErrInvalidDataSourceType = errors.New("invalid song batch datasource type")
+
+// ParseDataSourceType は文字列からデータソースの種類を生成します。
+func ParseDataSourceType(value string) (DataSourceType, error) {
+	sourceType := DataSourceType(value)
+	if !slices.Contains(SupportedDataSources(), sourceType) {
+		return "", ErrInvalidDataSourceType
+	}
+	return sourceType, nil
+}
+
+// LocationKind はデータソースの取得先の表し方です。
+type LocationKind string
+
+const (
+	// LocationKindURL は取得先をURLで指定するデータソースです。
+	LocationKindURL LocationKind = "URL"
+	// LocationKindSheetID は取得先をGoogleスプレッドシートのIDで指定するデータソースです。
+	LocationKindSheetID LocationKind = "SHEET_ID"
+)
+
+// LocationKind はデータソースの取得先をURLとスプレッドシートIDのどちらで指定するかを返します。
+func (t DataSourceType) LocationKind() LocationKind {
+	if t == DataSourceMainframe || t == DataSourceAdditionalSongs {
+		return LocationKindSheetID
+	}
+	return LocationKindURL
+}
+
+// CanBeDisabled は管理画面からデータソースの利用を止められるかを返します。
+// 公式データと追加楽曲はどの実行モードでも必須で、止めると楽曲を同期できなくなるため止められません。
+// 大型アップデートの必須データソースが、全実行モードに共通する必須データソースと一致する前提で判定しています。
+func (t DataSourceType) CanBeDisabled() bool {
+	return !RunModeMajorUpdate.IsRequired(t)
 }
 
 // ImportedSource は取り込み・検証を終えたデータソースです。

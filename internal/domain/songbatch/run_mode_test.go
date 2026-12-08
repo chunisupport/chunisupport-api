@@ -82,3 +82,47 @@ func TestParseRunMode(t *testing.T) {
 		})
 	}
 }
+
+func TestRunMode_PlanSources(t *testing.T) {
+	tests := []struct {
+		name         string
+		mode         RunMode
+		disabled     []DataSourceType
+		wantTargets  []DataSourceType
+		wantRequired []DataSourceType
+	}{
+		{
+			name:         "止めたデータソースがなければ実行モードの取得対象と必須をそのまま使う",
+			mode:         RunModeNormal,
+			wantTargets:  SupportedDataSources(),
+			wantRequired: RunModeNormal.RequiredSources(),
+		},
+		{
+			name:         "止めたmainframeは取得対象からも必須からも外す",
+			mode:         RunModeNormal,
+			disabled:     []DataSourceType{DataSourceMainframe},
+			wantTargets:  []DataSourceType{DataSourceOfficial, DataSourceAdditionalSongs, DataSourceSt1027, DataSourceOtogeDb},
+			wantRequired: []DataSourceType{DataSourceOfficial, DataSourceAdditionalSongs},
+		},
+		{
+			name:         "大型更新は取得対象外のデータソースを止めても変わらない",
+			mode:         RunModeMajorUpdate,
+			disabled:     []DataSourceType{DataSourceMainframe, DataSourceOtogeDb},
+			wantTargets:  []DataSourceType{DataSourceOfficial, DataSourceAdditionalSongs},
+			wantRequired: []DataSourceType{DataSourceOfficial, DataSourceAdditionalSongs},
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// When
+			plan := tt.mode.PlanSources(tt.disabled)
+
+			// Then
+			assert.Equal(t, tt.wantTargets, plan.Targets())
+			assert.Equal(t, tt.wantRequired, plan.Required())
+			for _, sourceType := range tt.wantRequired {
+				assert.True(t, plan.IsRequired(sourceType))
+			}
+		})
+	}
+}

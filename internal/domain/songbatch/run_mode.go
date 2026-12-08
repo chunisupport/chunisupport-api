@@ -51,6 +51,37 @@ func (m RunMode) IsRequired(sourceType DataSourceType) bool {
 	return slices.Contains(m.RequiredSources(), sourceType)
 }
 
+// SourcePlan は1回の実行で取得するデータソースと、そのうち欠けてはならないデータソースです。
+type SourcePlan struct {
+	targets  []DataSourceType
+	required []DataSourceType
+}
+
+// PlanSources は実行モードの取得対象から、管理画面で止められているデータソースを除いた計画を返します。
+// 止めたデータソースは運用者が意図して外したものなので、必須からも外し、取得失敗とは区別します。
+func (m RunMode) PlanSources(disabled []DataSourceType) SourcePlan {
+	isDisabled := func(t DataSourceType) bool { return slices.Contains(disabled, t) }
+	return SourcePlan{
+		targets:  slices.DeleteFunc(m.TargetSources(), isDisabled),
+		required: slices.DeleteFunc(m.RequiredSources(), isDisabled),
+	}
+}
+
+// Targets は取得するデータソースを統合順に返します。
+func (p SourcePlan) Targets() []DataSourceType {
+	return slices.Clone(p.targets)
+}
+
+// Required は欠けてはならないデータソースを返します。
+func (p SourcePlan) Required() []DataSourceType {
+	return slices.Clone(p.required)
+}
+
+// IsRequired は指定データソースが欠けてはならないかを返します。
+func (p SourcePlan) IsRequired(sourceType DataSourceType) bool {
+	return slices.Contains(p.required, sourceType)
+}
+
 // RunRequest はバッチ1回分の実行条件です。flag 名や環境変数名は含みません。
 type RunRequest struct {
 	Mode                   RunMode

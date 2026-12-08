@@ -1,6 +1,7 @@
 package registry
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -8,103 +9,54 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/info"
 )
 
+// errLocationNotSet は管理画面でデータソースの取得先が設定されていないことを表します。
+var errLocationNotSet = errors.New("datasource location is not set in the admin settings")
+
 // init registers available datasource providers.
 func init() {
-	Register("official", officialProvider)
-	Register("additional_songs", additionalSongsProvider)
-	Register("st1027", st1027Provider)
-	Register("mainframe", mainframeProvider)
-	Register("otoge_db", otogeDbProvider)
+	Register("official", urlProvider("official"))
+	Register("additional_songs", sheetProvider("additional_songs"))
+	Register("st1027", urlProvider("st1027"))
+	Register("mainframe", sheetProvider("mainframe"))
+	Register("otoge_db", urlProvider("otoge_db"))
 }
 
-func officialProvider() (Definition, error) {
-	url, err := requireNonEmptyEnv(info.SongBatchEnvOfficialURL)
-	if err != nil {
-		return Definition{}, err
+// urlProvider は管理画面で設定したURLから取得するデータソースのプロバイダーを返します。
+func urlProvider(sourceType string) Provider {
+	return func(location string) (Definition, error) {
+		if location == "" {
+			return Definition{}, errLocationNotSet
+		}
+		return Definition{Type: sourceType, URL: location}, nil
 	}
-	return Definition{
-		Type: "official",
-		URL:  url,
-	}, nil
 }
 
-func st1027Provider() (Definition, error) {
-	url, err := requireNonEmptyEnv(info.SongBatchEnvSt1027URL)
-	if err != nil {
-		return Definition{}, err
+// sheetProvider は管理画面で設定したスプレッドシートIDから取得するデータソースのプロバイダーを返します。
+// APIキーは秘密情報のため、Sheets APIのベースURLとともに環境変数から読みます。
+func sheetProvider(sourceType string) Provider {
+	return func(sheetID string) (Definition, error) {
+		if sheetID == "" {
+			return Definition{}, errLocationNotSet
+		}
+		apiKey, err := requireNonEmptyEnv(info.SongBatchEnvGoogleCloudAPIKey)
+		if err != nil {
+			return Definition{}, fmt.Errorf("%s requires Google Cloud API key: %w", sourceType, err)
+		}
+		baseURL, err := requireNonEmptyEnv(info.SongBatchEnvGoogleSpreadsheetBaseURL)
+		if err != nil {
+			return Definition{}, fmt.Errorf("%s requires Google Spreadsheet base URL: %w", sourceType, err)
+		}
+		// URLフィールドはダウンロードに使わないが、ログでの識別用にシートのURLを設定する
+		return Definition{
+			Type: sourceType,
+			URL:  fmt.Sprintf("https://docs.google.com/spreadsheets/d/%s", sheetID),
+			Params: map[string]string{
+				"apiKey":  apiKey,
+				"sheetID": sheetID,
+				"baseURL": baseURL,
+			},
+		}, nil
 	}
-	return Definition{
-		Type: "st1027",
-		URL:  url,
-	}, nil
-}
-
-func mainframeProvider() (Definition, error) {
-	// mainframeはGoogleスプレッドシートを使用するため、
-	// APIキーとシートIDを確認
-	apiKey, err := requireNonEmptyEnv(info.SongBatchEnvGoogleCloudAPIKey)
-	if err != nil {
-		return Definition{}, fmt.Errorf("mainframe requires Google Cloud API key: %w", err)
-	}
-	sheetID, err := requireNonEmptyEnv(info.SongBatchEnvGoogleSheetID)
-	if err != nil {
-		return Definition{}, fmt.Errorf("mainframe requires Google Sheet ID: %w", err)
-	}
-	baseURL, err := requireNonEmptyEnv(info.SongBatchEnvGoogleSpreadsheetBaseURL)
-	if err != nil {
-		return Definition{}, fmt.Errorf("mainframe requires Google Spreadsheet base URL: %w", err)
-	}
-
-	// URLフィールドは使用しないが、識別用にシートIDを設定
-	return Definition{
-		Type: "mainframe",
-		URL:  fmt.Sprintf("https://docs.google.com/spreadsheets/d/%s", sheetID),
-		Params: map[string]string{
-			"apiKey":  apiKey,
-			"sheetID": sheetID,
-			"baseURL": baseURL,
-		},
-	}, nil
-}
-
-func otogeDbProvider() (Definition, error) {
-	// otoge-dbデータソースはURLのみで認証不要
-	url, err := requireNonEmptyEnv(info.SongBatchEnvOtogeDbURL)
-	if err != nil {
-		return Definition{}, err
-	}
-
-	return Definition{
-		Type: "otoge_db",
-		URL:  url,
-	}, nil
-}
-
-func additionalSongsProvider() (Definition, error) {
-	// additional_songsはGoogleスプレッドシートを使用するため、
-	// APIキーとシートIDを確認
-	apiKey, err := requireNonEmptyEnv(info.SongBatchEnvGoogleCloudAPIKey)
-	if err != nil {
-		return Definition{}, fmt.Errorf("additional_songs requires Google Cloud API key: %w", err)
-	}
-	sheetID, err := requireNonEmptyEnv(info.SongBatchEnvAdditionalSongsSheetID)
-	if err != nil {
-		return Definition{}, fmt.Errorf("additional_songs requires Google Sheet ID: %w", err)
-	}
-	baseURL, err := requireNonEmptyEnv(info.SongBatchEnvGoogleSpreadsheetBaseURL)
-	if err != nil {
-		return Definition{}, fmt.Errorf("additional_songs requires Google Spreadsheet base URL: %w", err)
-	}
-
-	return Definition{
-		Type: "additional_songs",
-		URL:  fmt.Sprintf("https://docs.google.com/spreadsheets/d/%s", sheetID),
-		Params: map[string]string{
-			"apiKey":  apiKey,
-			"sheetID": sheetID,
-			"baseURL": baseURL,
-		},
-	}, nil
 }
 
 func requireNonEmptyEnv(key string) (string, error) {

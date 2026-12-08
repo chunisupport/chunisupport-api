@@ -23,8 +23,9 @@ type SongBatchDownloadResult struct {
 }
 
 // SongBatchDatasourceResolver はデータソース定義を解決します。
+// location は管理画面で設定した取得先（URLまたはスプレッドシートID）で、未設定は空文字です。
 type SongBatchDatasourceResolver interface {
-	Resolve(sourceType songbatch.DataSourceType) (SongBatchDatasourceRef, error)
+	Resolve(sourceType songbatch.DataSourceType, location string) (SongBatchDatasourceRef, error)
 }
 
 // SongBatchDownloader は渡されたディレクトリへデータソースを取得します。

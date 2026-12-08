@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/chunisupport/chunisupport-api/internal/domain/songbatch"
 	"github.com/chunisupport/chunisupport-api/internal/usecase"
@@ -47,6 +48,30 @@ func TestFromUsecaseError_楽曲バッチ関連エラー(t *testing.T) {
 			err:            songbatch.ErrInvalidRunMode,
 			expectedStatus: http.StatusBadRequest,
 			expectedCode:   CodeInvalidSongBatchMode,
+		},
+		{
+			name:           "未定義のデータソースは404",
+			err:            songbatch.ErrInvalidDataSourceType,
+			expectedStatus: http.StatusNotFound,
+			expectedCode:   CodeSongBatchDatasourceNotFound,
+		},
+		{
+			name:           "データソース設定の行がない場合はサーバー側の異常として500",
+			err:            repository.ErrSongBatchDatasourceNotFound,
+			expectedStatus: http.StatusInternalServerError,
+			expectedCode:   CodeInternalError,
+		},
+		{
+			name:           "取得先の形式が不正な場合は400",
+			err:            entity.ErrSongBatchDatasourceLocationInvalid,
+			expectedStatus: http.StatusBadRequest,
+			expectedCode:   CodeInvalidSongBatchDatasourceLocation,
+		},
+		{
+			name:           "止められないデータソースを止めようとした場合は400",
+			err:            entity.ErrSongBatchDatasourceCannotBeDisabled,
+			expectedStatus: http.StatusBadRequest,
+			expectedCode:   CodeSongBatchDatasourceCannotBeDisabled,
 		},
 	}
 

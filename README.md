@@ -171,8 +171,9 @@ cd /home/ubuntu/apps/chunisupport/api && ./chunisupport-song-batch-linux-amd64
 | 管理画面 `/admin/batch`（楽曲バッチタブ） | ADMINが上記と同じ処理を任意のタイミングで実行（API プロセス内でバックグラウンド実行） |
 
 - CLI と管理画面は同じ MySQL アドバイザリロックを使うため、同時に実行される楽曲バッチは常に1つです。
+- 大型アップデートで mainframe のスプレッドシートを切り替えるまでの間は、管理画面から CLI の定期実行（通常実行・リリース日補完）を停止できます（[定期実行の停止](docs/song_batch.md#定期実行の停止)）。
 - 実行結果は `song_batch_jobs` テーブルに記録され、管理画面で確認できます。保持するのは最新50件までです。
-- データソースの URL や Google スプレッドシートの ID は `CHUNISUPPORT_BATCH_*` 環境変数で指定します。API サーバーと CLI の両方の実行環境に設定してください（[設定ファイル・環境変数](docs/configuration.md#楽曲データ収集バッチ)）。
+- データソースごとの利用有無と取得先（URL・スプレッドシート ID）は DB で管理し、管理画面から変更します（[データソース設定](docs/song_batch.md#データソース設定)）。Google Sheets API のキーなどは `CHUNISUPPORT_BATCH_*` 環境変数で指定し、API サーバーと CLI の両方の実行環境に設定してください（[設定ファイル・環境変数](docs/configuration.md#楽曲データ収集バッチ)）。
 
 処理の流れ、必須・補完データソース、実行履歴の状態は [楽曲データ収集バッチ](docs/song_batch.md) を参照してください。
 
@@ -193,7 +194,7 @@ cd /home/ubuntu/apps/chunisupport/api && ./chunisupport-song-batch-linux-amd64
 
 ## プレイヤーデータ再計算バッチ
 
-`go run ./cmd/recalculate-player-data` は最新マスタに基づいて全プレイヤーのRatingとOVER POWERを再計算します。MySQLアドバイザリロックで多重起動を防ぎ、プレイヤー単位のトランザクションで処理します。運用ではJST 07:00（UTC 22:00）前後を避け、cronまたはsystemd timerから1日1回起動してください。cronと、`OnCalendar=` にタイムゾーンを書かないsystemd timerはサーバーのタイムゾーンで動くため、UTCのサーバーではUTCに換算した時刻を指定します。`OnCalendar=` に `Asia/Tokyo` を書いた場合はJSTの時刻をそのまま指定します（[サーバー構築手順](docs/server_setup.md) の「cronの時刻の注意」を参照）。
+`go run ./cmd/recalculate-player-data` は最新マスタに基づいて全プレイヤーのRatingとOVER POWERを再計算します。MySQLアドバイザリロックで多重起動を防ぎ、プレイヤー単位のトランザクションで処理します。運用ではJST 07:00（UTC 22:00）前後を避け、cronまたはsystemd timerから1日1回起動してください。管理画面（`POST /internal/admin/player-data-batch/jobs`）からも実行でき、CLI・管理画面のどちらの実行も履歴に記録します。楽曲を削除・復活したときは、再計算バッチの完了後に譜面統計バッチを実行すると、OVER POWER・順位・統計のレーティング帯が新しい状態に揃います。cronと、`OnCalendar=` にタイムゾーンを書かないsystemd timerはサーバーのタイムゾーンで動くため、UTCのサーバーではUTCに換算した時刻を指定します。`OnCalendar=` に `Asia/Tokyo` を書いた場合はJSTの時刻をそのまま指定します（[サーバー構築手順](docs/server_setup.md) の「cronの時刻の注意」を参照）。
 
 バッチは開始時に、計算に使うマスタ項目（バージョン、楽曲の配信日・削除・WORLD'S END・`official_idx`、譜面の楽曲・難易度名・譜面定数、枠ID）と `info.PlayerRecalculationLogicVersion` からSHA-256のフィンガープリントを求めます。マスタ項目と処理対象のプレイヤーID上限は読み取り専用の単一 REPEATABLE READ トランザクションでまとめて取得するため、取得中にマスタ編集がコミットされても1回の実行で異なる世代のマスタは混在しません。再計算に成功したプレイヤーには `players.recalculated_master_fingerprint` へその値を記録し、次回以降は記録が一致するプレイヤーを処理対象から除外します。登録と未解禁曲の更新は計算値を変更する際に記録を `NULL` に戻し、楽曲削除に伴う未解禁登録の一括削除も影響するプレイヤーの記録を `NULL` に戻すため、次回のバッチで再計算されます。データ引き継ぎで作成したプレイヤーは記録が `NULL` のまま作成されます。Rating・OVER POWER・枠構築の計算結果が変わる修正をした場合は、`info.PlayerRecalculationLogicVersion` の値を上げて全プレイヤーを再計算させてください。緊急時は `UPDATE players SET recalculated_master_fingerprint = NULL` でも全員を再計算対象に戻せます。mysql CLI などで手作業の SQL を実行する場合は、最初にセッションのタイムゾーンを UTC にしてください（[手作業SQLのタイムゾーン](docs/configuration.md#手作業sqlのタイムゾーン)）。
 

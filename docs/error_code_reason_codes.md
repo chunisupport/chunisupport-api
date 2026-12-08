@@ -100,6 +100,9 @@
 | `song_batch_job_not_found` | 楽曲バッチジョブ未検出 |
 | `invalid_song_batch_job_id` | 楽曲バッチジョブID不正 |
 | `invalid_song_batch_mode` | 楽曲バッチの実行モード不正 |
+| `song_batch_datasource_not_found` | 楽曲バッチのデータソース未検出 |
+| `invalid_song_batch_datasource_location` | 楽曲バッチのデータソース取得先の形式不正 |
+| `song_batch_datasource_cannot_be_disabled` | 止められない楽曲バッチのデータソースを止めようとした |
 | `chart_stats_batch_already_running` | 譜面統計バッチが実行中（CLI・管理画面のどちらから起動したものも含む） |
 | `chart_stats_batch_job_not_found` | 譜面統計バッチジョブ未検出 |
 | `invalid_chart_stats_batch_job_id` | 譜面統計バッチジョブID不正 |

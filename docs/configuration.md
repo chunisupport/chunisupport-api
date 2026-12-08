@@ -336,34 +336,25 @@ APIサーバーの起動にはこれらの環境変数は不要です。開発�
 
 ## 楽曲データ収集バッチ
 
-`cmd/song-batch` と、管理画面から楽曲バッチを実行する API サーバーの両方で、以下の環境変数が必要です。
+`cmd/song-batch` と、管理画面から楽曲バッチを実行する API サーバーの両方で、以下の環境変数が必要です。データソースの取得先（URL・スプレッドシート ID）は環境変数ではなく DB で管理します（[データソース設定](song_batch.md#データソース設定)）。
 
-| 変数名 | 通常実行 | 大型アップデート | 用途 |
-| --- | --- | --- | --- |
-| `CHUNISUPPORT_BATCH_OFFICIAL_URL` | 必須 | 必須 | 公式データソースのURL |
-| `CHUNISUPPORT_BATCH_ADDITIONAL_SONGS_SHEET_ID` | 必須 | 必須 | 追加楽曲のスプレッドシートID |
-| `CHUNISUPPORT_BATCH_GOOGLE_CLOUD_API_KEY` | 必須 | 必須 | Google Sheets APIのキー |
-| `CHUNISUPPORT_BATCH_GOOGLE_SPREADSHEET_BASE_URL` | 必須 | 必須 | Google Sheets APIのベースURL |
-| `CHUNISUPPORT_BATCH_GOOGLE_SHEET_ID` | 必須 | 不要 | mainframe（譜面定数）のスプレッドシートID |
-| `CHUNISUPPORT_BATCH_ST1027_URL` | 任意 | 不要 | st1027データソースのURL |
-| `CHUNISUPPORT_BATCH_OTOGE_DB_URL` | 任意 | 不要 | otoge-dbデータソースのURL |
-| `CHUNISUPPORT_BATCH_WIKI_BASE_URL` | 任意 | 不要 | otoge-dbの `wikiwiki_url` から除去するWikiのベースURL。未設定の場合はWikiページタイトルを補完しません |
+| 変数名 | 必須 | 用途 |
+| --- | --- | --- |
+| `CHUNISUPPORT_BATCH_GOOGLE_CLOUD_API_KEY` | 必須 | Google Sheets APIのキー（additional_songs・mainframe の取得に使用） |
+| `CHUNISUPPORT_BATCH_GOOGLE_SPREADSHEET_BASE_URL` | 必須 | Google Sheets APIのベースURL |
+| `CHUNISUPPORT_BATCH_WIKI_BASE_URL` | 任意 | otoge-dbの `wikiwiki_url` から除去するWikiのベースURL。未設定の場合はWikiページタイトルを補完しません |
 
-- 必須の変数が欠けている場合、その実行は失敗し、MySQLは更新されません。任意の変数が欠けている場合は、そのデータソースを除外して警告付き成功になります。
-- API サーバーは起動時に環境変数を読み込みます。大型アップデートで `CHUNISUPPORT_BATCH_GOOGLE_SHEET_ID` などを変更した場合は、管理画面から実行する前に API サーバーを再起動してください。CLI は実行のたびに読み込みます。
+- API キーやベース URL が欠けている場合、スプレッドシートのデータソースは解決に失敗します。additional_songs は全モードで必須のため、その実行は失敗し、MySQLは更新されません。
+- API サーバーは起動時に `CHUNISUPPORT_BATCH_WIKI_BASE_URL` を読み込みます。CLI は実行のたびに読み込みます。
+- 以前の `CHUNISUPPORT_BATCH_OFFICIAL_URL`・`CHUNISUPPORT_BATCH_ADDITIONAL_SONGS_SHEET_ID`・`CHUNISUPPORT_BATCH_GOOGLE_SHEET_ID`・`CHUNISUPPORT_BATCH_ST1027_URL`・`CHUNISUPPORT_BATCH_OTOGE_DB_URL` は使いません。値はデータソース設定へ移してから削除してください。
 - API キーは秘密情報です。設定ファイル（`.config/<APP_ENV>.settings.json`）には書かず、環境変数で渡してください。
 
 `.env` の例:
 
 ```bash
-CHUNISUPPORT_BATCH_OFFICIAL_URL=https://chunithm.sega.jp/storage/json/music.json
-CHUNISUPPORT_BATCH_ST1027_URL=https://ntools.st1027.org/json/songdata_chunithm.json
-CHUNISUPPORT_BATCH_OTOGE_DB_URL=https://otoge-db.net/chunithm/data/music-ex.json
 CHUNISUPPORT_BATCH_WIKI_BASE_URL=https://wikiwiki.jp/chunithmwiki/
 CHUNISUPPORT_BATCH_GOOGLE_SPREADSHEET_BASE_URL=https://sheets.googleapis.com/v4/spreadsheets
 CHUNISUPPORT_BATCH_GOOGLE_CLOUD_API_KEY=<Google Cloud APIキー>
-CHUNISUPPORT_BATCH_GOOGLE_SHEET_ID=<mainframeのスプレッドシートID>
-CHUNISUPPORT_BATCH_ADDITIONAL_SONGS_SHEET_ID=<追加楽曲のスプレッドシートID>
 ```
 
 ## 起動失敗時の終了コード
