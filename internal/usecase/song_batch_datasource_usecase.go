@@ -45,20 +45,19 @@ func (u *SongBatchDatasourceUsecase) Update(ctx context.Context, actorUserID int
 	if target == nil {
 		return nil, fmt.Errorf("%w: %s", repository.ErrSongBatchDatasourceNotFound, sourceType)
 	}
-	// 未設定の取得先に空文字が送られた場合は、内容が同じでも検証に回して拒否します。
-	if target.Location != "" && target.Enabled == enabled && target.Location == location {
-		return target, nil
-	}
-
 	// DBのDATETIME(6)と応答の日時を一致させるため、UTCのマイクロ秒精度へ揃えます。
 	now := u.clock.Now().UTC().Truncate(time.Microsecond)
-	if err := target.Update(enabled, location, actorUserID, now); err != nil {
+	updated := *target
+	if err := updated.Update(enabled, location, actorUserID, now); err != nil {
 		return nil, err
 	}
-	if err := u.repo.Save(ctx, target); err != nil {
+	if target.Enabled == updated.Enabled && target.Location == updated.Location {
+		return target, nil
+	}
+	if err := u.repo.Save(ctx, &updated); err != nil {
 		return nil, err
 	}
 	u.logger.InfoContext(ctx, "楽曲バッチのデータソース設定を更新しました",
 		"actor_user_id", actorUserID, "source", sourceType, "enabled", enabled, "location", location)
-	return target, nil
+	return &updated, nil
 }

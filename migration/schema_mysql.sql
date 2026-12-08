@@ -635,7 +635,7 @@ CREATE TABLE `song_batch_datasources` (
   PRIMARY KEY (`source_type`),
   KEY `fk_song_batch_datasources_updated_by_user` (`updated_by_user_id`),
   CONSTRAINT `fk_song_batch_datasources_updated_by_user` FOREIGN KEY (`updated_by_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL,
-  CONSTRAINT `chk_song_batch_datasources_required_enabled` CHECK ((`enabled` or (`source_type` not in (_utf8mb4'official',_utf8mb4'additional_songs')))),
+  CONSTRAINT `chk_song_batch_datasources_official_enabled` CHECK ((`enabled` or (`source_type` <> _utf8mb4'official'))),
   CONSTRAINT `chk_song_batch_datasources_source_type` CHECK ((`source_type` in (_utf8mb4'official',_utf8mb4'additional_songs',_utf8mb4'st1027',_utf8mb4'mainframe',_utf8mb4'otoge_db')))
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 CREATE TABLE `song_batch_schedule_setting` (

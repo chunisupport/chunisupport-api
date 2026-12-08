@@ -36,7 +36,7 @@ func TestDataSourceType_LocationKindとCanBeDisabled(t *testing.T) {
 		wantCanDisabled bool
 	}{
 		{sourceType: DataSourceOfficial, wantKind: LocationKindURL, wantCanDisabled: false},
-		{sourceType: DataSourceAdditionalSongs, wantKind: LocationKindSheetID, wantCanDisabled: false},
+		{sourceType: DataSourceAdditionalSongs, wantKind: LocationKindSheetID, wantCanDisabled: true},
 		{sourceType: DataSourceSt1027, wantKind: LocationKindURL, wantCanDisabled: true},
 		{sourceType: DataSourceMainframe, wantKind: LocationKindSheetID, wantCanDisabled: true},
 		{sourceType: DataSourceOtogeDb, wantKind: LocationKindURL, wantCanDisabled: true},

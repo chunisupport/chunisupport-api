@@ -98,7 +98,7 @@ go install -tags mysql github.com/golang-migrate/migrate/v4/cmd/migrate@latest
 - **役割**: 楽曲バッチがデータソースを使うかと、その取得先を、データソースごとに1行で永続化します。取得先の変更やデータソースの一時停止を、環境変数の書き換えと再起動なしに管理画面から行うためのものです。
 - **主なカラム**:
     - `source_type`: データソースの種類（主キー）。`official` / `additional_songs` / `st1027` / `mainframe` / `otoge_db` だけを許可します。
-    - `enabled`: 楽曲バッチで使うか。`official` と `additional_songs` は全モードで必須のため、`CHECK` 制約で `false` にできません。
+    - `enabled`: 楽曲バッチで使うか。`official` は全モードで使うため、`CHECK` 制約で `false` にできません。
     - `location`: 取得先。`additional_songs` と `mainframe` はスプレッドシート ID、それ以外は URL です。未設定は NULL。
     - `updated_by_user_id`: 最後に設定を変更したユーザー。`users.id` を参照し、ユーザー削除時はNULLになります。
     - `updated_at`: 設定の最終更新日時（マイクロ秒精度）。

@@ -166,7 +166,7 @@ cd /home/ubuntu/apps/chunisupport/api && ./chunisupport-song-batch-linux-amd64
 | 実行方法 | 内容 |
 |---|---|
 | `go run ./cmd/song-batch` | 通常実行（cron から定期実行） |
-| `go run ./cmd/song-batch --major-update` | 大型アップデート用。公式データと追加楽曲だけで更新し、譜面定数の更新ルールを適用 |
+| `go run ./cmd/song-batch --major-update` | 大型アップデート用。公式データと、有効な場合は追加楽曲で更新し、譜面定数の更新ルールを適用 |
 | `go run ./cmd/song-batch --fill-missing-release-date` | 日付が得られない新規楽曲に実行日（JST）をリリース日として補完 |
 | 管理画面 `/admin/batch`（楽曲バッチタブ） | ADMINが上記と同じ処理を任意のタイミングで実行（API プロセス内でバックグラウンド実行） |
 

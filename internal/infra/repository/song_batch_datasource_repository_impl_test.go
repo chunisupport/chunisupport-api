@@ -67,6 +67,26 @@ func TestSongBatchDatasourceRepository_Save(t *testing.T) {
 	assert.Equal(t, mainframe, saved[3])
 }
 
+func TestSongBatchDatasourceRepository_Save_取得先が未設定でも追加楽曲を無効化できる(t *testing.T) {
+	db := mysqltest.NewDatabase(t, "")
+	seedUsers(t, db, 10)
+	repo := NewSongBatchDatasourceRepository(db)
+	ctx := context.Background()
+	datasources, err := repo.FindAll(ctx)
+	require.NoError(t, err)
+	additionalSongs := datasources[1]
+	require.Equal(t, songbatch.DataSourceAdditionalSongs, additionalSongs.Type)
+	require.NoError(t, additionalSongs.Update(false, "", 10, time.Now().UTC().Truncate(time.Microsecond)))
+
+	require.NoError(t, repo.Save(ctx, additionalSongs))
+
+	saved, err := repo.FindAll(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, additionalSongs, saved[1])
+	_, err = db.ExecContext(ctx, `UPDATE song_batch_datasources SET enabled = FALSE WHERE source_type = 'official'`)
+	assert.Error(t, err)
+}
+
 func TestSongBatchDatasourceRepository_Save_行が存在しない場合は専用エラーを返す(t *testing.T) {
 	// Given
 	db := mysqltest.NewDatabase(t, "")

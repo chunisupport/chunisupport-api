@@ -1034,7 +1034,7 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 | ---------- | -- | ---- |
 | `type` | string | `official` / `additional_songs` / `st1027` / `mainframe` / `otoge_db` |
 | `enabled` | boolean | 楽曲バッチで使うか。`false` の間は取得せず、必須からも外します |
-| `can_disable` | boolean | 止められるか。`official` と `additional_songs` は全モードで必須のため `false` |
+| `can_disable` | boolean | 止められるか。`official` のみ `false` |
 | `location_kind` | string | 取得先の形式。`URL` または `SHEET_ID`（Google スプレッドシートの ID） |
 | `location` | string \| null | 取得先。未設定は `null` |
 | `updated_at` | string | 設定の最終更新日時（RFC3339） |
@@ -1048,7 +1048,7 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 
 - **パスパラメータ**: `type` はデータソースの種類（`GET` の `type`）
 - **リクエストボディ**: `{"enabled": false, "location": "<スプレッドシートID>"}`。`enabled`（boolean）と `location`（string）は必須で、未知のフィールドは受け付けません
-- **取得先の形式**: `location_kind` が `URL` なら `http` / `https` の絶対 URL、`SHEET_ID` なら英数字・`-`・`_` だけ。最大500文字で、空にはできません
+- **取得先の形式**: `location_kind` が `URL` なら `http` / `https` の絶対 URL、`SHEET_ID` なら英数字・`-`・`_` だけ。最大500文字です。取得先が未設定の `additional_songs` を無効にする場合は、`location` に空文字を指定できます
 - **レスポンス**: 200 OK。`GET` の要素と同じ形式を返します
 - **冪等性**: 現在と同じ内容の場合はno-opとなり、最終更新日時は変更されません
 - **主なエラー**:

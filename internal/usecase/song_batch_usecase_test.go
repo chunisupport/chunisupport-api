@@ -592,10 +592,17 @@ func TestExecute_警告件数と統合順(t *testing.T) {
 
 func TestExecute_データソース設定(t *testing.T) {
 	loadErr := errors.New("load failed")
+	withoutAdditionalSongs := enabledDatasources(songbatch.DataSourceAdditionalSongs)
+	for _, ds := range withoutAdditionalSongs {
+		if ds.Type == songbatch.DataSourceAdditionalSongs {
+			ds.Location = ""
+		}
+	}
 	tests := []struct {
 		name string
 		// Given
-		repo *stubSongBatchDatasourceRepository
+		repo        *stubSongBatchDatasourceRepository
+		majorUpdate bool
 		// Then
 		wantErr          error
 		wantResolved     []songbatch.DataSourceType
@@ -616,6 +623,21 @@ func TestExecute_データソース設定(t *testing.T) {
 			wantResolved:     []songbatch.DataSourceType{"official", "additional_songs", "st1027", "otoge_db"},
 			wantLocations:    []string{"loc-official", "loc-additional_songs", "loc-st1027", "loc-otoge_db"},
 			wantConsolidated: []string{"official", "additional_songs", "st1027", "otoge_db"},
+		},
+		{
+			name:             "通常実行は停止中の追加楽曲を取得せず警告なしで同期する",
+			repo:             &stubSongBatchDatasourceRepository{datasources: withoutAdditionalSongs},
+			wantResolved:     []songbatch.DataSourceType{"official", "st1027", "mainframe", "otoge_db"},
+			wantLocations:    []string{"loc-official", "loc-st1027", "loc-mainframe", "loc-otoge_db"},
+			wantConsolidated: []string{"official", "st1027", "mainframe", "otoge_db"},
+		},
+		{
+			name:             "大型更新は停止中の追加楽曲を取得せず公式だけを同期する",
+			repo:             &stubSongBatchDatasourceRepository{datasources: withoutAdditionalSongs},
+			majorUpdate:      true,
+			wantResolved:     []songbatch.DataSourceType{"official"},
+			wantLocations:    []string{"loc-official"},
+			wantConsolidated: []string{"official"},
 		},
 		{
 			name:    "設定を読めなければ取得せずに失敗する",
@@ -643,7 +665,7 @@ func TestExecute_データソース設定(t *testing.T) {
 			)
 
 			// When
-			result, err := uc.Execute(context.Background(), songbatch.NewRunRequest(false, false))
+			result, err := uc.Execute(context.Background(), songbatch.NewRunRequest(tt.majorUpdate, false))
 
 			// Then
 			if tt.wantErr != nil {
