@@ -376,7 +376,11 @@ func TestPlayerLockedSongLock(t *testing.T) {
 			displayID, err := displayid.NewDisplayID("0123456789abcdef")
 			require.NoError(t, err)
 			songRepo := new(MockSongRepository)
-			songRepo.On("FindByDisplayID", mock.Anything, mock.Anything, "0123456789abcdef").Return(tt.song, nil).Once()
+			findMethod := "FindByDisplayID"
+			if tt.inputIsUltima {
+				findMethod = "FindByDisplayIDForChange"
+			}
+			songRepo.On(findMethod, mock.Anything, mock.Anything, "0123456789abcdef").Return(tt.song, nil).Once()
 			lockedRepo := &spyPlayerLockedSongRepository{}
 			playerDataRepo := &stubPlayerDataRepositoryForLockedSong{}
 			u := &playerLockedSongUsecase{

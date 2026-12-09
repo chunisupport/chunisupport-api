@@ -151,6 +151,29 @@ func (s *songUsecaseImpl) DeleteSong(ctx context.Context, displayID string) erro
 	return nil
 }
 
+// DeleteUltimaChart は楽曲と譜面をロックし、対象譜面だけを削除します。
+func (s *songUsecaseImpl) DeleteUltimaChart(ctx context.Context, displayID string) error {
+	if err := s.tm.Transactional(ctx, func(tx repository.Executor) error {
+		song, err := s.songRepo.FindByDisplayIDForChange(ctx, tx, displayID)
+		if err != nil {
+			return err
+		}
+		if !song.IsActive() {
+			return repository.ErrSongNotFound
+		}
+		for _, chart := range song.Charts {
+			if chart.DifficultyID == entity.DifficultyIDUltima {
+				return s.songRepo.DeleteUltimaChart(ctx, tx, chart.ID)
+			}
+		}
+		return entity.ErrChartNotFound
+	}); err != nil {
+		return err
+	}
+	s.afterSongDataSaved(ctx)
+	return nil
+}
+
 // RestoreSong は指定されたDisplayIDの楽曲を復活させます。
 func (s *songUsecaseImpl) RestoreSong(ctx context.Context, displayID string) error {
 	if err := s.tm.Transactional(ctx, func(tx repository.Executor) error {
@@ -291,6 +314,7 @@ func (s *songUsecaseImpl) convertRequestsToUpdates(requests []*UpdateSongInput, 
 			song.IsNew = *req.IsNew
 		}
 
+		var ultimaCount int
 		charts := make([]*entity.Chart, 0, len(req.Charts))
 		for diffName, chartReq := range req.Charts {
 			diffKey := strings.ToUpper(diffName)
@@ -299,6 +323,9 @@ func (s *songUsecaseImpl) convertRequestsToUpdates(requests []*UpdateSongInput, 
 				return nil, fmt.Errorf("invalid difficulty: %s (song: %s)", diffName, req.DisplayID)
 			}
 			difficultyID := item.ID
+			if difficultyID == entity.DifficultyIDUltima {
+				ultimaCount++
+			}
 
 			cc, err := chartconstant.NewChartConstant(chartReq.Const)
 			if err != nil {
@@ -324,11 +351,15 @@ func (s *songUsecaseImpl) convertRequestsToUpdates(requests []*UpdateSongInput, 
 			charts = append(charts, chart)
 		}
 
+		if req.CreateUltima && ultimaCount != 1 {
+			return nil, fmt.Errorf("create_ultima requires exactly one ULTIMA chart (song: %s)", req.DisplayID)
+		}
 		song.Charts = charts
 		result = append(result, &repository.SongUpdate{
 			Song:                song,
 			UpdateWikiPageTitle: req.UpdateWikiPageTitle,
 			UnlockRequired:      req.UnlockRequired,
+			CreateUltima:        req.CreateUltima,
 		})
 	}
 

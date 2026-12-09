@@ -206,6 +206,15 @@ func (m *MockSongRepository) Save(ctx context.Context, exec repository.Executor,
 	return args.Error(0)
 }
 
+func (m *MockSongRepository) FindByDisplayIDsForChange(ctx context.Context, exec repository.Executor, displayIDs []string) ([]*entity.Song, error) {
+	args := m.Called(ctx, exec, displayIDs)
+	return args.Get(0).([]*entity.Song), args.Error(1)
+}
+
+func (m *MockSongRepository) DeleteUltimaChart(ctx context.Context, exec repository.Executor, chartID int) error {
+	return m.Called(ctx, exec, chartID).Error(0)
+}
+
 func (m *MockSongRepository) UpdateSongs(ctx context.Context, exec repository.Executor, updates []*repository.SongUpdate) error {
 	args := m.Called(ctx, exec, updates)
 	return args.Error(0)

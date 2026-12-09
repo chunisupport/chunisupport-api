@@ -234,6 +234,15 @@ func (r *songRepository) toChartEntity(row *chartRow) (*entity.Chart, error) {
 // 各楽曲には関連する譜面情報が含まれます。
 // N+1問題を回避するため、楽曲と譜面を別々のクエリで取得し、メモリ上で結合します。
 func (r *songRepository) FindByDisplayIDs(ctx context.Context, exec repository.Executor, displayIDs []string) ([]*entity.Song, error) {
+	return r.findByDisplayIDs(ctx, exec, displayIDs, false)
+}
+
+// FindByDisplayIDsForChange は通常楽曲と譜面をまとめてロックして取得します。
+func (r *songRepository) FindByDisplayIDsForChange(ctx context.Context, exec repository.Executor, displayIDs []string) ([]*entity.Song, error) {
+	return r.findByDisplayIDs(ctx, exec, displayIDs, true)
+}
+
+func (r *songRepository) findByDisplayIDs(ctx context.Context, exec repository.Executor, displayIDs []string, forChange bool) ([]*entity.Song, error) {
 	if len(displayIDs) == 0 {
 		return []*entity.Song{}, nil
 	}
@@ -247,6 +256,10 @@ func (r *songRepository) FindByDisplayIDs(ctx context.Context, exec repository.E
 	`, displayIDs)
 	if err != nil {
 		return nil, err
+	}
+	if forChange {
+		// 譜面の追加・削除と同じく楽曲を先にロックし、譜面の存在確認後の削除を防ぎます。
+		query += " ORDER BY songs.display_id FOR UPDATE OF songs"
 	}
 	query = exec.Rebind(query)
 
@@ -275,6 +288,9 @@ func (r *songRepository) FindByDisplayIDs(ctx context.Context, exec repository.E
 	`, songIDs)
 	if err != nil {
 		return nil, err
+	}
+	if forChange {
+		chartsQuery += " FOR UPDATE"
 	}
 	chartsQuery = exec.Rebind(chartsQuery)
 
@@ -503,14 +519,16 @@ func (r *songRepository) UpdateSongs(ctx context.Context, exec repository.Execut
 		return err
 	}
 
-	existingSongs, err := r.FindByDisplayIDs(ctx, exec, displayIDs)
+	existingSongs, err := r.FindByDisplayIDsForChange(ctx, exec, displayIDs)
 	if err != nil {
 		return fmt.Errorf("failed to find songs by display IDs: %w", err)
 	}
 
 	displayIDToSongID := make(map[string]int, len(existingSongs))
+	existingByDisplayID := make(map[string]*entity.Song, len(existingSongs))
 	for _, song := range existingSongs {
 		displayIDToSongID[song.DisplayID] = song.ID
+		existingByDisplayID[song.DisplayID] = song
 	}
 
 	for _, displayID := range displayIDs {
@@ -527,12 +545,22 @@ func (r *songRepository) UpdateSongs(ctx context.Context, exec repository.Execut
 		}
 	}
 
-	for _, song := range songs {
-		songID := displayIDToSongID[song.DisplayID]
+	var chartsToInsert []songChartInsert
+	for _, update := range updates {
+		song := update.Song
+		existing := existingByDisplayID[song.DisplayID]
+		if update.CreateUltima && !existing.IsActive() {
+			return repository.ErrSongNotFound
+		}
 		for _, chart := range song.Charts {
-			key := fmt.Sprintf("%d-%d", songID, chart.DifficultyID)
-			if !chartExistsMap[key] {
-				return fmt.Errorf("%w (song_id=%d, difficulty_id=%d)", entity.ErrChartNotFound, songID, chart.DifficultyID)
+			key := fmt.Sprintf("%d-%d", existing.ID, chart.DifficultyID)
+			if update.CreateUltima && chart.DifficultyID == entity.DifficultyIDUltima {
+				if chartExistsMap[key] {
+					return repository.ErrUltimaAlreadyExists
+				}
+				chartsToInsert = append(chartsToInsert, songChartInsert{songID: existing.ID, chart: chart})
+			} else if !chartExistsMap[key] {
+				return fmt.Errorf("%w (song_id=%d, difficulty_id=%d)", entity.ErrChartNotFound, existing.ID, chart.DifficultyID)
 			}
 		}
 	}
@@ -543,6 +571,12 @@ func (r *songRepository) UpdateSongs(ctx context.Context, exec repository.Execut
 
 	if err := r.bulkUpdateCharts(ctx, exec, songs, displayIDToSongID); err != nil {
 		return fmt.Errorf("failed to bulk update charts: %w", err)
+	}
+	if err := insertSongCharts(ctx, exec, chartsToInsert); err != nil {
+		if isMySQLDuplicateEntryForKey(err, "unique_song_difficulty") {
+			return fmt.Errorf("%w: %w", repository.ErrUltimaAlreadyExists, err)
+		}
+		return err
 	}
 
 	return TouchSongCatalogRevision(ctx, exec)
@@ -827,31 +861,12 @@ func (r *songRepository) Create(ctx context.Context, exec repository.Executor, s
 		return nil, err
 	}
 
+	chartsToInsert := make([]songChartInsert, 0, len(song.Charts))
 	for _, chart := range song.Charts {
-		constVal, err := chart.Const.Value()
-		if err != nil {
-			return nil, fmt.Errorf("failed to get chart const value: %w", err)
-		}
-
-		var notesVal *int
-		if chart.Notes != nil {
-			n := int(*chart.Notes)
-			notesVal = &n
-		}
-
-		if _, err = exec.ExecContext(ctx, `
-			INSERT INTO charts (song_id, difficulty_id, const, is_const_unknown, notes, notes_designer)
-			VALUES (?, ?, ?, ?, ?, ?)
-		`,
-			songID,
-			chart.DifficultyID,
-			constVal,
-			chart.IsConstUnknown,
-			notesVal,
-			chart.NotesDesigner,
-		); err != nil {
-			return nil, err
-		}
+		chartsToInsert = append(chartsToInsert, songChartInsert{songID: int(songID), chart: chart})
+	}
+	if err := insertSongCharts(ctx, exec, chartsToInsert); err != nil {
+		return nil, err
 	}
 
 	if err := TouchSongCatalogRevision(ctx, exec); err != nil {
@@ -860,4 +875,36 @@ func (r *songRepository) Create(ctx context.Context, exec repository.Executor, s
 
 	// DB側で付与される更新日時を返却エンティティに反映するため再取得します。
 	return r.FindByDisplayID(ctx, exec, song.DisplayID)
+}
+
+type songChartInsert struct {
+	songID int
+	chart  *entity.Chart
+}
+
+// insertSongCharts は通常楽曲の新規譜面を一括登録します。
+func insertSongCharts(ctx context.Context, exec repository.Executor, rows []songChartInsert) error {
+	if len(rows) == 0 {
+		return nil
+	}
+	values := make([]string, 0, len(rows))
+	args := make([]any, 0, len(rows)*6)
+	for _, row := range rows {
+		chart := row.chart
+		constVal, err := chart.Const.Value()
+		if err != nil {
+			return fmt.Errorf("failed to get chart const value: %w", err)
+		}
+		var notesVal *int
+		if chart.Notes != nil {
+			n := int(*chart.Notes)
+			notesVal = &n
+		}
+		values = append(values, "(?, ?, ?, ?, ?, ?)")
+		args = append(args, row.songID, chart.DifficultyID, constVal, chart.IsConstUnknown, notesVal, chart.NotesDesigner)
+	}
+
+	query := "INSERT INTO charts (song_id, difficulty_id, const, is_const_unknown, notes, notes_designer) VALUES " + strings.Join(values, ", ")
+	_, err := exec.ExecContext(ctx, query, args...)
+	return err
 }

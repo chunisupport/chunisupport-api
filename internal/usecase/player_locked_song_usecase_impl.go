@@ -81,7 +81,12 @@ func (u *playerLockedSongUsecase) Lock(ctx context.Context, userID int, input *P
 		if err != nil {
 			return err
 		}
-		song, err := u.songRepo.FindByDisplayID(ctx, tx, input.DisplayID.String())
+		findSong := u.songRepo.FindByDisplayID
+		if input.IsUltima {
+			// ULTIMA の存在確認と未解禁の登録を物理削除と直列化します。
+			findSong = u.songRepo.FindByDisplayIDForChange
+		}
+		song, err := findSong(ctx, tx, input.DisplayID.String())
 		if err != nil {
 			if errors.Is(err, repository.ErrSongNotFound) {
 				return repository.ErrSongNotFound
@@ -144,14 +149,18 @@ func (u *playerLockedSongUsecase) Batch(ctx context.Context, userID int, input *
 			return err
 		}
 
+		findSongs := u.songRepo.FindByDisplayIDs
 		addDisplayIDs := make([]string, 0, len(input.Add))
 		for _, addInput := range input.Add {
 			if addInput == nil {
 				return errPlayerLockedSongInputRequired
 			}
+			if addInput.IsUltima {
+				findSongs = u.songRepo.FindByDisplayIDsForChange
+			}
 			addDisplayIDs = append(addDisplayIDs, addInput.DisplayID.String())
 		}
-		songs, err := u.songRepo.FindByDisplayIDs(ctx, tx, addDisplayIDs)
+		songs, err := findSongs(ctx, tx, addDisplayIDs)
 		if err != nil {
 			return err
 		}

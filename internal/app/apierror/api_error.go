@@ -102,6 +102,8 @@ var (
 	ErrChartNotFound                     = New(CodeChartNotFound, http.StatusNotFound)
 	ErrChartConstantOutOfLevel           = New(CodeChartConstantOutOfLevel, http.StatusUnprocessableEntity)
 	ErrInvalidDifficulty                 = New(CodeInvalidDifficulty, http.StatusBadRequest)
+	ErrUltimaAlreadyExists               = New(CodeUltimaAlreadyExists, http.StatusConflict)
+	ErrUltimaInUse                       = New(CodeUltimaInUse, http.StatusConflict)
 	ErrDuplicateOfficialIdx              = New(CodeDuplicateOfficialIdx, http.StatusConflict)
 	ErrScoreHistoryNotFound              = New(CodeScoreHistoryNotFound, http.StatusNotFound)
 	ErrScoreHistoryUnsupportedDifficulty = New(CodeScoreHistoryUnsupportedDifficulty, http.StatusBadRequest)

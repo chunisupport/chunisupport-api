@@ -306,6 +306,7 @@ func registerInternalSongRoutes(internal *echo.Group, handlers *Handlers, mw int
 	songsGroup.POST("", handlers.Song.CreateSong, mw.requireAdmin)
 	songsGroup.PUT("", handlers.Song.UpdateSongs, mw.requireEditor)
 	songsGroup.DELETE("/:id", handlers.Song.DeleteSong, mw.requireAdmin)
+	songsGroup.DELETE("/:id/charts/ULTIMA", handlers.Song.DeleteUltimaChart, mw.requireAdmin)
 	songsGroup.POST("/:id/restore", handlers.Song.RestoreSong, mw.requireEditor)
 
 	worldsendGroup := internal.Group("/worldsend-songs")

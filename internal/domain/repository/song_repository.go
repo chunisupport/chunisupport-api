@@ -16,6 +16,7 @@ type SongUpdate struct {
 	Song                *entity.Song
 	UpdateWikiPageTitle bool
 	UnlockRequired      *bool
+	CreateUltima        bool
 }
 
 // SongRepository は楽曲に関する永続化を扱うリポジトリです。
@@ -41,6 +42,9 @@ type SongRepository interface {
 	// 各楽曲には関連する譜面情報が含まれます。
 	FindByDisplayIDs(ctx context.Context, exec Executor, displayIDs []string) ([]*entity.Song, error)
 
+	// FindByDisplayIDsForChange は指定された複数の通常楽曲と譜面を変更用にロックします。
+	FindByDisplayIDsForChange(ctx context.Context, exec Executor, displayIDs []string) ([]*entity.Song, error)
+
 	// FindLatestUpdatedAt は songs, charts, worldsend_charts の updated_at の最大値を返します。
 	// 対象データが存在しない場合は nil を返します。
 	FindLatestUpdatedAt(ctx context.Context, exec Executor) (*time.Time, error)
@@ -55,6 +59,9 @@ type SongRepository interface {
 	// 存在しない楽曲がある場合は ErrSongNotFound、存在しない譜面がある場合は entity.ErrChartNotFound、
 	// display_id が重複している場合は ErrDuplicateDisplayID を返します。
 	UpdateSongs(ctx context.Context, exec Executor, updates []*SongUpdate) error
+
+	// DeleteUltimaChart は呼び出し側でロック済みの ULTIMA 譜面を、参照がない場合だけ物理削除します。
+	DeleteUltimaChart(ctx context.Context, exec Executor, chartID int) error
 
 	// FindByDisplayIDForChange は指定されたDisplayIDの通常楽曲を変更用に排他的に取得します。
 	// 論理削除済みの楽曲も含めて取得します。

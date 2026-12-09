@@ -12,6 +12,7 @@ type MockSongUsecase struct {
 	GetAllSongsExcludingWorldsendFunc func(ctx context.Context, includeDeleted bool, requesterAccountTypeID *int) ([]*entity.Song, error)
 	GetSongByDisplayIDFunc            func(ctx context.Context, displayID string, requesterAccountTypeID *int) (*entity.Song, error)
 	GetSongsUpdatedAtFunc             func(ctx context.Context) (*usecase.SongsUpdatedAtOutput, error)
+	DeleteUltimaChartFunc             func(ctx context.Context, displayID string) error
 	DeleteSongFunc                    func(ctx context.Context, displayID string) error
 	RestoreSongFunc                   func(ctx context.Context, displayID string) error
 	UpdateSongsFunc                   func(ctx context.Context, requests []*usecase.UpdateSongInput) error
@@ -44,6 +45,13 @@ func (m *MockSongUsecase) GetSongsUpdatedAt(ctx context.Context) (*usecase.Songs
 func (m *MockSongUsecase) DeleteSong(ctx context.Context, displayID string) error {
 	if m.DeleteSongFunc != nil {
 		return m.DeleteSongFunc(ctx, displayID)
+	}
+	return nil
+}
+
+func (m *MockSongUsecase) DeleteUltimaChart(ctx context.Context, displayID string) error {
+	if m.DeleteUltimaChartFunc != nil {
+		return m.DeleteUltimaChartFunc(ctx, displayID)
 	}
 	return nil
 }

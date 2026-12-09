@@ -148,6 +148,14 @@ type stubSongRepoForFavAdd struct {
 	err  error
 }
 
+func (*stubSongRepoForFavAdd) FindByDisplayIDsForChange(context.Context, repository.Executor, []string) ([]*entity.Song, error) {
+	panic("unexpected FindByDisplayIDsForChange")
+}
+
+func (*stubSongRepoForFavAdd) DeleteUltimaChart(context.Context, repository.Executor, int) error {
+	panic("unexpected DeleteUltimaChart")
+}
+
 func (s *stubSongRepoForFavAdd) FindByDisplayIDForChange(ctx context.Context, exec repository.Executor, displayID string) (*entity.Song, error) {
 	return s.song, s.err
 }
