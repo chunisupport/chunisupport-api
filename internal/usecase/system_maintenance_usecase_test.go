@@ -650,6 +650,27 @@ func TestSystemMaintenanceUsecase_CancelSchedule_保存中に予約日時を迎�
 	assert.Nil(t, repo.savedEntities()[0].ScheduledStartAt)
 }
 
+func TestSystemMaintenanceUsecase_CancelSchedule_判定から公開までに予約日時を迎えたら取り消さない(t *testing.T) {
+	// Given: 開始前と判定した直後の時刻取得で予約日時を迎えます。
+	initialAt := time.Date(2026, time.July, 26, 3, 0, 0, 0, time.UTC)
+	startAt := initialAt.Add(2 * time.Hour)
+	initial, err := entity.RestoreSystemMaintenance(1, false, "データ更新予定です", &startAt, new(10), initialAt)
+	require.NoError(t, err)
+	repo := &systemMaintenanceRepositoryStub{found: initial}
+	clock := &steppingMaintenanceClock{times: []time.Time{startAt.Add(-time.Microsecond), startAt}}
+	maintenanceUsecase := mustNewSystemMaintenanceUsecase(t, repo, clock, discardMaintenanceLogger())
+
+	// When
+	got, err := maintenanceUsecase.CancelSchedule(context.Background(), 42)
+
+	// Then: 取り消さず、開始済みのメンテナンスを維持します。
+	require.Error(t, err)
+	assert.ErrorIs(t, err, ErrNoPendingMaintenanceSchedule)
+	assert.Zero(t, got)
+	assert.Empty(t, repo.saved)
+	assert.Equal(t, MaintenanceState{Enabled: true, Comment: "データ更新予定です", UpdatedAt: startAt}, maintenanceUsecase.Current())
+}
+
 func TestSystemMaintenanceUsecase_CancelSchedule_DB保存失敗時は元の予約に戻す(t *testing.T) {
 	// Given
 	initialAt := time.Date(2026, time.July, 26, 3, 0, 0, 0, time.UTC)
@@ -788,6 +809,22 @@ func (c *settableMaintenanceClock) set(now time.Time) {
 	defer c.mu.Unlock()
 
 	c.now = now
+}
+
+// steppingMaintenanceClock は呼び出しごとに times の時刻を順に返し、最後の時刻以降は最後の時刻を返します。
+type steppingMaintenanceClock struct {
+	mu    sync.Mutex
+	times []time.Time
+	calls int
+}
+
+func (c *steppingMaintenanceClock) Now() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	index := min(c.calls, len(c.times)-1)
+	c.calls++
+	return c.times[index]
 }
 
 func cloneSystemMaintenanceForTest(source *entity.SystemMaintenance) *entity.SystemMaintenance {

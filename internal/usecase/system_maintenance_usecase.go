@@ -88,8 +88,16 @@ func newSystemMaintenanceUsecase(
 
 // Current はメモリ上の不変スナップショットをロックせず読み、現在時刻で予約の開始を判定して返します。
 // 予約日時の到来をDBへ書き戻さずに判定するため、全リクエストで開始時刻が揃います。
+// 時刻の取得前後でスナップショットが差し替わった場合は読み直し、
+// 差し替え前のスナップショットを差し替え後の時刻で判定しないようにします。
 func (u *systemMaintenanceUsecase) Current() MaintenanceState {
-	return u.currentState.Load().at(u.clock.Now())
+	for {
+		snapshot := u.currentState.Load()
+		now := u.clock.Now()
+		if u.currentState.Load() == snapshot {
+			return snapshot.at(now)
+		}
+	}
 }
 
 // Update はメンテナンスを即時に開始・コメント更新・終了します。開始予約があれば取り消します。
@@ -124,8 +132,9 @@ func (u *systemMaintenanceUsecase) Schedule(
 // CancelSchedule は開始前の予約だけを取り消します。
 // 終了操作と異なり、予約日時を過ぎて開始済みのメンテナンスは終了させません。
 // 判定は更新の直列化と同じロック内で行い、取り消し後の状態はDB保存の前に公開します。
-// 保存中に予約日時を迎えても、公開状態がメンテナンス中から通常運用へ戻ることはありません。
-// 保存に失敗した場合は元の予約を公開し直すため、予約日時を過ぎていればその時点からメンテナンス中になります。
+// 公開後の時刻で開始前かを判定し直し、公開までに予約日時を迎えていた場合は元の予約へ戻して取り消しません。
+// これにより、判定から保存完了までのどの時点で予約日時を迎えても、公開状態がメンテナンス中から通常運用へ戻ることはありません。
+// 保存に失敗した場合も元の予約を公開し直すため、予約日時を過ぎていればその時点からメンテナンス中になります。
 func (u *systemMaintenanceUsecase) CancelSchedule(ctx context.Context, actorUserID int) (MaintenanceState, error) {
 	return u.apply(ctx, actorUserID, publishBeforeSave, func(candidate *entity.SystemMaintenance, now time.Time) error {
 		return candidate.CancelSchedule(actorUserID, now)
@@ -138,7 +147,8 @@ type maintenancePublishTiming int
 const (
 	// publishAfterSave はDB保存に成功してから公開します。保存失敗時に公開状態は変わりません。
 	publishAfterSave maintenancePublishTiming = iota
-	// publishBeforeSave はDB保存の前に公開し、保存に失敗したら元のスナップショットへ戻します。
+	// publishBeforeSave はDB保存の前に公開し、公開後の時刻で操作を検証し直します。
+	// 検証に失敗した場合や保存に失敗した場合は元のスナップショットへ戻します。
 	// 戻したときに起きうる変化が「通常運用からメンテナンス中」だけになる操作に限って使います。
 	publishBeforeSave
 )
@@ -172,6 +182,13 @@ func (u *systemMaintenanceUsecase) apply(
 
 	if timing == publishBeforeSave {
 		u.currentState.Store(&candidateSnapshot)
+		// Current は時刻の取得前後で同じスナップショットを読んだときだけ結果を返すため、
+		// 公開後に取得した時刻で検証が通れば、公開前の状態が予約日時以降に判定されることはありません。
+		publishedAt := u.clock.Now().UTC().Truncate(time.Microsecond)
+		if err := change(cloneSystemMaintenance(u.currentEntity), publishedAt); err != nil {
+			u.currentState.Store(previousSnapshot)
+			return MaintenanceState{}, toMaintenanceUpdateError(err)
+		}
 	}
 	if err := u.repo.Save(ctx, candidate); err != nil {
 		if timing == publishBeforeSave {
