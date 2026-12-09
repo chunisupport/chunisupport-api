@@ -127,6 +127,7 @@ type UpdateSongRequest struct {
 	Jacket         *string                        `json:"jacket"`
 	IsNew          *bool                          `json:"is_new"`
 	UnlockRequired *bool                          `json:"unlock_required"`
+	CreateUltima   bool                           `json:"create_ultima"`
 	Charts         map[string]*UpdateChartRequest `json:"charts" validate:"dive"`
 }
 

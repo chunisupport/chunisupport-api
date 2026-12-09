@@ -28,7 +28,7 @@ func ParseRunMode(value string) (RunMode, error) {
 }
 
 // TargetSources は実行モードで取得対象とするデータソースを返します。
-// 大型更新では公式データと追加楽曲だけを正とし、他ソースの古い定数で上書きしないよう最初から対象外にします。
+// 大型更新では古い定数で上書きしないよう、公式データと有効な追加楽曲だけを使います。
 func (m RunMode) TargetSources() []DataSourceType {
 	if m == RunModeMajorUpdate {
 		return []DataSourceType{DataSourceOfficial, DataSourceAdditionalSongs}

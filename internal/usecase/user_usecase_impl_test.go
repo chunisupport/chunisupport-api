@@ -333,6 +333,14 @@ type stubSongRepository struct {
 	err  error
 }
 
+func (*stubSongRepository) FindByDisplayIDsForChange(context.Context, repository.Executor, []string) ([]*entity.Song, error) {
+	panic("unexpected FindByDisplayIDsForChange")
+}
+
+func (*stubSongRepository) DeleteUltimaChart(context.Context, repository.Executor, int) error {
+	panic("unexpected DeleteUltimaChart")
+}
+
 func (s *stubSongRepository) FindAllExcludingWorldsend(ctx context.Context, exec repository.Executor, includeDeleted bool) ([]*entity.Song, error) {
 	return nil, errors.New("not implemented")
 }

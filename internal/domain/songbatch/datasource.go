@@ -69,10 +69,9 @@ func (t DataSourceType) LocationKind() LocationKind {
 }
 
 // CanBeDisabled は管理画面からデータソースの利用を止められるかを返します。
-// 公式データと追加楽曲はどの実行モードでも必須で、止めると楽曲を同期できなくなるため止められません。
-// 大型アップデートの必須データソースが、全実行モードに共通する必須データソースと一致する前提で判定しています。
+// 公式データは楽曲同期の基準なので止められません。
 func (t DataSourceType) CanBeDisabled() bool {
-	return !RunModeMajorUpdate.IsRequired(t)
+	return t != DataSourceOfficial
 }
 
 // ImportedSource は取り込み・検証を終えたデータソースです。

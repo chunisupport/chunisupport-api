@@ -249,6 +249,7 @@ func registerInternalAdminRoutes(internal *echo.Group, handlers *Handlers, mw in
 	adminGroup.GET("/chart-rankings/worldsend-songs/:id", handlers.AdminChartRanking.GetWorldsend)
 	adminGroup.GET("/course-rankings/:id", handlers.CourseRanking.GetAdmin)
 	adminGroup.PUT("/maintenance", handlers.SystemMaintenance.Update)
+	adminGroup.DELETE("/maintenance/schedule", handlers.SystemMaintenance.CancelSchedule)
 	adminGroup.GET("/chart-constant-research", handlers.ChartConstantResearchSetting.Get)
 	adminGroup.PUT("/chart-constant-research", handlers.ChartConstantResearchSetting.Update)
 	adminGroup.GET("/app-announcements", handlers.AdminAppAnnouncement.List)
@@ -306,6 +307,7 @@ func registerInternalSongRoutes(internal *echo.Group, handlers *Handlers, mw int
 	songsGroup.POST("", handlers.Song.CreateSong, mw.requireAdmin)
 	songsGroup.PUT("", handlers.Song.UpdateSongs, mw.requireEditor)
 	songsGroup.DELETE("/:id", handlers.Song.DeleteSong, mw.requireAdmin)
+	songsGroup.DELETE("/:id/charts/ULTIMA", handlers.Song.DeleteUltimaChart, mw.requireAdmin)
 	songsGroup.POST("/:id/restore", handlers.Song.RestoreSong, mw.requireEditor)
 
 	worldsendGroup := internal.Group("/worldsend-songs")

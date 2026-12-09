@@ -40,6 +40,7 @@ type UpdateSongInput struct {
 	Jacket              *string
 	IsNew               *bool
 	UnlockRequired      *bool
+	CreateUltima        bool
 	Charts              map[string]*UpdateChartInput
 }
 
@@ -92,6 +93,9 @@ type SongUsecase interface {
 
 	// DeleteSong は指定されたDisplayIDの楽曲を論理削除します。
 	DeleteSong(ctx context.Context, displayID string) error
+
+	// DeleteUltimaChart は参照のない ULTIMA 譜面を通常楽曲から物理削除します。
+	DeleteUltimaChart(ctx context.Context, displayID string) error
 
 	// RestoreSong は指定されたDisplayIDの楽曲を復活させます。
 	RestoreSong(ctx context.Context, displayID string) error

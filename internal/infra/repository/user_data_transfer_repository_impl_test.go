@@ -13,6 +13,7 @@ import (
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/playername"
+	"github.com/chunisupport/chunisupport-api/internal/usecase"
 	"github.com/chunisupport/chunisupport-api/internal/utils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -38,6 +39,37 @@ func TestUserDataTransferRepositoryImportSnapshotCommitsAtomically(t *testing.T)
 	var playerCount int
 	require.NoError(t, db.Get(&playerCount, "SELECT COUNT(*) FROM players WHERE user_id = 1"))
 	assert.Equal(t, 1, playerCount)
+}
+
+func TestUserDataTransferRepositoryImportSnapshotChecksUltimaUnlockReference(t *testing.T) {
+	ctx := context.Background()
+	db := setupTestDB(t)
+	_, err := db.Exec("INSERT INTO users (id, username) VALUES (1, 'transferuser')")
+	require.NoError(t, err)
+	_, err = db.Exec(`INSERT INTO songs (id, display_id, title, artist, genre_id, official_idx)
+		VALUES (1, '0000000000000001', 'ULTIMA譜面のある曲', 'Artist', 1, '1'),
+		       (2, '0000000000000002', '通常曲', 'Artist', 1, '2')`)
+	require.NoError(t, err)
+	repo := NewUserDataTransferRepository(db)
+	snapshot := emptyTransferRepositorySnapshot(t)
+	snapshot.LockedSongs = []entity.UserDataTransferLockedSong{
+		{SongOfficialIdx: "1", IsUltima: true},
+		{SongOfficialIdx: "2"},
+	}
+
+	unresolved, err := repo.FindUnresolvedReferences(ctx, snapshot)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"chart:1/ULTIMA"}, unresolved)
+	_, err = repo.ImportSnapshot(ctx, 1, snapshot)
+	require.ErrorIs(t, err, usecase.ErrDataTransferUnresolvedReference)
+
+	_, err = db.Exec("INSERT INTO charts (song_id, difficulty_id, const) VALUES (1, ?, 14.5)", entity.DifficultyIDUltima)
+	require.NoError(t, err)
+	playerID, err := repo.ImportSnapshot(ctx, 1, snapshot)
+	require.NoError(t, err)
+	var count int
+	require.NoError(t, db.Get(&count, "SELECT COUNT(*) FROM player_locked_songs WHERE player_id = ?", playerID))
+	assert.Equal(t, 2, count)
 }
 
 func TestUserDataTransferRepositoryImportSnapshotPersistsOfficialOverpowerPercent(t *testing.T) {

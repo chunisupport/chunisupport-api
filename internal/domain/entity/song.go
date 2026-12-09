@@ -9,7 +9,11 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/chartconstant"
 )
 
-var ErrChartNotFound = errors.New("chart not found")
+var (
+	ErrChartNotFound       = errors.New("chart not found")
+	ErrSongInactive        = errors.New("song is inactive")
+	ErrUltimaAlreadyExists = errors.New("ULTIMA chart already exists")
+)
 
 // Song は楽曲エンティティ（集約ルート）を表します。
 // Charts フィールドは常に初期化された状態（最低でも空スライス）でなければなりません。
@@ -70,6 +74,23 @@ func (s *Song) HasDifficultyChart(difficultyID int) bool {
 		}
 	}
 	return false
+}
+
+// AddUltimaChart は有効な楽曲に ULTIMA 譜面を一度だけ追加します。
+func (s *Song) AddUltimaChart(chart *Chart) error {
+	if !s.IsActive() {
+		return ErrSongInactive
+	}
+	if chart == nil || chart.DifficultyID != DifficultyIDUltima {
+		return fmt.Errorf("expected an ULTIMA chart")
+	}
+	if s.HasDifficultyChart(DifficultyIDUltima) {
+		return ErrUltimaAlreadyExists
+	}
+	chart.SongID = s.ID
+	s.Charts = append(s.Charts, chart)
+	s.RecalculateChartAggregation()
+	return nil
 }
 
 // ChangeChartConstant は指定難易度の既存譜面の定数と定数不明状態を変更します。

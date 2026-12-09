@@ -28,7 +28,7 @@ func main() {
 func parseRunRequest(args []string) (songbatch.RunRequest, error) {
 	flags := flag.NewFlagSet("song-batch", flag.ContinueOnError)
 	flags.SetOutput(io.Discard)
-	majorUpdate := flags.Bool("major-update", false, "大型アップデート用モード（公式データと追加楽曲のみを使用し、定数更新ルールを適用する）")
+	majorUpdate := flags.Bool("major-update", false, "大型アップデート用モード（公式データと、有効な場合は追加楽曲を使用し、定数更新ルールを適用する）")
 	fillMissingReleaseDate := flags.Bool("fill-missing-release-date", false, "どのデータソースにも日付がなくMySQLにも存在しない新規楽曲へ実行日(JST)をreleased_atとして補完する")
 	if err := flags.Parse(args); err != nil {
 		return songbatch.RunRequest{}, err

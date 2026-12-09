@@ -269,7 +269,8 @@ Content-Type: application/json
 | `/internal/admin/chart-rankings/songs/:id/charts/:difficulty` | GET | Firebase Bearer (ADMIN+) | 通常譜面の全ユーザーランキング上位100件取得 |
 | `/internal/admin/chart-rankings/worldsend-songs/:id` | GET | Firebase Bearer (ADMIN+) | WORLD'S END譜面の全ユーザーランキング上位100件取得 |
 | `/internal/admin/course-rankings/:id` | GET | Firebase Bearer (ADMIN+) | コースの全ユーザーランキング上位100件取得 |
-| `/internal/admin/maintenance` | PUT | Firebase Bearer (ADMIN+) | メンテナンス状態を開始・終了 |
+| `/internal/admin/maintenance` | PUT | Firebase Bearer (ADMIN+) | メンテナンス状態を開始・開始予約・終了 |
+| `/internal/admin/maintenance/schedule` | DELETE | Firebase Bearer (ADMIN+) | 開始前のメンテナンス予約を取り消し |
 | `/internal/admin/chart-constant-research` | GET | Firebase Bearer (ADMIN+) | 譜面定数調査サイトへの送信設定を取得 |
 | `/internal/admin/chart-constant-research` | PUT | Firebase Bearer (ADMIN+) | 譜面定数調査サイトへの送信を有効化・無効化 |
 | `/internal/admin/app-announcements` | GET / POST | Firebase Bearer (ADMIN+) | お知らせの全件一覧・追加 |
@@ -361,6 +362,7 @@ Content-Type: application/json
 | `/internal/songs` | POST | Firebase Bearer (ADMIN+) | 楽曲の新規追加 |
 | `/internal/songs` | PUT | Firebase Bearer (EDITOR+) | 楽曲情報と譜面情報の一括更新 |
 | `/internal/songs/:id` | DELETE | Firebase Bearer (ADMIN+) | 楽曲の論理削除 |
+| `/internal/songs/:id/charts/ULTIMA` | DELETE | Firebase Bearer (ADMIN+) | ULTIMA 譜面の物理削除 |
 | `/internal/songs/:id/restore` | POST | Firebase Bearer (EDITOR+) | 楽曲の復活 |
 | `/internal/worldsend-songs` | GET | Firebase Bearer (任意) | WORLD'S END楽曲一覧取得 |
 | `/internal/worldsend-songs/:id` | GET | Firebase Bearer (任意) | WORLD'S END楽曲詳細取得 |
@@ -517,7 +519,7 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 ### GET `/internal/system/status`
 
 - **認証**: 不要
-- **概要**: APIの運用状態、公開用コメント、最終更新日時を取得します。
+- **概要**: APIの運用状態、公開用コメント、開始予約日時、最終更新日時を取得します。
 - **メンテナンスゲート**: 例外。通常時・メンテナンス中ともに 200 OK を返します。
 - **レスポンスヘッダー**: `Cache-Control: no-store`
 
@@ -527,7 +529,19 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 {
   "status": "operational",
   "comment": "",
+  "scheduled_start_at": null,
   "updated_at": "2026-07-26T12:00:00+09:00"
+}
+```
+
+開始予約中（通常時）:
+
+```json
+{
+  "status": "operational",
+  "comment": "データ更新のためメンテナンスを実施します。",
+  "scheduled_start_at": "2026-07-27T03:00:00+09:00",
+  "updated_at": "2026-07-26T12:10:00+09:00"
 }
 ```
 
@@ -537,6 +551,7 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 {
   "status": "maintenance",
   "comment": "データ更新のためメンテナンスを実施しています。",
+  "scheduled_start_at": null,
   "updated_at": "2026-07-26T12:30:00+09:00"
 }
 ```
@@ -544,15 +559,18 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 | フィールド | 型 | 説明 |
 | ---------- | -- | ---- |
 | `status` | string | `operational` または `maintenance` |
-| `comment` | string | 公開用メンテナンスコメント。通常時は空文字 |
-| `updated_at` | string | 状態の最終更新日時（RFC3339） |
+| `comment` | string | 公開用メンテナンスコメント。通常時は空文字、開始予約中は予約したコメント |
+| `scheduled_start_at` | string \| null | メンテナンスの開始予約日時（RFC3339）。予約がない場合とメンテナンス中は `null` |
+| `updated_at` | string | 状態の最終更新日時（RFC3339）。予約日時に開始したメンテナンスでは開始予約日時 |
+
+予約日時ちょうどから、追加の操作なしに `maintenance` として扱い、メンテナンスゲートも有効になります。
 
 内部監査用の更新者IDは公開レスポンスに含めません。
 
 ### PUT `/internal/admin/maintenance`
 
 - **認証**: Firebase Bearer (ADMIN)
-- **概要**: メンテナンス状態の開始、稼働中コメントの更新、または終了を行います。EDITORは実行できません。
+- **概要**: メンテナンス状態の開始、開始予約、稼働中コメントの更新、または終了を行います。EDITORは実行できません。
 - **リクエストヘッダー**:
   - `Authorization: Bearer <Firebase ID Token>`
   - `Content-Type: application/json`
@@ -566,7 +584,17 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 }
 ```
 
-終了:
+開始予約（通常時のみ。既存の予約は置き換え）:
+
+```json
+{
+  "enabled": true,
+  "comment": "データ更新のためメンテナンスを実施します。",
+  "scheduled_start_at": "2026-07-27T03:00:00+09:00"
+}
+```
+
+終了（開始予約の取り消しを含む）:
 
 ```json
 {
@@ -577,18 +605,35 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 
 | フィールド | 型 | 必須 | バリデーション |
 | ---------- | -- | ---- | -------------- |
-| `enabled` | boolean | ✓ | `true` で開始、`false` で終了 |
-| `comment` | string | `enabled: true`（開始・更新）時は必須 | 最大1,000 Unicodeコードポイント。改行可 |
+| `enabled` | boolean | ✓ | `true` で開始・開始予約、`false` で終了 |
+| `comment` | string | `enabled: true`（開始・開始予約・更新）時は必須 | 最大1,000 Unicodeコードポイント。改行可 |
+| `scheduled_start_at` | string \| null | - | 開始予約日時（RFC3339）。`enabled: true` のときだけ指定でき、現在より後の日時に限る。マイクロ秒未満は切り捨て。省略または `null` で即時開始 |
+
+即時開始と終了は、開始予約があれば取り消します。予約日時を過ぎた後は即時開始したメンテナンスと同じく扱い、コメント更新と終了を行えます。予約だけを取り消す場合は、開始済みのメンテナンスを終了しない [`DELETE /internal/admin/maintenance/schedule`](#delete-internaladminmaintenanceschedule) を使用してください。
 
 コメントは `CRLF` と `CR` を `LF` へ正規化し、前後の空白を除去します。`LF` 以外の制御文字は使用できず、開始時に正規化後の空文字は指定できません。終了時はリクエストのコメントにかかわらず、保存値とレスポンスを空文字へ統一します。
 
 - **レスポンス**: 200 OK。`GET /internal/system/status` と同じ形式を返します。
 - **レスポンスヘッダー**: `Cache-Control: no-store`
-- **冪等性**: 現在と `enabled` が同じで、正規化・無効化時の空文字化を反映したコメントも同じ場合はno-opとなり、最終更新日時は変更されません。
+- **冪等性**: 現在と `enabled` が同じで、正規化・無効化時の空文字化を反映したコメントと開始予約日時も同じ場合はno-opとなり、最終更新日時は変更されません。
 - **主なエラー**:
-  - 400 Bad Request (`bad_request`): JSON不正、`enabled` 未指定、またはコメント不正
+  - 400 Bad Request (`bad_request`): JSON不正、`enabled` 未指定、コメント不正、開始予約日時が現在以前、または `enabled: false` と開始予約日時の組み合わせ
   - 401 Unauthorized: 通常時のFirebase認証失敗
   - 403 Forbidden (`forbidden`): EDITORを含むADMIN以外による状態変更
+  - 409 Conflict (`conflict`): メンテナンス中（予約日時の経過後を含む）の開始予約
+  - 503 Service Unavailable (`maintenance_mode`): メンテナンス中のPLAYER / EXTDEV / 未認証・不正な認証情報
+
+### DELETE `/internal/admin/maintenance/schedule`
+
+- **認証**: Firebase Bearer (ADMIN)
+- **概要**: 開始前のメンテナンス予約を取り消します。`enabled: false` による終了と異なり、予約日時を過ぎて開始済みのメンテナンスは終了しません。開始前かどうかはAPIが要求を処理する時点の時刻で判定します。
+- **リクエストボディ**: なし
+- **レスポンス**: 200 OK。`GET /internal/system/status` と同じ形式を返します。
+- **レスポンスヘッダー**: `Cache-Control: no-store`
+- **主なエラー**:
+  - 401 Unauthorized: 通常時のFirebase認証失敗
+  - 403 Forbidden (`forbidden`): EDITORを含むADMIN以外による操作
+  - 409 Conflict (`conflict`): 開始前の予約がない（予約なし、メンテナンス中、または予約日時の経過後）
   - 503 Service Unavailable (`maintenance_mode`): メンテナンス中のPLAYER / EXTDEV / 未認証・不正な認証情報
 
 ### GET `/internal/admin/chart-constant-research`
@@ -1034,7 +1079,7 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 | ---------- | -- | ---- |
 | `type` | string | `official` / `additional_songs` / `st1027` / `mainframe` / `otoge_db` |
 | `enabled` | boolean | 楽曲バッチで使うか。`false` の間は取得せず、必須からも外します |
-| `can_disable` | boolean | 止められるか。`official` と `additional_songs` は全モードで必須のため `false` |
+| `can_disable` | boolean | 止められるか。`official` のみ `false` |
 | `location_kind` | string | 取得先の形式。`URL` または `SHEET_ID`（Google スプレッドシートの ID） |
 | `location` | string \| null | 取得先。未設定は `null` |
 | `updated_at` | string | 設定の最終更新日時（RFC3339） |
@@ -1048,7 +1093,7 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 
 - **パスパラメータ**: `type` はデータソースの種類（`GET` の `type`）
 - **リクエストボディ**: `{"enabled": false, "location": "<スプレッドシートID>"}`。`enabled`（boolean）と `location`（string）は必須で、未知のフィールドは受け付けません
-- **取得先の形式**: `location_kind` が `URL` なら `http` / `https` の絶対 URL、`SHEET_ID` なら英数字・`-`・`_` だけ。最大500文字で、空にはできません
+- **取得先の形式**: `location_kind` が `URL` なら `http` / `https` の絶対 URL、`SHEET_ID` なら英数字・`-`・`_` だけ。最大500文字です。取得先が未設定の `additional_songs` を無効にする場合は、`location` に空文字を指定できます
 - **レスポンス**: 200 OK。`GET` の要素と同じ形式を返します
 - **冪等性**: 現在と同じ内容の場合はno-opとなり、最終更新日時は変更されません
 - **主なエラー**:
@@ -4893,7 +4938,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 ### PUT `/internal/songs`
 - **認証**: Firebase Bearer 必須
 - **権限**: EDITOR または ADMIN 権限が必要
-- **概要**: 通常楽曲（WORLD'S ENDを除く）の楽曲情報と譜面情報を一括更新します。既存データの修正専用で、新規追加・削除は行いません。
+- **概要**: 通常楽曲（WORLD'S ENDを除く）の楽曲情報と譜面情報を一括更新します。`create_ultima` を指定すると、既存曲への ULTIMA 譜面追加も同じトランザクションで行えます。
 - **リクエスト**: JSON配列
 
 ```json
@@ -4937,6 +4982,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 | `jacket` | string \| null | | ジャケット画像ファイル名（nullの場合DBをNULLに更新） |
 | `is_new` | bool \| null | | 新曲枠の対象かどうか（省略またはnullの場合はfalseとして更新） |
 | `unlock_required` | bool \| null | | 楽曲のプレイに解禁が必要かどうか。省略またはnullの場合は既存値を維持。trueに設定した値は、楽曲データ収集バッチがst1027からfalseを取得できた場合に上書きされる（バッチがfalseからtrueへ更新することはない） |
+| `create_ultima` | bool | | `true` の場合、`charts.ULTIMA` を未登録の ULTIMA 譜面として追加する。省略時は既存譜面の更新。 |
 | `charts` | Map<string, UpdateChartRequest> | | 更新する譜面情報のマップ |
 
 **UpdateChartRequest**:
@@ -4953,6 +4999,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 - WORLD'S END楽曲（`is_worldsend = 1`）の `id` を指定した場合、このエンドポイントでは更新できずエラーになります。
 - マスタに存在しないジャンル名を指定するとエラーになります。
 - `charts` のキーは難易度名（`BASIC`, `ADVANCED`, `EXPERT`, `MASTER`, `ULTIMA`）を指定します。
+- `create_ultima: true` には `charts` 内に ULTIMA が1件必要です。論理削除済みの楽曲は復活後に追加できます。追加済みの譜面は通常の更新で編集してください。
 - ポインタ型フィールド（`genre`, `bpm`, `released_at`, `jacket`, `notes`, `notes_designer`）にnullを指定すると、DBの該当カラムがNULLに更新されます。
 - `wiki_page_title` は他の項目と異なり、省略すると既存値が維持されます（Wikiのページタイトルを扱わないクライアントが既存値を消さないようにするため）。
 
@@ -4964,6 +5011,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
   - 403 Forbidden (`forbidden`): 権限不足（PLAYER権限ではアクセス不可）
   - 404 Not Found (`song_not_found`): 指定した `id` の通常楽曲が存在しない
   - 404 Not Found (`chart_not_found`): 指定した難易度の譜面が存在しない
+  - 409 Conflict (`ultima_already_exists`): 追加先に ULTIMA 譜面がすでにある
   - 422 Unprocessable Entity (`validation_failed`): バリデーションエラー（`id` の重複、存在しないジャンル名・難易度名を含む）
   - 500 Internal Server Error (`internal_error`): サーバー内部エラー
 
@@ -4979,6 +5027,20 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
   - 403 Forbidden (`forbidden`): 権限不足（ADMIN権限が必要）
   - 404 Not Found (`song_not_found`): 楽曲が見つからない
   - 500 Internal Server Error (`internal_error`): サーバー内部エラー
+
+### DELETE `/internal/songs/:id/charts/ULTIMA`
+- **認証**: Firebase Bearer 必須
+- **権限**: ADMIN 権限が必要
+- **パスパラメータ**: `id` - 楽曲の表示用ID
+- **概要**: 有効な通常楽曲から ULTIMA 譜面だけを物理削除します。スコア・成績履歴・プレイログ・コース・ULTIMA の未解禁設定から参照されている場合は拒否します。
+- **レスポンス**: 204 No Content（成功時）
+- **主なエラー**
+  - 422 Unprocessable Entity (`validation_failed`): 楽曲IDの形式が不正
+  - 401 Unauthorized (`unauthorized`): 認証が必要
+  - 403 Forbidden (`forbidden`): 権限不足
+  - 404 Not Found (`song_not_found`): 対象の有効な通常楽曲がない
+  - 404 Not Found (`chart_not_found`): ULTIMA 譜面が未登録
+  - 409 Conflict (`ultima_in_use`): ULTIMA 譜面が参照されている
 
 ### POST `/internal/songs/:id/restore`
 - **認証**: Firebase Bearer 必須
@@ -5861,7 +5923,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 - **認証**: APIトークン必須
 - **権限**: `read_write` APIトークンかつEDITORまたはADMIN権限が必要（`read`トークンは利用不可）
 - **概要**: 通常楽曲（WORLD'S ENDを除く）の楽曲情報と譜面情報を一括更新します。既存データの修正専用で、新規追加・削除は行いません。
-- **リクエスト**: JSON配列。形式は PUT `/internal/songs` と同じですが、`wiki_page_title` は指定できません（指定すると `bad_request`）。v1 API での更新時、Wikiのページタイトルは既存値が維持されます。
+- **リクエスト**: JSON配列。形式は PUT `/internal/songs` と同じですが、`wiki_page_title` と `create_ultima` は指定できません（指定すると `bad_request`）。v1 API での更新時、Wikiのページタイトルは既存値が維持されます。
 
 ```json
 [

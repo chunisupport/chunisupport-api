@@ -83,6 +83,7 @@ func TestFromSystemMaintenanceEntity(t *testing.T) {
 		entity.SystemMaintenanceID,
 		true,
 		"更新中です",
+		nil,
 		&updaterID,
 		updatedAt,
 	)
@@ -97,4 +98,27 @@ func TestFromSystemMaintenanceEntity(t *testing.T) {
 	assert.Equal(t, maintenance.Comment.String(), model.Comment)
 	assert.Equal(t, maintenance.UpdatedByUserID, model.UpdatedByUserID)
 	assert.Equal(t, maintenance.UpdatedAt, model.UpdatedAt)
+}
+
+func TestSystemMaintenanceModel_開始予約を相互変換する(t *testing.T) {
+	// Given
+	updatedAt := time.Date(2026, 7, 26, 12, 0, 0, 0, time.UTC)
+	startAt := time.Date(2026, 7, 26, 15, 0, 0, 123000000, time.UTC)
+	model := &SystemMaintenanceModel{
+		ID:               entity.SystemMaintenanceID,
+		Enabled:          false,
+		Comment:          "更新予定です",
+		ScheduledStartAt: &startAt,
+		UpdatedAt:        updatedAt,
+	}
+
+	// When
+	maintenance, err := model.ToEntity()
+	require.NoError(t, err)
+	restored := FromSystemMaintenanceEntity(maintenance)
+
+	// Then
+	require.NotNil(t, maintenance.ScheduledStartAt)
+	assert.Equal(t, startAt, *maintenance.ScheduledStartAt)
+	assert.Equal(t, model, restored)
 }

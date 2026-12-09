@@ -52,6 +52,12 @@ func FromUsecaseError(err error) *APIError {
 		return ErrMaintenanceMode.WithInternal(err)
 	case errors.Is(err, usecase.ErrInvalidMaintenanceComment):
 		return ErrBadRequest.WithInternal(err)
+	case errors.Is(err, usecase.ErrInvalidMaintenanceSchedule):
+		return ErrBadRequest.WithInternal(err)
+	case errors.Is(err, usecase.ErrMaintenanceAlreadyStarted):
+		return ErrConflict.WithInternal(err)
+	case errors.Is(err, usecase.ErrNoPendingMaintenanceSchedule):
+		return ErrConflict.WithInternal(err)
 	case errors.Is(err, usecase.ErrChartConstantResearchUnavailable):
 		return ErrConflict.WithInternal(err)
 	case errors.Is(err, usecase.ErrInvalidIDToken):
@@ -119,6 +125,10 @@ func FromUsecaseError(err error) *APIError {
 		return ErrChartNotFound.WithInternal(err)
 	case errors.Is(err, entity.ErrChartConstantOutOfLevel):
 		return ErrChartConstantOutOfLevel.WithInternal(err)
+	case errors.Is(err, entity.ErrUltimaAlreadyExists):
+		return ErrUltimaAlreadyExists.WithInternal(err)
+	case errors.Is(err, repository.ErrUltimaInUse):
+		return ErrUltimaInUse.WithInternal(err)
 	case errors.Is(err, repository.ErrDuplicateOfficialIdx):
 		return ErrDuplicateOfficialIdx.WithInternal(err)
 	case errors.Is(err, usecase.ErrCourseNotFound), errors.Is(err, repository.ErrCourseNotFound):

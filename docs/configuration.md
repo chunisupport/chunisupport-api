@@ -336,15 +336,15 @@ APIサーバーの起動にはこれらの環境変数は不要です。開発�
 
 ## 楽曲データ収集バッチ
 
-`cmd/song-batch` と、管理画面から楽曲バッチを実行する API サーバーの両方で、以下の環境変数が必要です。データソースの取得先（URL・スプレッドシート ID）は環境変数ではなく DB で管理します（[データソース設定](song_batch.md#データソース設定)）。
+`cmd/song-batch` と、管理画面から楽曲バッチを実行する API サーバーの両方で、以下の環境変数を使います。データソースの取得先（URL・スプレッドシート ID）は環境変数ではなく DB で管理します（[データソース設定](song_batch.md#データソース設定)）。
 
 | 変数名 | 必須 | 用途 |
 | --- | --- | --- |
-| `CHUNISUPPORT_BATCH_GOOGLE_CLOUD_API_KEY` | 必須 | Google Sheets APIのキー（additional_songs・mainframe の取得に使用） |
-| `CHUNISUPPORT_BATCH_GOOGLE_SPREADSHEET_BASE_URL` | 必須 | Google Sheets APIのベースURL |
+| `CHUNISUPPORT_BATCH_GOOGLE_CLOUD_API_KEY` | シート取得時に必須 | Google Sheets APIのキー（additional_songs・mainframe の取得に使用） |
+| `CHUNISUPPORT_BATCH_GOOGLE_SPREADSHEET_BASE_URL` | シート取得時に必須 | Google Sheets APIのベースURL |
 | `CHUNISUPPORT_BATCH_WIKI_BASE_URL` | 任意 | otoge-dbの `wikiwiki_url` から除去するWikiのベースURL。未設定の場合はWikiページタイトルを補完しません |
 
-- API キーやベース URL が欠けている場合、スプレッドシートのデータソースは解決に失敗します。additional_songs は全モードで必須のため、その実行は失敗し、MySQLは更新されません。
+- 実行対象に有効な `additional_songs` または `mainframe` が含まれる場合は、Google Sheets API キーとベース URL が必要です。どちらかが欠けていると、その実行は失敗し、MySQL は更新されません。
 - API サーバーは起動時に `CHUNISUPPORT_BATCH_WIKI_BASE_URL` を読み込みます。CLI は実行のたびに読み込みます。
 - 以前の `CHUNISUPPORT_BATCH_OFFICIAL_URL`・`CHUNISUPPORT_BATCH_ADDITIONAL_SONGS_SHEET_ID`・`CHUNISUPPORT_BATCH_GOOGLE_SHEET_ID`・`CHUNISUPPORT_BATCH_ST1027_URL`・`CHUNISUPPORT_BATCH_OTOGE_DB_URL` は使いません。値はデータソース設定へ移してから削除してください。
 - API キーは秘密情報です。設定ファイル（`.config/<APP_ENV>.settings.json`）には書かず、環境変数で渡してください。

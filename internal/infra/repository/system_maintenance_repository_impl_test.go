@@ -105,6 +105,7 @@ func TestSystemMaintenanceRepository_Save(t *testing.T) {
 		false,
 		"",
 		nil,
+		nil,
 		previousAt,
 	)
 	require.NoError(t, err)
@@ -137,6 +138,41 @@ func TestSystemMaintenanceRepository_Save(t *testing.T) {
 	assert.Equal(t, maintenance.UpdatedAt, saved.UpdatedAt)
 }
 
+func TestSystemMaintenanceRepository_開始予約を保存して復元する(t *testing.T) {
+	// Given
+	db := mysqltest.NewDatabase(t, "")
+	seedUsers(t, db, 10)
+	repo := NewSystemMaintenanceRepository(db)
+	maintenance, err := repo.Find(context.Background())
+	require.NoError(t, err)
+	now := time.Date(2026, 7, 26, 11, 0, 0, 0, time.UTC)
+	startAt := time.Date(2026, 7, 26, 15, 0, 0, 123456000, time.UTC)
+	require.NoError(t, maintenance.Schedule("更新予定です", startAt, 10, now))
+
+	// When
+	err = repo.Save(context.Background(), maintenance)
+	require.NoError(t, err)
+	found, err := repo.Find(context.Background())
+
+	// Then
+	require.NoError(t, err)
+	assert.False(t, found.Enabled)
+	assert.Equal(t, "更新予定です", found.Comment.String())
+	require.NotNil(t, found.ScheduledStartAt)
+	assert.Equal(t, startAt, *found.ScheduledStartAt)
+	assert.Equal(t, now, found.UpdatedAt)
+
+	// When: 終了操作で予約を取り消す
+	require.NoError(t, found.Disable(10, now.Add(time.Minute)))
+	require.NoError(t, repo.Save(context.Background(), found))
+	cancelled, err := repo.Find(context.Background())
+
+	// Then
+	require.NoError(t, err)
+	assert.Nil(t, cancelled.ScheduledStartAt)
+	assert.Empty(t, cancelled.Comment.String())
+}
+
 func TestSystemMaintenanceRepository_Save_行が存在しない場合は専用エラーを返す(t *testing.T) {
 	// Given
 	db := mysqltest.NewDatabase(t, "")
@@ -146,6 +182,7 @@ func TestSystemMaintenanceRepository_Save_行が存在しない場合は専用�
 		entity.SystemMaintenanceID,
 		false,
 		"",
+		nil,
 		nil,
 		time.Date(2026, 7, 26, 12, 0, 0, 0, time.UTC),
 	)
@@ -167,6 +204,7 @@ func TestSystemMaintenanceRepository_Save_DBエラーと行不在を区別する
 		false,
 		"",
 		nil,
+		nil,
 		time.Date(2026, 7, 26, 12, 0, 0, 0, time.UTC),
 	)
 	require.NoError(t, err)
@@ -181,6 +219,6 @@ func TestSystemMaintenanceRepository_Save_DBエラーと行不在を区別する
 }
 
 func TestSystemMaintenanceRepository_取得カラムを明示する(t *testing.T) {
-	assert.Equal(t, "id, enabled, comment, updated_by_user_id, updated_at", systemMaintenanceColumns)
+	assert.Equal(t, "id, enabled, comment, scheduled_start_at, updated_by_user_id, updated_at", systemMaintenanceColumns)
 	assert.NotContains(t, systemMaintenanceColumns, "*")
 }
