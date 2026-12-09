@@ -16,7 +16,7 @@ type SongUpdate struct {
 	Song                *entity.Song
 	UpdateWikiPageTitle bool
 	UnlockRequired      *bool
-	CreateUltima        bool
+	NewChart            *entity.Chart
 }
 
 // SongRepository は楽曲に関する永続化を扱うリポジトリです。
@@ -55,6 +55,7 @@ type SongRepository interface {
 	Save(ctx context.Context, exec Executor, song *entity.Song) error
 
 	// UpdateSongs は楽曲および譜面情報を一括更新します。
+	// NewChart が指定される場合は、呼び出し側でロックした集約に対し検証・追加済みの譜面を永続化します。
 	// トランザクション管理はUseCase層（TransactionManager経由）で行います。
 	// 存在しない楽曲がある場合は ErrSongNotFound、存在しない譜面がある場合は entity.ErrChartNotFound、
 	// display_id が重複している場合は ErrDuplicateDisplayID を返します。

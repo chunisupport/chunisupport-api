@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
@@ -208,6 +209,9 @@ func (s *songUsecaseImpl) UpdateSongs(ctx context.Context, requests []*UpdateSon
 	}
 
 	if err := s.tm.Transactional(ctx, func(tx repository.Executor) error {
+		if err := s.applyNewCharts(ctx, tx, updates); err != nil {
+			return err
+		}
 		return s.songRepo.UpdateSongs(ctx, tx, updates)
 	}); err != nil {
 		// リクエスト内の display_id 重複は入力ミスなので 400 として扱えるよう包みます。
@@ -217,6 +221,51 @@ func (s *songUsecaseImpl) UpdateSongs(ctx context.Context, requests []*UpdateSon
 		return err
 	}
 	s.afterSongDataSaved(ctx)
+	return nil
+}
+
+// applyNewCharts は追加を含む一括編集で、曲をまとめてロックしてから集約に譜面を追加します。
+func (s *songUsecaseImpl) applyNewCharts(ctx context.Context, tx repository.Executor, updates []*repository.SongUpdate) error {
+	if !slices.ContainsFunc(updates, func(update *repository.SongUpdate) bool {
+		return update.NewChart != nil
+	}) {
+		return nil
+	}
+
+	// 一括更新と同じ対象を同じ順番でロックし、同時に追加・編集してもロック順を逆転させません。
+	displayIDs := make([]string, 0, len(updates))
+	seen := make(map[string]bool, len(updates))
+	for _, update := range updates {
+		id := update.Song.DisplayID
+		if seen[id] {
+			return repository.ErrDuplicateDisplayID
+		}
+		seen[id] = true
+		displayIDs = append(displayIDs, id)
+	}
+
+	songs, err := s.songRepo.FindByDisplayIDsForChange(ctx, tx, displayIDs)
+	if err != nil {
+		return err
+	}
+	byID := make(map[string]*entity.Song, len(songs))
+	for _, song := range songs {
+		byID[song.DisplayID] = song
+	}
+	for _, update := range updates {
+		song := byID[update.Song.DisplayID]
+		if song == nil {
+			return fmt.Errorf("%w: song with display_id '%s' not found", repository.ErrSongNotFound, update.Song.DisplayID)
+		}
+		if update.NewChart != nil {
+			if err := song.AddUltimaChart(update.NewChart); err != nil {
+				if errors.Is(err, entity.ErrSongInactive) {
+					return repository.ErrSongNotFound
+				}
+				return err
+			}
+		}
+	}
 	return nil
 }
 
@@ -314,7 +363,7 @@ func (s *songUsecaseImpl) convertRequestsToUpdates(requests []*UpdateSongInput, 
 			song.IsNew = *req.IsNew
 		}
 
-		var ultimaCount int
+		var newChart *entity.Chart
 		charts := make([]*entity.Chart, 0, len(req.Charts))
 		for diffName, chartReq := range req.Charts {
 			diffKey := strings.ToUpper(diffName)
@@ -323,9 +372,6 @@ func (s *songUsecaseImpl) convertRequestsToUpdates(requests []*UpdateSongInput, 
 				return nil, fmt.Errorf("invalid difficulty: %s (song: %s)", diffName, req.DisplayID)
 			}
 			difficultyID := item.ID
-			if difficultyID == entity.DifficultyIDUltima {
-				ultimaCount++
-			}
 
 			cc, err := chartconstant.NewChartConstant(chartReq.Const)
 			if err != nil {
@@ -348,10 +394,17 @@ func (s *songUsecaseImpl) convertRequestsToUpdates(requests []*UpdateSongInput, 
 				Notes:          notesVO,
 				NotesDesigner:  chartReq.NotesDesigner,
 			}
-			charts = append(charts, chart)
+			if req.CreateUltima && difficultyID == entity.DifficultyIDUltima {
+				if newChart != nil {
+					return nil, fmt.Errorf("create_ultima requires exactly one ULTIMA chart (song: %s)", req.DisplayID)
+				}
+				newChart = chart
+			} else {
+				charts = append(charts, chart)
+			}
 		}
 
-		if req.CreateUltima && ultimaCount != 1 {
+		if req.CreateUltima && newChart == nil {
 			return nil, fmt.Errorf("create_ultima requires exactly one ULTIMA chart (song: %s)", req.DisplayID)
 		}
 		song.Charts = charts
@@ -359,7 +412,7 @@ func (s *songUsecaseImpl) convertRequestsToUpdates(requests []*UpdateSongInput, 
 			Song:                song,
 			UpdateWikiPageTitle: req.UpdateWikiPageTitle,
 			UnlockRequired:      req.UnlockRequired,
-			CreateUltima:        req.CreateUltima,
+			NewChart:            newChart,
 		})
 	}
 

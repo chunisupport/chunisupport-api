@@ -10,6 +10,7 @@ import (
 	internalhandler "github.com/chunisupport/chunisupport-api/internal/app/handler/api_internal"
 	appmiddleware "github.com/chunisupport/chunisupport-api/internal/app/middleware"
 	"github.com/chunisupport/chunisupport-api/internal/config"
+	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/chunisupport/chunisupport-api/internal/testutil"
 	"github.com/chunisupport/chunisupport-api/internal/usecase"
@@ -29,7 +30,7 @@ func TestRegisterRoutes_ULTIMAの追加と削除の権限と応答(t *testing.T)
 		code   string
 	}{
 		{name: "EDITORは追加できる", token: "editor-token", add: true, status: http.StatusNoContent},
-		{name: "重複する追加は拒否する", token: "editor-token", add: true, err: repository.ErrUltimaAlreadyExists, status: http.StatusConflict, code: "ultima_already_exists"},
+		{name: "重複する追加は拒否する", token: "editor-token", add: true, err: entity.ErrUltimaAlreadyExists, status: http.StatusConflict, code: "ultima_already_exists"},
 		{name: "EDITORは物理削除できない", token: "editor-token", status: http.StatusForbidden, code: "forbidden"},
 		{name: "ADMINは物理削除できる", token: "admin-token", status: http.StatusNoContent},
 		{name: "参照されている譜面は削除できない", token: "admin-token", err: repository.ErrUltimaInUse, status: http.StatusConflict, code: "ultima_in_use"},

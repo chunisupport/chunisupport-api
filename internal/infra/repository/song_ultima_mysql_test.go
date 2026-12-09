@@ -70,7 +70,7 @@ func TestUltimaChartMySQL_追加_再取得_編集_参照拒否_削除(t *testing
 	afterAdd, err := catalog.Snapshot(ctx)
 	require.NoError(t, err)
 	assert.NotEqual(t, before.Revision(), afterAdd.Revision())
-	require.ErrorIs(t, uc.UpdateSongs(ctx, []*usecase.UpdateSongInput{update}), domainrepo.ErrUltimaAlreadyExists)
+	require.ErrorIs(t, uc.UpdateSongs(ctx, []*usecase.UpdateSongInput{update}), entity.ErrUltimaAlreadyExists)
 
 	update.CreateUltima = false
 	update.Charts["ULTIMA"].Const = 14.7
@@ -123,4 +123,8 @@ func TestUltimaChartMySQL_追加_再取得_編集_参照拒否_削除(t *testing
 	afterDelete, err := catalog.Snapshot(ctx)
 	require.NoError(t, err)
 	assert.NotEqual(t, beforeDelete.Revision(), afterDelete.Revision())
+
+	require.NoError(t, uc.DeleteSong(ctx, displayID))
+	update.CreateUltima = true
+	require.ErrorIs(t, uc.UpdateSongs(ctx, []*usecase.UpdateSongInput{update}), domainrepo.ErrSongNotFound)
 }

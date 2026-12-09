@@ -525,10 +525,8 @@ func (r *songRepository) UpdateSongs(ctx context.Context, exec repository.Execut
 	}
 
 	displayIDToSongID := make(map[string]int, len(existingSongs))
-	existingByDisplayID := make(map[string]*entity.Song, len(existingSongs))
 	for _, song := range existingSongs {
 		displayIDToSongID[song.DisplayID] = song.ID
-		existingByDisplayID[song.DisplayID] = song
 	}
 
 	for _, displayID := range displayIDs {
@@ -548,19 +546,14 @@ func (r *songRepository) UpdateSongs(ctx context.Context, exec repository.Execut
 	var chartsToInsert []songChartInsert
 	for _, update := range updates {
 		song := update.Song
-		existing := existingByDisplayID[song.DisplayID]
-		if update.CreateUltima && !existing.IsActive() {
-			return repository.ErrSongNotFound
+		songID := displayIDToSongID[song.DisplayID]
+		if update.NewChart != nil {
+			chartsToInsert = append(chartsToInsert, songChartInsert{songID: songID, chart: update.NewChart})
 		}
 		for _, chart := range song.Charts {
-			key := fmt.Sprintf("%d-%d", existing.ID, chart.DifficultyID)
-			if update.CreateUltima && chart.DifficultyID == entity.DifficultyIDUltima {
-				if chartExistsMap[key] {
-					return repository.ErrUltimaAlreadyExists
-				}
-				chartsToInsert = append(chartsToInsert, songChartInsert{songID: existing.ID, chart: chart})
-			} else if !chartExistsMap[key] {
-				return fmt.Errorf("%w (song_id=%d, difficulty_id=%d)", entity.ErrChartNotFound, existing.ID, chart.DifficultyID)
+			key := fmt.Sprintf("%d-%d", songID, chart.DifficultyID)
+			if !chartExistsMap[key] {
+				return fmt.Errorf("%w (song_id=%d, difficulty_id=%d)", entity.ErrChartNotFound, songID, chart.DifficultyID)
 			}
 		}
 	}
@@ -574,7 +567,7 @@ func (r *songRepository) UpdateSongs(ctx context.Context, exec repository.Execut
 	}
 	if err := insertSongCharts(ctx, exec, chartsToInsert); err != nil {
 		if isMySQLDuplicateEntryForKey(err, "unique_song_difficulty") {
-			return fmt.Errorf("%w: %w", repository.ErrUltimaAlreadyExists, err)
+			return fmt.Errorf("%w: %w", entity.ErrUltimaAlreadyExists, err)
 		}
 		return err
 	}
