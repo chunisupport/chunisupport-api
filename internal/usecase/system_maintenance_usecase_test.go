@@ -620,6 +620,70 @@ func TestSystemMaintenanceUsecase_CancelSchedule(t *testing.T) {
 	}
 }
 
+func TestSystemMaintenanceUsecase_CancelSchedule_保存中に予約日時を迎えてもメンテナンス中から戻さない(t *testing.T) {
+	// Given
+	initialAt := time.Date(2026, time.July, 26, 3, 0, 0, 0, time.UTC)
+	startAt := initialAt.Add(2 * time.Hour)
+	canceledAt := startAt.Add(-time.Millisecond)
+	initial, err := entity.RestoreSystemMaintenance(1, false, "データ更新予定です", &startAt, new(10), initialAt)
+	require.NoError(t, err)
+	repo := newBlockingSystemMaintenanceRepository(initial)
+	clock := &settableMaintenanceClock{now: canceledAt}
+	maintenanceUsecase := mustNewSystemMaintenanceUsecase(t, repo, clock, discardMaintenanceLogger())
+
+	// When: 取り消しのDB保存中に予約日時を迎えます。
+	done := make(chan error, 1)
+	go func() {
+		_, err := maintenanceUsecase.CancelSchedule(context.Background(), 42)
+		done <- err
+	}()
+	require.Equal(t, 1, <-repo.entered)
+	clock.set(startAt)
+
+	// Then: 保存中も保存後も通常運用のままです。
+	want := MaintenanceState{UpdatedAt: canceledAt}
+	assert.Equal(t, want, maintenanceUsecase.Current())
+	repo.release <- struct{}{}
+	require.NoError(t, <-done)
+	assert.Equal(t, want, maintenanceUsecase.Current())
+	require.Len(t, repo.savedEntities(), 1)
+	assert.Nil(t, repo.savedEntities()[0].ScheduledStartAt)
+}
+
+func TestSystemMaintenanceUsecase_CancelSchedule_DB保存失敗時は元の予約に戻す(t *testing.T) {
+	// Given
+	initialAt := time.Date(2026, time.July, 26, 3, 0, 0, 0, time.UTC)
+	startAt := initialAt.Add(2 * time.Hour)
+	saveErr := errors.New("save failed")
+	initial, err := entity.RestoreSystemMaintenance(1, false, "データ更新予定です", &startAt, new(10), initialAt)
+	require.NoError(t, err)
+	repo := &systemMaintenanceRepositoryStub{found: initial, saveErr: saveErr}
+	var logBuffer bytes.Buffer
+	clock := &settableMaintenanceClock{now: startAt.Add(-time.Minute)}
+	maintenanceUsecase := mustNewSystemMaintenanceUsecase(
+		t,
+		repo,
+		clock,
+		slog.New(slog.NewTextHandler(&logBuffer, nil)),
+	)
+
+	// When
+	got, err := maintenanceUsecase.CancelSchedule(context.Background(), 42)
+
+	// Then: 予約は残り、予約日時からメンテナンス中になります。
+	require.Error(t, err)
+	assert.ErrorIs(t, err, saveErr)
+	assert.Zero(t, got)
+	assert.Empty(t, logBuffer.String())
+	assert.Equal(t, MaintenanceState{
+		Comment:          "データ更新予定です",
+		ScheduledStartAt: startAt,
+		UpdatedAt:        initialAt,
+	}, maintenanceUsecase.Current())
+	clock.set(startAt)
+	assert.Equal(t, MaintenanceState{Enabled: true, Comment: "データ更新予定です", UpdatedAt: startAt}, maintenanceUsecase.Current())
+}
+
 func mustNewSystemMaintenanceUsecase(
 	t *testing.T,
 	repo repository.SystemMaintenanceRepository,

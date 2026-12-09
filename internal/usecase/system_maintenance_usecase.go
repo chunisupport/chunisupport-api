@@ -99,7 +99,7 @@ func (u *systemMaintenanceUsecase) Update(
 	enabled bool,
 	comment string,
 ) (MaintenanceState, error) {
-	return u.apply(ctx, actorUserID, func(candidate *entity.SystemMaintenance, now time.Time) error {
+	return u.apply(ctx, actorUserID, publishAfterSave, func(candidate *entity.SystemMaintenance, now time.Time) error {
 		if enabled {
 			return candidate.Enable(comment, actorUserID, now)
 		}
@@ -116,24 +116,39 @@ func (u *systemMaintenanceUsecase) Schedule(
 ) (MaintenanceState, error) {
 	// 保存後に読み直した値と公開中のスナップショットを一致させるため、DBのDATETIME(6)に揃えます。
 	normalizedStartAt := startAt.UTC().Truncate(time.Microsecond)
-	return u.apply(ctx, actorUserID, func(candidate *entity.SystemMaintenance, now time.Time) error {
+	return u.apply(ctx, actorUserID, publishAfterSave, func(candidate *entity.SystemMaintenance, now time.Time) error {
 		return candidate.Schedule(comment, normalizedStartAt, actorUserID, now)
 	})
 }
 
 // CancelSchedule は開始前の予約だけを取り消します。
 // 終了操作と異なり、予約日時を過ぎて開始済みのメンテナンスは終了させません。
-// 判定は更新の直列化と同じロック内で行うため、取り消しと予約日時の到来が競合しても開始済みのメンテナンスを終了しません。
+// 判定は更新の直列化と同じロック内で行い、取り消し後の状態はDB保存の前に公開します。
+// 保存中に予約日時を迎えても、公開状態がメンテナンス中から通常運用へ戻ることはありません。
+// 保存に失敗した場合は元の予約を公開し直すため、予約日時を過ぎていればその時点からメンテナンス中になります。
 func (u *systemMaintenanceUsecase) CancelSchedule(ctx context.Context, actorUserID int) (MaintenanceState, error) {
-	return u.apply(ctx, actorUserID, func(candidate *entity.SystemMaintenance, now time.Time) error {
+	return u.apply(ctx, actorUserID, publishBeforeSave, func(candidate *entity.SystemMaintenance, now time.Time) error {
 		return candidate.CancelSchedule(actorUserID, now)
 	})
 }
 
-// apply は更新を直列化し、DB保存に成功した候補だけを新しいスナップショットとして公開します。
+// maintenancePublishTiming は新しいスナップショットをDB保存の前後どちらで公開するかを表します。
+type maintenancePublishTiming int
+
+const (
+	// publishAfterSave はDB保存に成功してから公開します。保存失敗時に公開状態は変わりません。
+	publishAfterSave maintenancePublishTiming = iota
+	// publishBeforeSave はDB保存の前に公開し、保存に失敗したら元のスナップショットへ戻します。
+	// 戻したときに起きうる変化が「通常運用からメンテナンス中」だけになる操作に限って使います。
+	publishBeforeSave
+)
+
+// apply は更新を直列化し、候補を新しいスナップショットとして公開します。
+// 公開の時期は timing に従い、DB保存に失敗した候補は公開状態に残しません。
 func (u *systemMaintenanceUsecase) apply(
 	ctx context.Context,
 	actorUserID int,
+	timing maintenancePublishTiming,
 	change func(candidate *entity.SystemMaintenance, now time.Time) error,
 ) (MaintenanceState, error) {
 	u.updateMu.Lock()
@@ -147,19 +162,28 @@ func (u *systemMaintenanceUsecase) apply(
 		return MaintenanceState{}, toMaintenanceUpdateError(err)
 	}
 
-	currentState := u.currentState.Load().at(now)
+	previousSnapshot := u.currentState.Load()
+	currentState := previousSnapshot.at(now)
 	candidateSnapshot := maintenanceStateFromEntity(candidate)
 	candidateState := candidateSnapshot.at(now)
 	if hasSamePublishedMaintenanceState(currentState, candidateState) {
 		return currentState, nil
 	}
 
+	if timing == publishBeforeSave {
+		u.currentState.Store(&candidateSnapshot)
+	}
 	if err := u.repo.Save(ctx, candidate); err != nil {
+		if timing == publishBeforeSave {
+			u.currentState.Store(previousSnapshot)
+		}
 		return MaintenanceState{}, err
 	}
 
 	u.currentEntity = cloneSystemMaintenance(candidate)
-	u.currentState.Store(&candidateSnapshot)
+	if timing == publishAfterSave {
+		u.currentState.Store(&candidateSnapshot)
+	}
 	logArgs := []any{
 		"actor_user_id",
 		actorUserID,
