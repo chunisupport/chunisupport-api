@@ -453,3 +453,64 @@ func TestSystemMaintenance_即時開始と終了は開始予約を取り消す(t
 		})
 	}
 }
+
+func TestSystemMaintenance_CancelSchedule_開始前の予約だけを取り消す(t *testing.T) {
+	// Given
+	previousAt := time.Date(2026, 7, 26, 11, 0, 0, 0, time.UTC)
+	startAt := previousAt.Add(3 * time.Hour)
+	maintenance, err := RestoreSystemMaintenance(SystemMaintenanceID, false, "更新予定です", &startAt, nil, previousAt)
+	require.NoError(t, err)
+	now := startAt.Add(-time.Microsecond)
+
+	// When
+	err = maintenance.CancelSchedule(10, now)
+
+	// Then
+	require.NoError(t, err)
+	assert.False(t, maintenance.Enabled)
+	assert.True(t, maintenance.Comment.IsEmpty())
+	assert.Nil(t, maintenance.ScheduledStartAt)
+	assert.Equal(t, new(10), maintenance.UpdatedByUserID)
+	assert.Equal(t, now, maintenance.UpdatedAt)
+}
+
+func TestSystemMaintenance_CancelSchedule_開始前の予約がなければ状態を変更しない(t *testing.T) {
+	previousAt := time.Date(2026, 7, 26, 11, 0, 0, 0, time.UTC)
+	startAt := previousAt.Add(time.Hour)
+
+	tests := []struct {
+		name             string
+		enabled          bool
+		comment          string
+		scheduledStartAt *time.Time
+		now              time.Time
+	}{
+		{name: "予約なしの通常運用", now: previousAt.Add(time.Minute)},
+		{name: "即時開始したメンテナンス中", enabled: true, comment: "更新中です", now: previousAt.Add(time.Minute)},
+		{name: "予約日時ちょうど", comment: "更新予定です", scheduledStartAt: &startAt, now: startAt},
+		{name: "予約日時を過ぎて開始済み", comment: "更新予定です", scheduledStartAt: &startAt, now: startAt.Add(time.Minute)},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Given
+			maintenance, err := RestoreSystemMaintenance(
+				SystemMaintenanceID,
+				tt.enabled,
+				tt.comment,
+				tt.scheduledStartAt,
+				nil,
+				previousAt,
+			)
+			require.NoError(t, err)
+			before := *maintenance
+
+			// When
+			err = maintenance.CancelSchedule(10, tt.now)
+
+			// Then
+			assert.ErrorIs(t, err, ErrSystemMaintenanceNoPendingSchedule)
+			assert.Equal(t, before, *maintenance)
+		})
+	}
+}

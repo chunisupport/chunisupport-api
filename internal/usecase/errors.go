@@ -34,6 +34,8 @@ var (
 	ErrInvalidMaintenanceSchedule = errors.New("invalid maintenance schedule")
 	// ErrMaintenanceAlreadyStarted はメンテナンス中に開始を予約しようとした場合に返します。
 	ErrMaintenanceAlreadyStarted = errors.New("maintenance already started")
+	// ErrNoPendingMaintenanceSchedule は開始前のメンテナンス予約がない状態で取り消そうとした場合に返します。
+	ErrNoPendingMaintenanceSchedule = errors.New("no pending maintenance schedule")
 	// ErrChartConstantResearchUnavailable は送信先URLが未設定の環境で譜面定数調査の送信を有効にしようとした場合に返します。
 	ErrChartConstantResearchUnavailable = errors.New("chart constant research is unavailable")
 

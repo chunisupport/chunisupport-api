@@ -270,6 +270,7 @@ Content-Type: application/json
 | `/internal/admin/chart-rankings/worldsend-songs/:id` | GET | Firebase Bearer (ADMIN+) | WORLD'S END譜面の全ユーザーランキング上位100件取得 |
 | `/internal/admin/course-rankings/:id` | GET | Firebase Bearer (ADMIN+) | コースの全ユーザーランキング上位100件取得 |
 | `/internal/admin/maintenance` | PUT | Firebase Bearer (ADMIN+) | メンテナンス状態を開始・開始予約・終了 |
+| `/internal/admin/maintenance/schedule` | DELETE | Firebase Bearer (ADMIN+) | 開始前のメンテナンス予約を取り消し |
 | `/internal/admin/chart-constant-research` | GET | Firebase Bearer (ADMIN+) | 譜面定数調査サイトへの送信設定を取得 |
 | `/internal/admin/chart-constant-research` | PUT | Firebase Bearer (ADMIN+) | 譜面定数調査サイトへの送信を有効化・無効化 |
 | `/internal/admin/app-announcements` | GET / POST | Firebase Bearer (ADMIN+) | お知らせの全件一覧・追加 |
@@ -607,7 +608,7 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 | `comment` | string | `enabled: true`（開始・開始予約・更新）時は必須 | 最大1,000 Unicodeコードポイント。改行可 |
 | `scheduled_start_at` | string \| null | - | 開始予約日時（RFC3339）。`enabled: true` のときだけ指定でき、現在より後の日時に限る。マイクロ秒未満は切り捨て。省略または `null` で即時開始 |
 
-即時開始と終了は、開始予約があれば取り消します。予約日時を過ぎた後は即時開始したメンテナンスと同じく扱い、コメント更新と終了を行えます。
+即時開始と終了は、開始予約があれば取り消します。予約日時を過ぎた後は即時開始したメンテナンスと同じく扱い、コメント更新と終了を行えます。予約だけを取り消す場合は、開始済みのメンテナンスを終了しない [`DELETE /internal/admin/maintenance/schedule`](#delete-internaladminmaintenanceschedule) を使用してください。
 
 コメントは `CRLF` と `CR` を `LF` へ正規化し、前後の空白を除去します。`LF` 以外の制御文字は使用できず、開始時に正規化後の空文字は指定できません。終了時はリクエストのコメントにかかわらず、保存値とレスポンスを空文字へ統一します。
 
@@ -619,6 +620,19 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
   - 401 Unauthorized: 通常時のFirebase認証失敗
   - 403 Forbidden (`forbidden`): EDITORを含むADMIN以外による状態変更
   - 409 Conflict (`conflict`): メンテナンス中（予約日時の経過後を含む）の開始予約
+  - 503 Service Unavailable (`maintenance_mode`): メンテナンス中のPLAYER / EXTDEV / 未認証・不正な認証情報
+
+### DELETE `/internal/admin/maintenance/schedule`
+
+- **認証**: Firebase Bearer (ADMIN)
+- **概要**: 開始前のメンテナンス予約を取り消します。`enabled: false` による終了と異なり、予約日時を過ぎて開始済みのメンテナンスは終了しません。開始前かどうかはAPIが要求を処理する時点の時刻で判定します。
+- **リクエストボディ**: なし
+- **レスポンス**: 200 OK。`GET /internal/system/status` と同じ形式を返します。
+- **レスポンスヘッダー**: `Cache-Control: no-store`
+- **主なエラー**:
+  - 401 Unauthorized: 通常時のFirebase認証失敗
+  - 403 Forbidden (`forbidden`): EDITORを含むADMIN以外による操作
+  - 409 Conflict (`conflict`): 開始前の予約がない（予約なし、メンテナンス中、または予約日時の経過後）
   - 503 Service Unavailable (`maintenance_mode`): メンテナンス中のPLAYER / EXTDEV / 未認証・不正な認証情報
 
 ### GET `/internal/admin/chart-constant-research`

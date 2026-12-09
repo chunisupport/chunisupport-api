@@ -122,6 +122,7 @@ func routeRolePolicies() map[string]string {
 		"GET /internal/admin/chart-rankings/worldsend-songs/:id":             "firebaseAdmin",
 		"GET /internal/admin/course-rankings/:id":                            "firebaseAdmin",
 		"PUT /internal/admin/maintenance":                                    "firebaseAdmin",
+		"DELETE /internal/admin/maintenance/schedule":                        "firebaseAdmin",
 		"GET /internal/admin/chart-constant-research":                        "firebaseAdmin",
 		"PUT /internal/admin/chart-constant-research":                        "firebaseAdmin",
 		"GET /internal/admin/app-announcements":                              "firebaseAdmin",

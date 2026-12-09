@@ -22,6 +22,7 @@ type systemMaintenanceUsecaseStub struct {
 	updateErr     error
 	updateCalls   int
 	scheduleCalls int
+	cancelCalls   int
 	actorUserID   int
 	enabled       bool
 	comment       string
@@ -55,6 +56,12 @@ func (s *systemMaintenanceUsecaseStub) Schedule(
 	s.actorUserID = actorUserID
 	s.comment = comment
 	s.startAt = startAt
+	return s.state, s.updateErr
+}
+
+func (s *systemMaintenanceUsecaseStub) CancelSchedule(_ context.Context, actorUserID int) (usecase.MaintenanceState, error) {
+	s.cancelCalls++
+	s.actorUserID = actorUserID
 	return s.state, s.updateErr
 }
 
@@ -465,6 +472,60 @@ func TestSystemMaintenanceHandler_Update_予約できない状態をエラーへ
 			assert.Equal(t, tt.wantStatus, apiErr.HTTPStatus)
 			assert.Equal(t, tt.wantCode, apiErr.Code)
 			assert.ErrorIs(t, apiErr.Internal, tt.updateErr)
+		})
+	}
+}
+
+func TestSystemMaintenanceHandler_CancelSchedule(t *testing.T) {
+	updatedAt := time.Date(2026, 7, 26, 3, 30, 0, 0, time.UTC)
+	tests := []struct {
+		name string
+		// Given: 前提条件
+		updateErr error
+		// Then: 期待する結果
+		wantStatus int
+	}{
+		{name: "開始前の予約を取り消す", wantStatus: http.StatusOK},
+		{name: "開始前の予約がなければ409", updateErr: usecase.ErrNoPendingMaintenanceSchedule, wantStatus: http.StatusConflict},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Given
+			maintenanceUsecase := &systemMaintenanceUsecaseStub{
+				state:     usecase.MaintenanceState{UpdatedAt: updatedAt},
+				updateErr: tt.updateErr,
+			}
+			handler := NewSystemMaintenanceHandler(maintenanceUsecase)
+			e := echo.New()
+			req := httptest.NewRequestWithContext(context.Background(), http.MethodDelete, "/internal/admin/maintenance/schedule", nil)
+			rec := httptest.NewRecorder()
+			c := e.NewContext(req, rec)
+			c.Set("userEntity", &entity.User{ID: 42})
+
+			// When
+			err := handler.CancelSchedule(c)
+
+			// Then
+			assert.Equal(t, 1, maintenanceUsecase.cancelCalls)
+			assert.Equal(t, 42, maintenanceUsecase.actorUserID)
+			assert.Zero(t, maintenanceUsecase.updateCalls)
+			if tt.updateErr != nil {
+				var apiErr *apierror.APIError
+				require.ErrorAs(t, err, &apiErr)
+				assert.Equal(t, tt.wantStatus, apiErr.HTTPStatus)
+				assert.Equal(t, apierror.CodeConflict, apiErr.Code)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantStatus, rec.Code)
+			assert.Equal(t, "no-store", rec.Header().Get(echo.HeaderCacheControl))
+			assert.JSONEq(t, `{
+				"status": "operational",
+				"comment": "",
+				"scheduled_start_at": null,
+				"updated_at": "2026-07-26T03:30:00Z"
+			}`, rec.Body.String())
 		})
 	}
 }

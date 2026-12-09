@@ -29,6 +29,7 @@ type SystemMaintenanceUsecase interface {
 		comment string,
 		startAt time.Time,
 	) (MaintenanceState, error)
+	CancelSchedule(ctx context.Context, actorUserID int) (MaintenanceState, error)
 }
 
 type systemMaintenanceUsecase struct {
@@ -120,6 +121,15 @@ func (u *systemMaintenanceUsecase) Schedule(
 	})
 }
 
+// CancelSchedule は開始前の予約だけを取り消します。
+// 終了操作と異なり、予約日時を過ぎて開始済みのメンテナンスは終了させません。
+// 判定は更新の直列化と同じロック内で行うため、取り消しと予約日時の到来が競合しても開始済みのメンテナンスを終了しません。
+func (u *systemMaintenanceUsecase) CancelSchedule(ctx context.Context, actorUserID int) (MaintenanceState, error) {
+	return u.apply(ctx, actorUserID, func(candidate *entity.SystemMaintenance, now time.Time) error {
+		return candidate.CancelSchedule(actorUserID, now)
+	})
+}
+
 // apply は更新を直列化し、DB保存に成功した候補だけを新しいスナップショットとして公開します。
 func (u *systemMaintenanceUsecase) apply(
 	ctx context.Context,
@@ -193,6 +203,8 @@ func toMaintenanceUpdateError(err error) error {
 		return errors.Join(ErrInvalidMaintenanceSchedule, err)
 	case errors.Is(err, entity.ErrSystemMaintenanceAlreadyStarted):
 		return errors.Join(ErrMaintenanceAlreadyStarted, err)
+	case errors.Is(err, entity.ErrSystemMaintenanceNoPendingSchedule):
+		return errors.Join(ErrNoPendingMaintenanceSchedule, err)
 	default:
 		return err
 	}

@@ -15,6 +15,7 @@ type systemMaintenanceUsecase interface {
 	usecase.MaintenanceStateProvider
 	Update(ctx context.Context, actorUserID int, enabled bool, comment string) (usecase.MaintenanceState, error)
 	Schedule(ctx context.Context, actorUserID int, comment string, startAt time.Time) (usecase.MaintenanceState, error)
+	CancelSchedule(ctx context.Context, actorUserID int) (usecase.MaintenanceState, error)
 }
 
 type systemMaintenanceRequest struct {
@@ -81,6 +82,22 @@ func (h *SystemMaintenanceHandler) Update(c *echo.Context) error {
 			request.Comment,
 		)
 	}
+	if err != nil {
+		return apierror.FromUsecaseError(err)
+	}
+
+	c.Response().Header().Set(echo.HeaderCacheControl, "no-store")
+	return c.JSON(http.StatusOK, toSystemMaintenanceResponse(state))
+}
+
+// CancelSchedule は開始前のメンテナンス予約だけを取り消します。開始済みのメンテナンスは終了しません。
+func (h *SystemMaintenanceHandler) CancelSchedule(c *echo.Context) error {
+	user, err := getUser(c)
+	if err != nil {
+		return err
+	}
+
+	state, err := h.usecase.CancelSchedule(c.Request().Context(), user.ID)
 	if err != nil {
 		return apierror.FromUsecaseError(err)
 	}

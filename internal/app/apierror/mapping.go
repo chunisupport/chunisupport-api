@@ -56,6 +56,8 @@ func FromUsecaseError(err error) *APIError {
 		return ErrBadRequest.WithInternal(err)
 	case errors.Is(err, usecase.ErrMaintenanceAlreadyStarted):
 		return ErrConflict.WithInternal(err)
+	case errors.Is(err, usecase.ErrNoPendingMaintenanceSchedule):
+		return ErrConflict.WithInternal(err)
 	case errors.Is(err, usecase.ErrChartConstantResearchUnavailable):
 		return ErrConflict.WithInternal(err)
 	case errors.Is(err, usecase.ErrInvalidIDToken):

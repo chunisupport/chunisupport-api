@@ -22,6 +22,8 @@ var (
 	ErrSystemMaintenanceScheduledStartNotFuture = errors.New("system maintenance scheduled start must be in the future")
 	// ErrSystemMaintenanceAlreadyStarted はメンテナンス中に開始を予約しようとした場合に返します。
 	ErrSystemMaintenanceAlreadyStarted = errors.New("system maintenance has already started")
+	// ErrSystemMaintenanceNoPendingSchedule は開始前の予約がない状態で予約を取り消そうとした場合に返します。
+	ErrSystemMaintenanceNoPendingSchedule = errors.New("system maintenance has no pending schedule")
 )
 
 // SystemMaintenance はシステム全体のメンテナンス状態を表す単一の集約です。
@@ -118,6 +120,18 @@ func (m *SystemMaintenance) Schedule(comment string, startAt time.Time, updaterU
 	m.UpdatedByUserID = &updaterUserID
 	m.UpdatedAt = now
 	return nil
+}
+
+// CancelSchedule は開始前の予約だけを取り消します。
+// 予約日時を過ぎて開始済みのメンテナンスは終了させず、ErrSystemMaintenanceNoPendingSchedule を返します。
+func (m *SystemMaintenance) CancelSchedule(updaterUserID int, now time.Time) error {
+	if err := validateSystemMaintenanceUpdate(&updaterUserID, now); err != nil {
+		return err
+	}
+	if m.ScheduledStartAt == nil || m.IsEnabledAt(now) {
+		return ErrSystemMaintenanceNoPendingSchedule
+	}
+	return m.Disable(updaterUserID, now)
 }
 
 // Disable はコメントを空にしてメンテナンスを終了します。開始予約があれば取り消します。

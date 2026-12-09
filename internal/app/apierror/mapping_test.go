@@ -116,6 +116,7 @@ func TestFromUsecaseError_メンテナンスの開始予約エラーを変換す
 	}{
 		{name: "開始日時が不正", err: usecase.ErrInvalidMaintenanceSchedule, wantStatus: http.StatusBadRequest, wantCode: CodeBadRequest},
 		{name: "メンテナンス中", err: usecase.ErrMaintenanceAlreadyStarted, wantStatus: http.StatusConflict, wantCode: CodeConflict},
+		{name: "取り消せる予約がない", err: usecase.ErrNoPendingMaintenanceSchedule, wantStatus: http.StatusConflict, wantCode: CodeConflict},
 	}
 
 	for _, tt := range tests {

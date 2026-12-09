@@ -562,6 +562,64 @@ func TestSystemMaintenanceUsecase_予約後の操作(t *testing.T) {
 	}
 }
 
+func TestSystemMaintenanceUsecase_CancelSchedule(t *testing.T) {
+	initialAt := time.Date(2026, time.July, 26, 3, 0, 0, 0, time.UTC)
+	startAt := initialAt.Add(2 * time.Hour)
+
+	tests := []struct {
+		name string
+		// Given: 前提条件
+		now time.Time
+		// Then: 期待する結果
+		want    MaintenanceState
+		wantErr error
+	}{
+		{
+			name: "開始前の予約を取り消す",
+			now:  startAt.Add(-time.Minute),
+			want: MaintenanceState{UpdatedAt: startAt.Add(-time.Minute)},
+		},
+		{
+			name:    "予約日時を過ぎた後は開始済みのメンテナンスを終了しない",
+			now:     startAt,
+			want:    MaintenanceState{Enabled: true, Comment: "データ更新予定です", UpdatedAt: startAt},
+			wantErr: ErrNoPendingMaintenanceSchedule,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Given
+			initial, err := entity.RestoreSystemMaintenance(1, false, "データ更新予定です", &startAt, new(10), initialAt)
+			require.NoError(t, err)
+			repo := &systemMaintenanceRepositoryStub{found: initial}
+			maintenanceUsecase := mustNewSystemMaintenanceUsecase(
+				t,
+				repo,
+				fixedClock{now: tt.now},
+				discardMaintenanceLogger(),
+			)
+
+			// When
+			got, err := maintenanceUsecase.CancelSchedule(context.Background(), 42)
+
+			// Then
+			if tt.wantErr != nil {
+				require.Error(t, err)
+				assert.ErrorIs(t, err, tt.wantErr)
+				assert.Zero(t, got)
+				assert.Empty(t, repo.saved)
+			} else {
+				require.NoError(t, err)
+				assert.Equal(t, tt.want, got)
+				require.Len(t, repo.saved, 1)
+				assert.Nil(t, repo.saved[0].ScheduledStartAt)
+			}
+			assert.Equal(t, tt.want, maintenanceUsecase.Current())
+		})
+	}
+}
+
 func mustNewSystemMaintenanceUsecase(
 	t *testing.T,
 	repo repository.SystemMaintenanceRepository,
