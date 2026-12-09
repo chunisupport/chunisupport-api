@@ -107,6 +107,31 @@ func TestFromUsecaseError_不正なメンテナンスコメントは400へ変換
 	assert.ErrorIs(t, apiErr.Internal, usecase.ErrInvalidMaintenanceComment)
 }
 
+func TestFromUsecaseError_メンテナンスの開始予約エラーを変換する(t *testing.T) {
+	tests := []struct {
+		name       string
+		err        error
+		wantStatus int
+		wantCode   string
+	}{
+		{name: "開始日時が不正", err: usecase.ErrInvalidMaintenanceSchedule, wantStatus: http.StatusBadRequest, wantCode: CodeBadRequest},
+		{name: "メンテナンス中", err: usecase.ErrMaintenanceAlreadyStarted, wantStatus: http.StatusConflict, wantCode: CodeConflict},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// When
+			apiErr := FromUsecaseError(tt.err)
+
+			// Then
+			require.NotNil(t, apiErr)
+			assert.Equal(t, tt.wantStatus, apiErr.HTTPStatus)
+			assert.Equal(t, tt.wantCode, apiErr.Code)
+			assert.ErrorIs(t, apiErr.Internal, tt.err)
+		})
+	}
+}
+
 func TestFromUsecaseError_禁止ユーザー名は登録失敗に丸める(t *testing.T) {
 	got := FromUsecaseError(usecase.ErrUsernameForbidden)
 

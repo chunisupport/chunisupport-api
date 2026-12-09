@@ -70,6 +70,10 @@ func (s stubMaintenanceUsecase) Update(context.Context, int, bool, string) (usec
 	return s.state, nil
 }
 
+func (s stubMaintenanceUsecase) Schedule(context.Context, int, string, time.Time) (usecase.MaintenanceState, error) {
+	return s.state, nil
+}
+
 type countingAuthenticator struct {
 	authenticateCalls         int
 	authenticateOptionalCalls int

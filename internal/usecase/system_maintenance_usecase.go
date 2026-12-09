@@ -23,6 +23,12 @@ type SystemMaintenanceUsecase interface {
 		enabled bool,
 		comment string,
 	) (MaintenanceState, error)
+	Schedule(
+		ctx context.Context,
+		actorUserID int,
+		comment string,
+		startAt time.Time,
+	) (MaintenanceState, error)
 }
 
 type systemMaintenanceUsecase struct {
@@ -79,17 +85,46 @@ func newSystemMaintenanceUsecase(
 	return usecase, nil
 }
 
-// Current はメモリ上の不変スナップショットをロックせず返します。
+// Current はメモリ上の不変スナップショットをロックせず読み、現在時刻で予約の開始を判定して返します。
+// 予約日時の到来をDBへ書き戻さずに判定するため、全リクエストで開始時刻が揃います。
 func (u *systemMaintenanceUsecase) Current() MaintenanceState {
-	return *u.currentState.Load()
+	return u.currentState.Load().at(u.clock.Now())
 }
 
-// Update は更新を直列化し、DB保存に成功した候補だけを新しいスナップショットとして公開します。
+// Update はメンテナンスを即時に開始・コメント更新・終了します。開始予約があれば取り消します。
 func (u *systemMaintenanceUsecase) Update(
 	ctx context.Context,
 	actorUserID int,
 	enabled bool,
 	comment string,
+) (MaintenanceState, error) {
+	return u.apply(ctx, actorUserID, func(candidate *entity.SystemMaintenance, now time.Time) error {
+		if enabled {
+			return candidate.Enable(comment, actorUserID, now)
+		}
+		return candidate.Disable(actorUserID, now)
+	})
+}
+
+// Schedule はメンテナンスの開始を予約します。既存の予約は置き換えます。
+func (u *systemMaintenanceUsecase) Schedule(
+	ctx context.Context,
+	actorUserID int,
+	comment string,
+	startAt time.Time,
+) (MaintenanceState, error) {
+	// 保存後に読み直した値と公開中のスナップショットを一致させるため、DBのDATETIME(6)に揃えます。
+	normalizedStartAt := startAt.UTC().Truncate(time.Microsecond)
+	return u.apply(ctx, actorUserID, func(candidate *entity.SystemMaintenance, now time.Time) error {
+		return candidate.Schedule(comment, normalizedStartAt, actorUserID, now)
+	})
+}
+
+// apply は更新を直列化し、DB保存に成功した候補だけを新しいスナップショットとして公開します。
+func (u *systemMaintenanceUsecase) apply(
+	ctx context.Context,
+	actorUserID int,
+	change func(candidate *entity.SystemMaintenance, now time.Time) error,
 ) (MaintenanceState, error) {
 	u.updateMu.Lock()
 	defer u.updateMu.Unlock()
@@ -98,21 +133,13 @@ func (u *systemMaintenanceUsecase) Update(
 	// DBのDATETIME(6)と公開中のスナップショットを一致させるため、
 	// 保存前にUTCのマイクロ秒精度へ揃えます。
 	now := u.clock.Now().UTC().Truncate(time.Microsecond)
-	var err error
-	if enabled {
-		err = candidate.Enable(comment, actorUserID, now)
-	} else {
-		err = candidate.Disable(actorUserID, now)
-	}
-	if err != nil {
-		if isInvalidMaintenanceCommentError(err) {
-			return MaintenanceState{}, errors.Join(ErrInvalidMaintenanceComment, err)
-		}
-		return MaintenanceState{}, err
+	if err := change(candidate, now); err != nil {
+		return MaintenanceState{}, toMaintenanceUpdateError(err)
 	}
 
-	currentState := u.Current()
-	candidateState := maintenanceStateFromEntity(candidate)
+	currentState := u.currentState.Load().at(now)
+	candidateSnapshot := maintenanceStateFromEntity(candidate)
+	candidateState := candidateSnapshot.at(now)
 	if hasSamePublishedMaintenanceState(currentState, candidateState) {
 		return currentState, nil
 	}
@@ -122,30 +149,53 @@ func (u *systemMaintenanceUsecase) Update(
 	}
 
 	u.currentEntity = cloneSystemMaintenance(candidate)
-	u.currentState.Store(&candidateState)
-	u.logger.InfoContext(
-		ctx,
-		"メンテナンス状態を更新しました",
+	u.currentState.Store(&candidateSnapshot)
+	logArgs := []any{
 		"actor_user_id",
 		actorUserID,
 		"enabled",
 		candidateState.Enabled,
 		"updated_at",
 		candidateState.UpdatedAt,
-	)
+	}
+	if !candidateState.ScheduledStartAt.IsZero() {
+		logArgs = append(logArgs, "scheduled_start_at", candidateState.ScheduledStartAt)
+	}
+	u.logger.InfoContext(ctx, "メンテナンス状態を更新しました", logArgs...)
 	return candidateState, nil
 }
 
+// maintenanceStateFromEntity は永続状態をそのまま写したスナップショットを返します。
+// 予約の開始判定は参照時に MaintenanceState.at で行います。
 func maintenanceStateFromEntity(maintenance *entity.SystemMaintenance) MaintenanceState {
-	return MaintenanceState{
-		Enabled:   maintenance.IsEnabled(),
+	state := MaintenanceState{
+		Enabled:   maintenance.Enabled,
 		Comment:   maintenance.Comment.String(),
 		UpdatedAt: maintenance.UpdatedAt,
 	}
+	if maintenance.ScheduledStartAt != nil {
+		state.ScheduledStartAt = *maintenance.ScheduledStartAt
+	}
+	return state
 }
 
 func hasSamePublishedMaintenanceState(current MaintenanceState, candidate MaintenanceState) bool {
-	return current.Enabled == candidate.Enabled && current.Comment == candidate.Comment
+	return current.Enabled == candidate.Enabled &&
+		current.Comment == candidate.Comment &&
+		current.ScheduledStartAt.Equal(candidate.ScheduledStartAt)
+}
+
+func toMaintenanceUpdateError(err error) error {
+	switch {
+	case isInvalidMaintenanceCommentError(err):
+		return errors.Join(ErrInvalidMaintenanceComment, err)
+	case errors.Is(err, entity.ErrSystemMaintenanceScheduledStartNotFuture):
+		return errors.Join(ErrInvalidMaintenanceSchedule, err)
+	case errors.Is(err, entity.ErrSystemMaintenanceAlreadyStarted):
+		return errors.Join(ErrMaintenanceAlreadyStarted, err)
+	default:
+		return err
+	}
 }
 
 func isInvalidMaintenanceCommentError(err error) bool {
@@ -156,6 +206,9 @@ func isInvalidMaintenanceCommentError(err error) bool {
 
 func cloneSystemMaintenance(source *entity.SystemMaintenance) *entity.SystemMaintenance {
 	cloned := *source
+	if source.ScheduledStartAt != nil {
+		cloned.ScheduledStartAt = new(*source.ScheduledStartAt)
+	}
 	if source.UpdatedByUserID != nil {
 		cloned.UpdatedByUserID = new(*source.UpdatedByUserID)
 	}

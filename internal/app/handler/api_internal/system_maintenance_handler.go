@@ -14,17 +14,20 @@ import (
 type systemMaintenanceUsecase interface {
 	usecase.MaintenanceStateProvider
 	Update(ctx context.Context, actorUserID int, enabled bool, comment string) (usecase.MaintenanceState, error)
+	Schedule(ctx context.Context, actorUserID int, comment string, startAt time.Time) (usecase.MaintenanceState, error)
 }
 
 type systemMaintenanceRequest struct {
-	Enabled *bool  `json:"enabled"`
-	Comment string `json:"comment"`
+	Enabled          *bool      `json:"enabled"`
+	Comment          string     `json:"comment"`
+	ScheduledStartAt *time.Time `json:"scheduled_start_at"`
 }
 
 type systemMaintenanceResponse struct {
-	Status    string    `json:"status"`
-	Comment   string    `json:"comment"`
-	UpdatedAt time.Time `json:"updated_at"`
+	Status           string     `json:"status"`
+	Comment          string     `json:"comment"`
+	ScheduledStartAt *time.Time `json:"scheduled_start_at"`
+	UpdatedAt        time.Time  `json:"updated_at"`
 }
 
 // SystemMaintenanceHandler は公開状態確認とADMINによる状態変更を処理します。
@@ -58,12 +61,26 @@ func (h *SystemMaintenanceHandler) Update(c *echo.Context) error {
 		return apierror.ErrBadRequest
 	}
 
-	state, err := h.usecase.Update(
-		c.Request().Context(),
-		user.ID,
-		*request.Enabled,
-		request.Comment,
-	)
+	var state usecase.MaintenanceState
+	if request.ScheduledStartAt != nil {
+		// 開始予約は開始操作の一種のため、終了操作との組み合わせは受け付けません。
+		if !*request.Enabled {
+			return apierror.ErrBadRequest
+		}
+		state, err = h.usecase.Schedule(
+			c.Request().Context(),
+			user.ID,
+			request.Comment,
+			*request.ScheduledStartAt,
+		)
+	} else {
+		state, err = h.usecase.Update(
+			c.Request().Context(),
+			user.ID,
+			*request.Enabled,
+			request.Comment,
+		)
+	}
 	if err != nil {
 		return apierror.FromUsecaseError(err)
 	}
@@ -78,11 +95,15 @@ func toSystemMaintenanceResponse(state usecase.MaintenanceState) *systemMaintena
 		status = systemStatusMaintenance
 	}
 
-	return &systemMaintenanceResponse{
+	response := &systemMaintenanceResponse{
 		Status:    status,
 		Comment:   state.Comment,
 		UpdatedAt: state.UpdatedAt,
 	}
+	if !state.ScheduledStartAt.IsZero() {
+		response.ScheduledStartAt = new(state.ScheduledStartAt)
+	}
+	return response
 }
 
 var _ usecase.MaintenanceStateProvider = (systemMaintenanceUsecase)(nil)

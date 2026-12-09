@@ -11,7 +11,7 @@ import (
 	"github.com/jmoiron/sqlx"
 )
 
-const systemMaintenanceColumns = "id, enabled, comment, updated_by_user_id, updated_at"
+const systemMaintenanceColumns = "id, enabled, comment, scheduled_start_at, updated_by_user_id, updated_at"
 
 type systemMaintenanceRepository struct {
 	db *sqlx.DB
@@ -40,9 +40,9 @@ func (r *systemMaintenanceRepository) Save(ctx context.Context, maintenance *ent
 	model := models.FromSystemMaintenanceEntity(maintenance)
 	result, err := r.db.ExecContext(ctx, `
 UPDATE system_maintenance
-SET enabled = ?, comment = ?, updated_by_user_id = ?, updated_at = ?
+SET enabled = ?, comment = ?, scheduled_start_at = ?, updated_by_user_id = ?, updated_at = ?
 WHERE id = ?
-`, model.Enabled, model.Comment, model.UpdatedByUserID, model.UpdatedAt, model.ID)
+`, model.Enabled, model.Comment, model.ScheduledStartAt, model.UpdatedByUserID, model.UpdatedAt, model.ID)
 	if err != nil {
 		return err
 	}

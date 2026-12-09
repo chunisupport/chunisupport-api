@@ -997,3 +997,39 @@ func TestSchemaMySQL_楽曲バッチのデータソース設定テーブルを�
 	assert.Contains(t, schemaSQL, "PRIMARY KEY (`source_type`)")
 	assert.Contains(t, schemaSQL, "CONSTRAINT `fk_song_batch_datasources_updated_by_user` FOREIGN KEY (`updated_by_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL")
 }
+
+func TestAddScheduledStartToSystemMaintenanceUp_開始予約日時を追加する(t *testing.T) {
+	// Given
+	upSQL := readNormalizedMigrationSQL(t, "000086_add_scheduled_start_to_system_maintenance.up.sql")
+
+	// Then
+	assert.Contains(t, upSQL, "ALTER TABLE system_maintenance ADD COLUMN scheduled_start_at DATETIME(6) NULL AFTER comment")
+}
+
+func TestAddScheduledStartToSystemMaintenanceDown_予約を旧仕様の状態へ畳み込んでから列を削除する(t *testing.T) {
+	// Given
+	downSQL := readNormalizedMigrationSQL(t, "000086_add_scheduled_start_to_system_maintenance.down.sql")
+	startedStatement := "UPDATE system_maintenance SET enabled = TRUE WHERE scheduled_start_at IS NOT NULL AND scheduled_start_at <= UTC_TIMESTAMP(6);"
+	clearStatement := "UPDATE system_maintenance SET comment = '' WHERE enabled = FALSE;"
+	dropStatement := "ALTER TABLE system_maintenance DROP COLUMN scheduled_start_at;"
+
+	// When
+	startedIndex := strings.Index(downSQL, startedStatement)
+	clearIndex := strings.Index(downSQL, clearStatement)
+	dropIndex := strings.Index(downSQL, dropStatement)
+
+	// Then
+	require.NotEqual(t, -1, startedIndex)
+	require.NotEqual(t, -1, clearIndex)
+	require.NotEqual(t, -1, dropIndex)
+	assert.Less(t, startedIndex, clearIndex)
+	assert.Less(t, clearIndex, dropIndex)
+}
+
+func TestSchemaMySQL_メンテナンスの開始予約日時を含む(t *testing.T) {
+	// Given
+	schemaSQL := readNormalizedMigrationSQL(t, "../schema_mysql.sql")
+
+	// Then
+	assert.Contains(t, schemaSQL, "`comment` varchar(1000) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '', `scheduled_start_at` datetime(6) DEFAULT NULL, `updated_by_user_id` int unsigned DEFAULT NULL")
+}

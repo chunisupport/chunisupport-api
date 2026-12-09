@@ -30,6 +30,10 @@ var (
 	ErrMaintenanceMode = errors.New("maintenance mode")
 	// ErrInvalidMaintenanceComment はメンテナンスコメントが公開仕様を満たさない場合に返します。
 	ErrInvalidMaintenanceComment = errors.New("invalid maintenance comment")
+	// ErrInvalidMaintenanceSchedule はメンテナンスの開始予約日時が現在以前の場合に返します。
+	ErrInvalidMaintenanceSchedule = errors.New("invalid maintenance schedule")
+	// ErrMaintenanceAlreadyStarted はメンテナンス中に開始を予約しようとした場合に返します。
+	ErrMaintenanceAlreadyStarted = errors.New("maintenance already started")
 	// ErrChartConstantResearchUnavailable は送信先URLが未設定の環境で譜面定数調査の送信を有効にしようとした場合に返します。
 	ErrChartConstantResearchUnavailable = errors.New("chart constant research is unavailable")
 
