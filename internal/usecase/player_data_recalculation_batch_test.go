@@ -282,6 +282,84 @@ func TestPreparedBatchSnapshot_現行の壊れた本枠から候補枠と指標�
 	assert.Positive(t, update.Overpower)
 }
 
+func TestPreparedBatchSnapshot_現行の本枠に削除済み楽曲があれば有効な記録から再構築する(t *testing.T) {
+	bestSlotID := validBatchSnapshot().SlotIDs["best"]
+	tests := []struct {
+		name            string
+		records         []repository.PlayerBatchRecord
+		wantAssignments []repository.PlayerBatchSlotAssignment
+		wantBestAverage float64
+		wantRating      float64
+	}{
+		{
+			name: "削除済み楽曲の抜けを候補枠から繰り上げる",
+			records: []repository.PlayerBatchRecord{
+				{ChartID: 1, Score: 1_009_000, SlotName: "best", SlotOrder: new(1)},
+				{ChartID: 2, Score: 1_009_000, SlotName: "best", SlotOrder: new(2)},
+				{ChartID: 3, Score: 1_008_000, SlotName: "best_candidate", SlotOrder: new(1)},
+			},
+			wantAssignments: []repository.PlayerBatchSlotAssignment{
+				{ChartID: 2, SlotID: bestSlotID, Position: 1},
+				{ChartID: 3, SlotID: bestSlotID, Position: 2},
+			},
+			wantBestAverage: 17.1,
+			wantRating:      0.684,
+		},
+		{
+			name: "本枠が削除済み楽曲だけでも枠外の記録から再構築する",
+			records: []repository.PlayerBatchRecord{
+				{ChartID: 1, Score: 1_009_000, SlotName: "best", SlotOrder: new(1)},
+				{ChartID: 2, Score: 1_009_000, SlotName: "none"},
+			},
+			wantAssignments: []repository.PlayerBatchSlotAssignment{
+				{ChartID: 2, SlotID: bestSlotID, Position: 1},
+			},
+			wantBestAverage: 17.15,
+			wantRating:      0.343,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Given
+			snapshot := batchSnapshotForSlotTest(3)
+			snapshot.Songs[0].IsDeleted = true
+			prepared := preparedBatchSnapshotForCustomSnapshot(t, snapshot)
+
+			// When
+			update, currentBroken, err := prepared.buildUpdate(repository.PlayerBatchData{ID: 1, Records: tt.records}, true)
+
+			// Then
+			require.NoError(t, err)
+			assert.True(t, currentBroken)
+			assert.Equal(t, []int{1}, update.ClearChartIDs)
+			assert.Equal(t, tt.wantAssignments, update.Assignments)
+			assert.Equal(t, tt.wantBestAverage, update.BestAverage)
+			assert.Equal(t, tt.wantRating, update.PlayerRating)
+		})
+	}
+}
+
+func TestPreparedBatchSnapshot_現行の候補枠にだけ削除済み楽曲があれば保持する(t *testing.T) {
+	// Given
+	snapshot := batchSnapshotForSlotTest(3)
+	snapshot.Songs[2].IsDeleted = true
+	prepared := preparedBatchSnapshotForCustomSnapshot(t, snapshot)
+	data := repository.PlayerBatchData{ID: 1, Records: []repository.PlayerBatchRecord{
+		{ChartID: 1, Score: 1_009_000, SlotName: "best", SlotOrder: new(1)},
+		{ChartID: 2, Score: 1_008_000, SlotName: "new", SlotOrder: new(1)},
+		{ChartID: 3, Score: 1_009_000, SlotName: "best_candidate", SlotOrder: new(1)},
+	}}
+
+	// When
+	update, currentBroken, err := prepared.buildUpdate(data, true)
+
+	// Then
+	require.NoError(t, err)
+	assert.False(t, currentBroken)
+	assert.Empty(t, update.ClearChartIDs)
+	assert.Empty(t, update.Assignments)
+}
+
 func TestPreparedBatchSnapshot_通常譜面未解禁はULTIMA譜面のOPも除外する(t *testing.T) {
 	// Given
 	snapshot := batchSnapshotForSlotTest(2)

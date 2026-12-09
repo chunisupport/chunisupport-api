@@ -49,7 +49,7 @@ type UserUsecase interface {
 	GetUserWorldsendSongRecord(ctx context.Context, username string, requester *entity.User, displayID string) (*UserWorldsendSongRecordOutput, error)
 
 	// GetAllUsersForAdmin はADMIN用にすべてのユーザー一覧を取得します。
-	GetAllUsersForAdmin(ctx context.Context, page int, limit int, name string) ([]AdminUserOutput, error)
+	GetAllUsersForAdmin(ctx context.Context, page int, limit int, filter repository.AdminUserFilter) ([]AdminUserOutput, error)
 
 	// DeleteUser はユーザーを物理削除します。
 	DeleteUser(ctx context.Context, requester *entity.User, username string) error

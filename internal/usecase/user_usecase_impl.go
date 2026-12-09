@@ -352,7 +352,7 @@ func (s *userUsecase) GetUserProfileRatingView(ctx context.Context, username str
 
 // GetAllUsersForAdmin はADMIN用にすべてのユーザー一覧を取得します。
 // プライベート・削除済み・プレイヤー未紐付けアカウントを含みます。
-func (s *userUsecase) GetAllUsersForAdmin(ctx context.Context, page int, limit int, name string) ([]AdminUserOutput, error) {
+func (s *userUsecase) GetAllUsersForAdmin(ctx context.Context, page int, limit int, filter repository.AdminUserFilter) ([]AdminUserOutput, error) {
 	if page < 1 {
 		page = 1
 	}
@@ -366,7 +366,7 @@ func (s *userUsecase) GetAllUsersForAdmin(ctx context.Context, page int, limit i
 	}
 	offset := (page - 1) * limit
 
-	users, err := s.userRepo.FindAllWithPlayerForAdmin(ctx, s.db, limit, offset, name)
+	users, err := s.userRepo.FindAllWithPlayerForAdmin(ctx, s.db, limit, offset, filter)
 	if err != nil {
 		return nil, err
 	}

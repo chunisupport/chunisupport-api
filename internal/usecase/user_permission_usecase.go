@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 
+	"github.com/chunisupport/chunisupport-api/internal/domain/constants"
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/chunisupport/chunisupport-api/internal/info"
@@ -39,9 +40,9 @@ func (u *userPermissionUsecase) ChangePermission(ctx context.Context, requester 
 		return ErrAdminRequired
 	}
 
-	accountTypeID, err := accountTypeIDFromPermission(permission)
-	if err != nil {
-		return err
+	accountTypeID, ok := constants.AccountTypeIDByName(permission)
+	if !ok {
+		return entity.ErrInvalidAccountType
 	}
 
 	target, err := u.userRepo.FindByUsername(ctx, u.db, username)
@@ -69,19 +70,4 @@ func (u *userPermissionUsecase) ChangePermission(ctx context.Context, requester 
 		}
 		return u.userRepo.Save(ctx, tx, lockedTarget)
 	})
-}
-
-func accountTypeIDFromPermission(permission string) (int, error) {
-	switch permission {
-	case "PLAYER":
-		return info.AccountTypePlayer, nil
-	case "EDITOR":
-		return info.AccountTypeEditor, nil
-	case "ADMIN":
-		return info.AccountTypeAdmin, nil
-	case "EXTDEV":
-		return info.AccountTypeExtDev, nil
-	default:
-		return 0, entity.ErrInvalidAccountType
-	}
 }

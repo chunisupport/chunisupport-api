@@ -18,3 +18,19 @@ func IsKnownAccountType(accountTypeID int) bool {
 		return false
 	}
 }
+
+// AccountTypeIDByName はAPIで使う権限名に対応するIDを返します。
+func AccountTypeIDByName(name string) (int, bool) {
+	switch name {
+	case "PLAYER":
+		return AccountTypePlayer, true
+	case "EDITOR":
+		return AccountTypeEditor, true
+	case "ADMIN":
+		return AccountTypeAdmin, true
+	case "EXTDEV":
+		return AccountTypeExtDev, true
+	default:
+		return 0, false
+	}
+}

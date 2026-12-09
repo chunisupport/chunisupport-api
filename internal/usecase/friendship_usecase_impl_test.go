@@ -47,11 +47,11 @@ func (s *stubUserRepoForFriendship) FindByIDForUpdate(ctx context.Context, exec 
 	return &entity.User{ID: id}, s.err
 }
 
-func (s *stubUserRepoForFriendship) FindAllWithPlayer(ctx context.Context, exec repository.Executor, limit int, offset int, searchName string) ([]entity.UserWithPlayer, error) {
+func (s *stubUserRepoForFriendship) FindAllWithPlayer(ctx context.Context, exec repository.Executor, limit int, offset int, filter repository.AdminUserFilter) ([]entity.UserWithPlayer, error) {
 	return nil, errors.New("not implemented")
 }
 
-func (s *stubUserRepoForFriendship) FindAllWithPlayerForAdmin(ctx context.Context, exec repository.Executor, limit int, offset int, searchName string) ([]entity.UserWithPlayer, error) {
+func (s *stubUserRepoForFriendship) FindAllWithPlayerForAdmin(ctx context.Context, exec repository.Executor, limit int, offset int, filter repository.AdminUserFilter) ([]entity.UserWithPlayer, error) {
 	return nil, errors.New("not implemented")
 }
 

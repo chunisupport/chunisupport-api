@@ -92,8 +92,8 @@ func (m *mockUserUsecase) GetUserWorldsendSongRecord(ctx context.Context, userna
 	return args.Get(0).(*usecase.UserWorldsendSongRecordOutput), args.Error(1)
 }
 
-func (m *mockUserUsecase) GetAllUsersForAdmin(ctx context.Context, page int, limit int, name string) ([]usecase.AdminUserOutput, error) {
-	args := m.Called(ctx, page, limit, name)
+func (m *mockUserUsecase) GetAllUsersForAdmin(ctx context.Context, page int, limit int, filter repository.AdminUserFilter) ([]usecase.AdminUserOutput, error) {
+	args := m.Called(ctx, page, limit, filter)
 	if args.Get(0) == nil {
 		return nil, args.Error(1)
 	}
@@ -798,7 +798,7 @@ func TestAdminUserHandler_GetAllUsers(t *testing.T) {
 			mockUsecase := new(mockUserUsecase)
 			h := api_internal.NewAdminUserHandler(mockUsecase)
 			// page は具体的な値で照合し、補正なしの値が渡されたらテストが落ちるようにする。
-			mockUsecase.On("GetAllUsersForAdmin", mock.Anything, tt.expectedPage, info.DefaultUserListLimit, "user").Return(expected, nil).Once()
+			mockUsecase.On("GetAllUsersForAdmin", mock.Anything, tt.expectedPage, info.DefaultUserListLimit, repository.AdminUserFilter{Name: "user"}).Return(expected, nil).Once()
 			req := httptest.NewRequest(http.MethodGet, tt.target, nil)
 			rec := httptest.NewRecorder()
 			c := e.NewContext(req, rec)
@@ -841,6 +841,40 @@ func TestAdminUserHandler_GetAllUsers(t *testing.T) {
 	}
 }
 
+func TestAdminUserHandler_GetAllUsers_フィルタを組み合わせる(t *testing.T) {
+	mockUsecase := new(mockUserUsecase)
+	h := api_internal.NewAdminUserHandler(mockUsecase)
+	filter := repository.AdminUserFilter{
+		Name: "user", IsSuspicious: new(true), IsPrivate: new(false), AccountTypeID: new(info.AccountTypeEditor),
+	}
+	mockUsecase.On("GetAllUsersForAdmin", mock.Anything, 2, info.DefaultUserListLimit, filter).Return(nil, nil).Once()
+	req := httptest.NewRequest(http.MethodGet, "/internal/users/?page=2&name=user&is_suspicious=true&is_private=false&account_type=EDITOR", nil)
+	rec := httptest.NewRecorder()
+	c := newTestEcho().NewContext(req, rec)
+
+	err := h.GetAllUsers(c)
+
+	assert.NoError(t, err)
+	assert.Equal(t, http.StatusOK, rec.Code)
+	assert.JSONEq(t, "[]", rec.Body.String())
+	mockUsecase.AssertExpectations(t)
+}
+
+func TestAdminUserHandler_GetAllUsers_不正なフィルタ(t *testing.T) {
+	for _, query := range []string{"is_suspicious=1", "is_private=", "is_private=%zz", "account_type=admin", "account_type="} {
+		t.Run(query, func(t *testing.T) {
+			mockUsecase := new(mockUserUsecase)
+			h := api_internal.NewAdminUserHandler(mockUsecase)
+			req := httptest.NewRequest(http.MethodGet, "/internal/users/?"+query, nil)
+			c := newTestEcho().NewContext(req, httptest.NewRecorder())
+
+			err := h.GetAllUsers(c)
+
+			assert.ErrorIs(t, err, apierror.ErrValidationFailed)
+		})
+	}
+}
+
 func TestAdminUserHandler_GetAllUsers_intに収まらないpageは検証エラー(t *testing.T) {
 	// Given: 巨大な正整数だけは1補正せず、usecaseへ渡す前に拒否する。
 	e := newTestEcho()
@@ -866,7 +900,7 @@ func TestAdminUserHandler_GetAllUsers_クライアント切断は原因エラー
 	e := newTestEcho()
 	mockUsecase := new(mockUserUsecase)
 	h := api_internal.NewAdminUserHandler(mockUsecase)
-	mockUsecase.On("GetAllUsersForAdmin", mock.Anything, 1, info.DefaultUserListLimit, "").Return(nil, context.Canceled).Once()
+	mockUsecase.On("GetAllUsersForAdmin", mock.Anything, 1, info.DefaultUserListLimit, repository.AdminUserFilter{}).Return(nil, context.Canceled).Once()
 	req := httptest.NewRequest(http.MethodGet, "/internal/users", nil)
 	rec := httptest.NewRecorder()
 	c := e.NewContext(req, rec)

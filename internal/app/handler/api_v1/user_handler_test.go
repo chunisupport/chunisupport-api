@@ -10,6 +10,7 @@ import (
 
 	"github.com/chunisupport/chunisupport-api/internal/app/apierror"
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
+	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/chunisupport/chunisupport-api/internal/usecase"
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
@@ -64,7 +65,7 @@ func (m *mockV1UserUsecase) GetUserWorldsendSongRecord(ctx context.Context, user
 	return nil, nil
 }
 
-func (m *mockV1UserUsecase) GetAllUsersForAdmin(ctx context.Context, page int, limit int, name string) ([]usecase.AdminUserOutput, error) {
+func (m *mockV1UserUsecase) GetAllUsersForAdmin(ctx context.Context, page int, limit int, filter repository.AdminUserFilter) ([]usecase.AdminUserOutput, error) {
 	return nil, nil
 }
 

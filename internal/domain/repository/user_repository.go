@@ -7,6 +7,14 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 )
 
+// AdminUserFilter は管理者向けユーザー一覧の検索条件です。
+type AdminUserFilter struct {
+	Name          string
+	IsSuspicious  *bool
+	IsPrivate     *bool
+	AccountTypeID *int
+}
+
 // UserRepository はユーザーに関する永続化を扱うリポジトリです。
 type UserRepository interface {
 	// FindByID はIDでユーザーを検索します。
@@ -19,7 +27,7 @@ type UserRepository interface {
 	// 通常のユーザー一覧取得用で、プライベート・削除済み・プレイヤー未紐付けアカウントを除外します。
 	// FindAllWithPlayerForAdmin はADMIN用にすべてのユーザー一覧をプレイヤー情報付きで取得します。
 	// プライベート・削除済み・プレイヤー未紐付けアカウントを含みます。
-	FindAllWithPlayerForAdmin(ctx context.Context, exec Executor, limit int, offset int, searchName string) ([]entity.UserWithPlayer, error)
+	FindAllWithPlayerForAdmin(ctx context.Context, exec Executor, limit int, offset int, filter AdminUserFilter) ([]entity.UserWithPlayer, error)
 	// FindByFirebaseUID はFirebase UIDでユーザーを検索します。
 	FindByFirebaseUID(ctx context.Context, exec Executor, uid string) (*entity.User, error)
 	// LinkFirebaseUID は現在値が一致する場合のみ Firebase UID を更新します。

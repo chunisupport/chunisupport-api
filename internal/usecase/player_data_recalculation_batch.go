@@ -296,6 +296,14 @@ func (p preparedBatchSnapshot) buildUpdate(data repository.PlayerBatchData, curr
 				"slot_name", slotName,
 				"rebuild_reason", "current_broken_slots",
 				"error", err)
+		} else if slices.ContainsFunc(data.Records, func(record repository.PlayerBatchRecord) bool {
+			return (record.SlotName == "best" || record.SlotName == "new") && p.songsByID[p.chartsByID[record.ChartID].SongID].IsDeleted
+		}) {
+			// 削除曲を読み飛ばすだけでは本枠に空きができ、候補枠も繰り上がらずレートが低く出るため、有効な記録から作り直します。
+			currentBroken = true
+			slog.Warn("現行プレイヤーの本枠に削除済み楽曲があるため再構築します",
+				"player_id", data.ID,
+				"rebuild_reason", "current_broken_slots")
 		}
 	}
 	rebuild := !current || currentBroken

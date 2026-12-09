@@ -12,6 +12,7 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/app/apierror"
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	domainmasterdata "github.com/chunisupport/chunisupport-api/internal/domain/masterdata"
+	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/master"
 	"github.com/chunisupport/chunisupport-api/internal/info"
 	"github.com/chunisupport/chunisupport-api/internal/infra/masterdata"
@@ -336,66 +337,65 @@ func TestWorldsendHandler_DeleteWorldsendSongRejectsInvalidDisplayID(t *testing.
 	assert.False(t, called)
 }
 
-func TestWorldsendHandler_GetWorldsendSongs_IncludeDeleted(t *testing.T) {
-	// 実在の種別ID(1-4)・既定値0・他引数(bool)と紛れない値で権限の素通しを検証する。
-	authenticatedAccountTypeID := 7
+func TestWorldsendHandler_通常の取得は編集者にも削除済み楽曲を返さない(t *testing.T) {
+	// 削除曲は /internal/editor/worldsend-songs でのみ扱い、通常の取得では権限やクエリに関係なく現行曲だけを返す。
+	editorAccountTypeID := info.AccountTypeEditor
 	tests := []struct {
 		name string
 		// Given
-		query string
+		target string
 		// accountTypeID が nil のときは匿名リクエスト扱いとする。
 		accountTypeID *int
-		// Then
-		wantCalled                 bool
-		wantIncludeDeleted         bool
-		wantRequesterAccountTypeID *int
-		wantErrCode                string
+		detail        bool
 	}{
-		{name: "trueは削除済みを含めて取得する", query: "?include_deleted=true", wantCalled: true, wantIncludeDeleted: true},
-		{name: "未指定は削除済みを除いて取得する", query: "", accountTypeID: &authenticatedAccountTypeID, wantCalled: true, wantIncludeDeleted: false, wantRequesterAccountTypeID: &authenticatedAccountTypeID},
-		{name: "trueと認証済み閲覧者をそのまま転送する", query: "?include_deleted=true", accountTypeID: &authenticatedAccountTypeID, wantCalled: true, wantIncludeDeleted: true, wantRequesterAccountTypeID: &authenticatedAccountTypeID},
-		{name: "不正値は既定値にせず検証エラーを返す", query: "?include_deleted=1", wantErrCode: apierror.CodeValidationFailed},
+		{name: "一覧で編集者がinclude_deleted=trueを指定しても削除済みを含めない", target: "/internal/worldsend-songs?include_deleted=true", accountTypeID: &editorAccountTypeID},
+		{name: "一覧で不正なinclude_deletedは無視する", target: "/internal/worldsend-songs?include_deleted=yes"},
+		{name: "詳細で編集者にも閲覧者の権限を渡さない", target: "/internal/worldsend-songs/1234567890abcdef", accountTypeID: &editorAccountTypeID, detail: true},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Given
-			called := false
 			var gotIncludeDeleted bool
 			var gotRequesterAccountTypeID *int
 			handler := NewWorldsendHandler(&testutil.MockWorldsendUsecase{
 				GetAllWorldsendSongsFunc: func(ctx context.Context, includeDeleted bool, requesterAccountTypeID *int) ([]*entity.WorldsendSongWithChart, error) {
-					called = true
 					gotIncludeDeleted = includeDeleted
 					gotRequesterAccountTypeID = requesterAccountTypeID
 					return []*entity.WorldsendSongWithChart{}, nil
 				},
+				GetWorldsendSongByDisplayIDFunc: func(ctx context.Context, displayID string, requesterAccountTypeID *int) (*entity.WorldsendSongWithChart, error) {
+					gotRequesterAccountTypeID = requesterAccountTypeID
+					return nil, repository.ErrSongNotFound
+				},
 			}, &masterdata.Cache{})
 			e := echo.New()
-			req := httptest.NewRequest(http.MethodGet, "/internal/worldsend-songs"+tt.query, nil)
-			rec := httptest.NewRecorder()
-			c := e.NewContext(req, rec)
+			req := httptest.NewRequest(http.MethodGet, tt.target, nil)
+			c := e.NewContext(req, httptest.NewRecorder())
 			if tt.accountTypeID != nil {
 				// 認証済みリクエストを再現するためコンテキストに利用者を設定する。
 				c.Set("userEntity", &entity.User{AccountTypeID: *tt.accountTypeID})
 			}
 
 			// When
-			err := handler.GetWorldsendSongs(c)
+			var err error
+			if tt.detail {
+				c.SetPathValues(echo.PathValues{{Name: "id", Value: "1234567890abcdef"}})
+				err = handler.GetWorldsendSong(c)
+			} else {
+				err = handler.GetWorldsendSongs(c)
+			}
 
 			// Then
-			assert.Equal(t, tt.wantCalled, called)
-			if tt.wantErrCode != "" {
+			if tt.detail {
 				var apiErr *apierror.APIError
-				if assert.ErrorAs(t, err, &apiErr) {
-					assert.Equal(t, tt.wantErrCode, apiErr.Code)
-				}
-				return
+				require.ErrorAs(t, err, &apiErr)
+				assert.Equal(t, http.StatusNotFound, apiErr.HTTPStatus)
+			} else {
+				require.NoError(t, err)
+				assert.False(t, gotIncludeDeleted)
 			}
-			require.NoError(t, err)
-			assert.Equal(t, tt.wantIncludeDeleted, gotIncludeDeleted)
-			// 匿名のときは nil、認証済みのときは設定した種別IDと同じ値が渡る（ポインタは指す値で比較される）。
-			assert.Equal(t, tt.wantRequesterAccountTypeID, gotRequesterAccountTypeID)
+			assert.Nil(t, gotRequesterAccountTypeID)
 		})
 	}
 }
