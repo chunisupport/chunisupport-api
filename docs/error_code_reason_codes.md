@@ -31,6 +31,8 @@
 | `player_not_found` | プレイヤー未検出 |
 | `song_not_found` | 楽曲未検出 |
 | `chart_not_found` | 譜面未検出 |
+| `ultima_already_exists` | 追加先にULTIMA譜面が存在する |
+| `ultima_in_use` | 削除対象のULTIMA譜面が参照されている |
 | `chart_constant_out_of_level` | 譜面定数が公式の表示レベル帯から外れている |
 | `invalid_genre_id` | ジャンルID不正 |
 | `invalid_difficulty_id` | 難易度ID不正 |

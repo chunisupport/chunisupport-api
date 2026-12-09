@@ -87,6 +87,9 @@ var (
 	// ErrDuplicateOfficialIdx は official_idx が既に使用されている場合に返されるエラーです。
 	ErrDuplicateOfficialIdx = errors.New("official_idx already exists")
 
+	// ErrUltimaInUse は削除対象の ULTIMA 譜面が参照されている場合に返されます。
+	ErrUltimaInUse = errors.New("ULTIMA chart is in use")
+
 	// ErrRepositoryOperationFailed はリポジトリ操作が永続化層の事情で失敗した場合に返されるエラーです。
 	ErrRepositoryOperationFailed = errors.New("repository operation failed")
 

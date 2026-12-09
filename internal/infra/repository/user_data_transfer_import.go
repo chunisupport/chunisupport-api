@@ -19,6 +19,7 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/infra/transaction"
 	"github.com/chunisupport/chunisupport-api/internal/usecase"
 	"github.com/chunisupport/chunisupport-api/internal/utils"
+	"github.com/jmoiron/sqlx"
 )
 
 func (r *userDataTransferRepository) FindUnresolvedReferences(ctx context.Context, snapshot *entity.UserDataTransferSnapshot) ([]string, error) {
@@ -92,6 +93,10 @@ func findTransferUnresolvedReferences(snapshot *entity.UserDataTransferSnapshot,
 	for _, locked := range snapshot.LockedSongs {
 		_, ok := masters.songIDs[locked.SongOfficialIdx]
 		add("song", locked.SongOfficialIdx, ok)
+		if ok && locked.IsUltima {
+			_, chartExists := masters.charts[transferChartKey(locked.SongOfficialIdx, info.DifficultyNameUltima)]
+			add("chart", locked.SongOfficialIdx+"/"+info.DifficultyNameUltima, chartExists)
+		}
 	}
 	checkGoal := func(goal entity.UserDataTransferGoal) {
 		_, ok := masters.achievementTypeIDs[goal.AchievementType]
@@ -122,6 +127,39 @@ func checkTransferRecordMasters(unresolved map[string]struct{}, masters *transfe
 	if _, ok := masters.fullChainIDs[fullChain]; !ok {
 		unresolved["full_chain:"+fullChain] = struct{}{}
 	}
+}
+
+// lockTransferUltimaReferences はマスター照合後、未解禁設定が指す ULTIMA を現在読み取りで再確認します。
+// 親楽曲から譜面の順で共有ロックし、復元と譜面の物理削除を直列化します。
+func lockTransferUltimaReferences(ctx context.Context, exec domainrepo.Executor, lockedSongs []entity.UserDataTransferLockedSong) error {
+	officialIDs := make(map[string]struct{})
+	for _, locked := range lockedSongs {
+		if locked.IsUltima {
+			officialIDs[locked.SongOfficialIdx] = struct{}{}
+		}
+	}
+	if len(officialIDs) == 0 {
+		return nil
+	}
+
+	query, args, err := sqlx.In(`
+		SELECT s.official_idx
+		FROM songs s STRAIGHT_JOIN charts c ON c.song_id = s.id
+		WHERE s.official_idx IN (?) AND c.difficulty_id = ?
+		ORDER BY s.display_id
+		FOR SHARE OF s, c
+	`, slices.Sorted(maps.Keys(officialIDs)), entity.DifficultyIDUltima)
+	if err != nil {
+		return err
+	}
+	var found []string
+	if err := exec.SelectContext(ctx, &found, exec.Rebind(query), args...); err != nil {
+		return fmt.Errorf("failed to lock transfer ULTIMA references: %w", err)
+	}
+	if len(found) != len(officialIDs) {
+		return usecase.ErrDataTransferUnresolvedReference
+	}
+	return nil
 }
 
 func (r *userDataTransferRepository) IsDestinationEmpty(ctx context.Context, userID int) (bool, error) {
@@ -186,6 +224,9 @@ func (r *userDataTransferRepository) importSnapshot(ctx context.Context, exec do
 	}
 	if unresolved := findTransferUnresolvedReferences(snapshot, masters); len(unresolved) > 0 {
 		return 0, usecase.ErrDataTransferUnresolvedReference
+	}
+	if err := lockTransferUltimaReferences(ctx, exec, snapshot.LockedSongs); err != nil {
+		return 0, err
 	}
 	rating, slotAssignments := calculateTransferRating(snapshot, masters)
 	overpowerValue := calculateTransferOverpower(snapshot, masters)

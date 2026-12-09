@@ -361,6 +361,7 @@ Content-Type: application/json
 | `/internal/songs` | POST | Firebase Bearer (ADMIN+) | 楽曲の新規追加 |
 | `/internal/songs` | PUT | Firebase Bearer (EDITOR+) | 楽曲情報と譜面情報の一括更新 |
 | `/internal/songs/:id` | DELETE | Firebase Bearer (ADMIN+) | 楽曲の論理削除 |
+| `/internal/songs/:id/charts/ULTIMA` | DELETE | Firebase Bearer (ADMIN+) | ULTIMA 譜面の物理削除 |
 | `/internal/songs/:id/restore` | POST | Firebase Bearer (EDITOR+) | 楽曲の復活 |
 | `/internal/worldsend-songs` | GET | Firebase Bearer (任意) | WORLD'S END楽曲一覧取得 |
 | `/internal/worldsend-songs/:id` | GET | Firebase Bearer (任意) | WORLD'S END楽曲詳細取得 |
@@ -4893,7 +4894,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 ### PUT `/internal/songs`
 - **認証**: Firebase Bearer 必須
 - **権限**: EDITOR または ADMIN 権限が必要
-- **概要**: 通常楽曲（WORLD'S ENDを除く）の楽曲情報と譜面情報を一括更新します。既存データの修正専用で、新規追加・削除は行いません。
+- **概要**: 通常楽曲（WORLD'S ENDを除く）の楽曲情報と譜面情報を一括更新します。`create_ultima` を指定すると、既存曲への ULTIMA 譜面追加も同じトランザクションで行えます。
 - **リクエスト**: JSON配列
 
 ```json
@@ -4937,6 +4938,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 | `jacket` | string \| null | | ジャケット画像ファイル名（nullの場合DBをNULLに更新） |
 | `is_new` | bool \| null | | 新曲枠の対象かどうか（省略またはnullの場合はfalseとして更新） |
 | `unlock_required` | bool \| null | | 楽曲のプレイに解禁が必要かどうか。省略またはnullの場合は既存値を維持。trueに設定した値は、楽曲データ収集バッチがst1027からfalseを取得できた場合に上書きされる（バッチがfalseからtrueへ更新することはない） |
+| `create_ultima` | bool | | `true` の場合、`charts.ULTIMA` を未登録の ULTIMA 譜面として追加する。省略時は既存譜面の更新。 |
 | `charts` | Map<string, UpdateChartRequest> | | 更新する譜面情報のマップ |
 
 **UpdateChartRequest**:
@@ -4953,6 +4955,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 - WORLD'S END楽曲（`is_worldsend = 1`）の `id` を指定した場合、このエンドポイントでは更新できずエラーになります。
 - マスタに存在しないジャンル名を指定するとエラーになります。
 - `charts` のキーは難易度名（`BASIC`, `ADVANCED`, `EXPERT`, `MASTER`, `ULTIMA`）を指定します。
+- `create_ultima: true` には `charts` 内に ULTIMA が1件必要です。論理削除済みの楽曲は復活後に追加できます。追加済みの譜面は通常の更新で編集してください。
 - ポインタ型フィールド（`genre`, `bpm`, `released_at`, `jacket`, `notes`, `notes_designer`）にnullを指定すると、DBの該当カラムがNULLに更新されます。
 - `wiki_page_title` は他の項目と異なり、省略すると既存値が維持されます（Wikiのページタイトルを扱わないクライアントが既存値を消さないようにするため）。
 
@@ -4964,6 +4967,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
   - 403 Forbidden (`forbidden`): 権限不足（PLAYER権限ではアクセス不可）
   - 404 Not Found (`song_not_found`): 指定した `id` の通常楽曲が存在しない
   - 404 Not Found (`chart_not_found`): 指定した難易度の譜面が存在しない
+  - 409 Conflict (`ultima_already_exists`): 追加先に ULTIMA 譜面がすでにある
   - 422 Unprocessable Entity (`validation_failed`): バリデーションエラー（`id` の重複、存在しないジャンル名・難易度名を含む）
   - 500 Internal Server Error (`internal_error`): サーバー内部エラー
 
@@ -4979,6 +4983,20 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
   - 403 Forbidden (`forbidden`): 権限不足（ADMIN権限が必要）
   - 404 Not Found (`song_not_found`): 楽曲が見つからない
   - 500 Internal Server Error (`internal_error`): サーバー内部エラー
+
+### DELETE `/internal/songs/:id/charts/ULTIMA`
+- **認証**: Firebase Bearer 必須
+- **権限**: ADMIN 権限が必要
+- **パスパラメータ**: `id` - 楽曲の表示用ID
+- **概要**: 有効な通常楽曲から ULTIMA 譜面だけを物理削除します。スコア・成績履歴・プレイログ・コース・ULTIMA の未解禁設定から参照されている場合は拒否します。
+- **レスポンス**: 204 No Content（成功時）
+- **主なエラー**
+  - 422 Unprocessable Entity (`validation_failed`): 楽曲IDの形式が不正
+  - 401 Unauthorized (`unauthorized`): 認証が必要
+  - 403 Forbidden (`forbidden`): 権限不足
+  - 404 Not Found (`song_not_found`): 対象の有効な通常楽曲がない
+  - 404 Not Found (`chart_not_found`): ULTIMA 譜面が未登録
+  - 409 Conflict (`ultima_in_use`): ULTIMA 譜面が参照されている
 
 ### POST `/internal/songs/:id/restore`
 - **認証**: Firebase Bearer 必須
@@ -5861,7 +5879,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 - **認証**: APIトークン必須
 - **権限**: `read_write` APIトークンかつEDITORまたはADMIN権限が必要（`read`トークンは利用不可）
 - **概要**: 通常楽曲（WORLD'S ENDを除く）の楽曲情報と譜面情報を一括更新します。既存データの修正専用で、新規追加・削除は行いません。
-- **リクエスト**: JSON配列。形式は PUT `/internal/songs` と同じですが、`wiki_page_title` は指定できません（指定すると `bad_request`）。v1 API での更新時、Wikiのページタイトルは既存値が維持されます。
+- **リクエスト**: JSON配列。形式は PUT `/internal/songs` と同じですが、`wiki_page_title` と `create_ultima` は指定できません（指定すると `bad_request`）。v1 API での更新時、Wikiのページタイトルは既存値が維持されます。
 
 ```json
 [

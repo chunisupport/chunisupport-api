@@ -161,6 +161,7 @@ func routeRolePolicies() map[string]string {
 		"POST /internal/songs":                                               "firebaseAdmin",
 		"PUT /internal/songs":                                                "firebaseEditor",
 		"DELETE /internal/songs/:id":                                         "firebaseAdmin",
+		"DELETE /internal/songs/:id/charts/ULTIMA":                           "firebaseAdmin",
 		"POST /internal/songs/:id/restore":                                   "firebaseEditor",
 		"POST /internal/worldsend-songs":                                     "firebaseAdmin",
 		"PUT /internal/worldsend-songs":                                      "firebaseEditor",

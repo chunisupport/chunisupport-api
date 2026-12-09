@@ -150,6 +150,18 @@ func (h *SongHandler) DeleteSong(c *echo.Context) error {
 	return c.NoContent(http.StatusNoContent)
 }
 
+// DeleteUltimaChart は通常楽曲に登録された ULTIMA 譜面を物理削除します。
+func (h *SongHandler) DeleteUltimaChart(c *echo.Context) error {
+	displayID, apiErr := handler.ValidateDisplayID(c.Param("id"))
+	if apiErr != nil {
+		return apiErr
+	}
+	if err := h.songUsecase.DeleteUltimaChart(c.Request().Context(), displayID); err != nil {
+		return apierror.FromUsecaseError(err)
+	}
+	return c.NoContent(http.StatusNoContent)
+}
+
 // CreateSong は新規楽曲を追加します。
 func (h *SongHandler) CreateSong(c *echo.Context) error {
 	var req api_internal.CreateSongRequest

@@ -46,6 +46,8 @@ const (
 	CodeInvalidGenreID                    = "invalid_genre_id"
 	CodeInvalidDifficultyID               = "invalid_difficulty_id"
 	CodeInvalidDifficulty                 = "invalid_difficulty"
+	CodeUltimaAlreadyExists               = "ultima_already_exists"
+	CodeUltimaInUse                       = "ultima_in_use"
 	CodeDuplicateOfficialIdx              = "duplicate_official_idx"
 	CodeScoreHistoryNotFound              = "score_history_not_found"
 	CodeScoreHistoryUnsupportedDifficulty = "score_history_unsupported_difficulty"
