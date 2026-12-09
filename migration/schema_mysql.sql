@@ -686,6 +686,7 @@ CREATE TABLE `system_maintenance` (
   `id` tinyint unsigned NOT NULL,
   `enabled` tinyint(1) NOT NULL,
   `comment` varchar(1000) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '',
+  `scheduled_start_at` datetime(6) DEFAULT NULL,
   `updated_by_user_id` int unsigned DEFAULT NULL,
   `updated_at` datetime(6) NOT NULL,
   PRIMARY KEY (`id`),

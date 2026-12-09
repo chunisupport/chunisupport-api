@@ -279,10 +279,11 @@ func TestSystemMaintenanceUsecase_Update_並行更新を保存完了順に直列
 	secondAt := firstAt.Add(time.Hour)
 	initial := mustRestoreSystemMaintenance(t, false, "", nil, initialAt)
 	repo := newBlockingSystemMaintenanceRepository(initial)
+	clock := &settableMaintenanceClock{now: firstAt}
 	maintenanceUsecase := mustNewSystemMaintenanceUsecase(
 		t,
 		repo,
-		&sequenceMaintenanceClock{times: []time.Time{firstAt, secondAt}},
+		clock,
 		discardMaintenanceLogger(),
 	)
 
@@ -292,6 +293,7 @@ func TestSystemMaintenanceUsecase_Update_並行更新を保存完了順に直列
 		firstDone <- err
 	}()
 	require.Equal(t, 1, <-repo.entered)
+	clock.set(secondAt)
 
 	secondDone := make(chan error, 1)
 	go func() {
@@ -321,6 +323,464 @@ func TestSystemMaintenanceUsecase_Update_並行更新を保存完了順に直列
 	assert.Equal(t, MaintenanceState{Enabled: false, Comment: "", UpdatedAt: secondAt}, maintenanceUsecase.Current())
 }
 
+func TestSystemMaintenanceUsecase_Schedule_予約日時からメンテナンス中として公開する(t *testing.T) {
+	// Given
+	initialAt := time.Date(2026, time.July, 26, 3, 0, 0, 0, time.UTC)
+	scheduledAt := initialAt.Add(time.Hour)
+	location := time.FixedZone("JST", 9*60*60)
+	startAt := time.Date(2026, time.July, 26, 15, 0, 0, 123456789, location)
+	expectedStartAt := time.Date(2026, time.July, 26, 6, 0, 0, 123456000, time.UTC)
+	initial := mustRestoreSystemMaintenance(t, false, "", nil, initialAt)
+	repo := &systemMaintenanceRepositoryStub{found: initial}
+	clock := &settableMaintenanceClock{now: scheduledAt}
+	var logBuffer bytes.Buffer
+	maintenanceUsecase := mustNewSystemMaintenanceUsecase(
+		t,
+		repo,
+		clock,
+		slog.New(slog.NewTextHandler(&logBuffer, nil)),
+	)
+
+	// When
+	got, err := maintenanceUsecase.Schedule(context.Background(), 42, " データ更新予定です\r\n ", startAt)
+
+	// Then: 予約日時までは通常運用のまま予約内容を公開します。
+	require.NoError(t, err)
+	scheduled := MaintenanceState{
+		Enabled:          false,
+		Comment:          "データ更新予定です",
+		ScheduledStartAt: expectedStartAt,
+		UpdatedAt:        scheduledAt,
+	}
+	assert.Equal(t, scheduled, got)
+	assert.Equal(t, scheduled, maintenanceUsecase.Current())
+	require.Len(t, repo.saved, 1)
+	assert.False(t, repo.saved[0].Enabled)
+	assert.Equal(t, "データ更新予定です", repo.saved[0].Comment.String())
+	require.NotNil(t, repo.saved[0].ScheduledStartAt)
+	assert.Equal(t, expectedStartAt, *repo.saved[0].ScheduledStartAt)
+	assert.Contains(t, logBuffer.String(), "scheduled_start_at=")
+	assert.NotContains(t, logBuffer.String(), "データ更新予定です")
+
+	// When: 予約日時の直前
+	clock.set(expectedStartAt.Add(-time.Microsecond))
+
+	// Then
+	assert.False(t, maintenanceUsecase.Current().Enabled)
+
+	// When: 予約日時に到達
+	clock.set(expectedStartAt)
+
+	// Then: DBを更新せず、予約日時に開始したメンテナンスとして公開します。
+	assert.Equal(t, MaintenanceState{
+		Enabled:   true,
+		Comment:   "データ更新予定です",
+		UpdatedAt: expectedStartAt,
+	}, maintenanceUsecase.Current())
+	assert.Len(t, repo.saved, 1)
+}
+
+func TestNewSystemMaintenanceUsecase_予約日時を過ぎた予約はメンテナンス中として読み込む(t *testing.T) {
+	// Given
+	updatedAt := time.Date(2026, time.July, 26, 3, 0, 0, 0, time.UTC)
+	startAt := updatedAt.Add(time.Hour)
+	initial, err := entity.RestoreSystemMaintenance(1, false, "データ更新中です", &startAt, new(10), updatedAt)
+	require.NoError(t, err)
+	repo := &systemMaintenanceRepositoryStub{found: initial}
+
+	// When
+	maintenanceUsecase := mustNewSystemMaintenanceUsecase(
+		t,
+		repo,
+		fixedClock{now: startAt.Add(time.Minute)},
+		discardMaintenanceLogger(),
+	)
+
+	// Then
+	assert.Equal(t, MaintenanceState{
+		Enabled:   true,
+		Comment:   "データ更新中です",
+		UpdatedAt: startAt,
+	}, maintenanceUsecase.Current())
+}
+
+func TestSystemMaintenanceUsecase_Schedule_予約できない場合は保存も公開もしない(t *testing.T) {
+	initialAt := time.Date(2026, time.July, 26, 3, 0, 0, 0, time.UTC)
+	now := initialAt.Add(time.Hour)
+
+	tests := []struct {
+		name    string
+		enabled bool
+		comment string
+		startAt time.Time
+		wantErr error
+	}{
+		{
+			name:    "開始日時が現在以前",
+			startAt: now,
+			wantErr: ErrInvalidMaintenanceSchedule,
+		},
+		{
+			name:    "メンテナンス中",
+			enabled: true,
+			comment: "データ更新中です",
+			startAt: now.Add(time.Hour),
+			wantErr: ErrMaintenanceAlreadyStarted,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Given
+			initial := mustRestoreSystemMaintenance(t, tt.enabled, tt.comment, new(10), initialAt)
+			repo := &systemMaintenanceRepositoryStub{found: initial}
+			maintenanceUsecase := mustNewSystemMaintenanceUsecase(
+				t,
+				repo,
+				fixedClock{now: now},
+				discardMaintenanceLogger(),
+			)
+			before := maintenanceUsecase.Current()
+
+			// When
+			got, err := maintenanceUsecase.Schedule(context.Background(), 42, "データ更新予定です", tt.startAt)
+
+			// Then
+			require.Error(t, err)
+			assert.ErrorIs(t, err, tt.wantErr)
+			assert.Zero(t, got)
+			assert.Empty(t, repo.saved)
+			assert.Equal(t, before, maintenanceUsecase.Current())
+		})
+	}
+}
+
+func TestSystemMaintenanceUsecase_予約後の操作(t *testing.T) {
+	initialAt := time.Date(2026, time.July, 26, 3, 0, 0, 0, time.UTC)
+	startAt := initialAt.Add(2 * time.Hour)
+	beforeStart := initialAt.Add(time.Hour)
+	afterStart := startAt.Add(time.Minute)
+
+	tests := []struct {
+		name string
+		// Given: 前提条件
+		now     time.Time
+		operate func(SystemMaintenanceUsecase) (MaintenanceState, error)
+		// Then: 期待する結果
+		want     MaintenanceState
+		wantSave bool
+	}{
+		{
+			name: "同じ予約の再送は何も更新しない",
+			now:  beforeStart,
+			operate: func(u SystemMaintenanceUsecase) (MaintenanceState, error) {
+				return u.Schedule(context.Background(), 42, "データ更新予定です", startAt)
+			},
+			want: MaintenanceState{
+				Comment:          "データ更新予定です",
+				ScheduledStartAt: startAt,
+				UpdatedAt:        initialAt,
+			},
+		},
+		{
+			name: "予約日時を変更する",
+			now:  beforeStart,
+			operate: func(u SystemMaintenanceUsecase) (MaintenanceState, error) {
+				return u.Schedule(context.Background(), 42, "データ更新予定です", startAt.Add(time.Hour))
+			},
+			want: MaintenanceState{
+				Comment:          "データ更新予定です",
+				ScheduledStartAt: startAt.Add(time.Hour),
+				UpdatedAt:        beforeStart,
+			},
+			wantSave: true,
+		},
+		{
+			name: "開始前の終了操作で予約を取り消す",
+			now:  beforeStart,
+			operate: func(u SystemMaintenanceUsecase) (MaintenanceState, error) {
+				return u.Update(context.Background(), 42, false, "")
+			},
+			want:     MaintenanceState{UpdatedAt: beforeStart},
+			wantSave: true,
+		},
+		{
+			name: "開始前の即時開始で予約を置き換える",
+			now:  beforeStart,
+			operate: func(u SystemMaintenanceUsecase) (MaintenanceState, error) {
+				return u.Update(context.Background(), 42, true, "データ更新中です")
+			},
+			want:     MaintenanceState{Enabled: true, Comment: "データ更新中です", UpdatedAt: beforeStart},
+			wantSave: true,
+		},
+		{
+			name: "開始後に同じコメントで更新しても何も更新しない",
+			now:  afterStart,
+			operate: func(u SystemMaintenanceUsecase) (MaintenanceState, error) {
+				return u.Update(context.Background(), 42, true, "データ更新予定です")
+			},
+			want: MaintenanceState{Enabled: true, Comment: "データ更新予定です", UpdatedAt: startAt},
+		},
+		{
+			name: "開始後の終了操作でメンテナンスを終了する",
+			now:  afterStart,
+			operate: func(u SystemMaintenanceUsecase) (MaintenanceState, error) {
+				return u.Update(context.Background(), 42, false, "")
+			},
+			want:     MaintenanceState{UpdatedAt: afterStart},
+			wantSave: true,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Given
+			initial, err := entity.RestoreSystemMaintenance(1, false, "データ更新予定です", &startAt, new(10), initialAt)
+			require.NoError(t, err)
+			repo := &systemMaintenanceRepositoryStub{found: initial}
+			maintenanceUsecase := mustNewSystemMaintenanceUsecase(
+				t,
+				repo,
+				fixedClock{now: tt.now},
+				discardMaintenanceLogger(),
+			)
+
+			// When
+			got, err := tt.operate(maintenanceUsecase)
+
+			// Then
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+			assert.Equal(t, tt.want, maintenanceUsecase.Current())
+			if tt.wantSave {
+				require.Len(t, repo.saved, 1)
+				assert.Equal(t, tt.want.ScheduledStartAt.IsZero(), repo.saved[0].ScheduledStartAt == nil)
+			} else {
+				assert.Empty(t, repo.saved)
+			}
+		})
+	}
+}
+
+func TestSystemMaintenanceUsecase_CancelSchedule(t *testing.T) {
+	initialAt := time.Date(2026, time.July, 26, 3, 0, 0, 0, time.UTC)
+	startAt := initialAt.Add(2 * time.Hour)
+
+	tests := []struct {
+		name string
+		// Given: 前提条件
+		now time.Time
+		// Then: 期待する結果
+		want    MaintenanceState
+		wantErr error
+	}{
+		{
+			name: "開始前の予約を取り消す",
+			now:  startAt.Add(-time.Minute),
+			want: MaintenanceState{UpdatedAt: startAt.Add(-time.Minute)},
+		},
+		{
+			name:    "予約日時を過ぎた後は開始済みのメンテナンスを終了しない",
+			now:     startAt,
+			want:    MaintenanceState{Enabled: true, Comment: "データ更新予定です", UpdatedAt: startAt},
+			wantErr: ErrNoPendingMaintenanceSchedule,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Given
+			initial, err := entity.RestoreSystemMaintenance(1, false, "データ更新予定です", &startAt, new(10), initialAt)
+			require.NoError(t, err)
+			repo := &systemMaintenanceRepositoryStub{found: initial}
+			maintenanceUsecase := mustNewSystemMaintenanceUsecase(
+				t,
+				repo,
+				fixedClock{now: tt.now},
+				discardMaintenanceLogger(),
+			)
+
+			// When
+			got, err := maintenanceUsecase.CancelSchedule(context.Background(), 42)
+
+			// Then
+			if tt.wantErr != nil {
+				require.Error(t, err)
+				assert.ErrorIs(t, err, tt.wantErr)
+				assert.Zero(t, got)
+				assert.Empty(t, repo.saved)
+			} else {
+				require.NoError(t, err)
+				assert.Equal(t, tt.want, got)
+				require.Len(t, repo.saved, 1)
+				assert.Nil(t, repo.saved[0].ScheduledStartAt)
+			}
+			assert.Equal(t, tt.want, maintenanceUsecase.Current())
+		})
+	}
+}
+
+func TestSystemMaintenanceUsecase_CancelSchedule_保存中に予約日時を迎えてもメンテナンス中から戻さない(t *testing.T) {
+	// Given
+	initialAt := time.Date(2026, time.July, 26, 3, 0, 0, 0, time.UTC)
+	startAt := initialAt.Add(2 * time.Hour)
+	canceledAt := startAt.Add(-time.Millisecond)
+	initial, err := entity.RestoreSystemMaintenance(1, false, "データ更新予定です", &startAt, new(10), initialAt)
+	require.NoError(t, err)
+	repo := newBlockingSystemMaintenanceRepository(initial)
+	clock := &settableMaintenanceClock{now: canceledAt}
+	maintenanceUsecase := mustNewSystemMaintenanceUsecase(t, repo, clock, discardMaintenanceLogger())
+
+	// When: 取り消しのDB保存中に予約日時を迎えます。
+	done := make(chan error, 1)
+	go func() {
+		_, err := maintenanceUsecase.CancelSchedule(context.Background(), 42)
+		done <- err
+	}()
+	require.Equal(t, 1, <-repo.entered)
+	clock.set(startAt)
+
+	// Then: 保存中は開始前の予約を返し、保存後は取り消し後の通常運用を返します。
+	assert.Equal(t, MaintenanceState{
+		Comment:          "データ更新予定です",
+		ScheduledStartAt: startAt,
+		UpdatedAt:        initialAt,
+	}, maintenanceUsecase.Current())
+	repo.release <- struct{}{}
+	require.NoError(t, <-done)
+	assert.Equal(t, MaintenanceState{UpdatedAt: canceledAt}, maintenanceUsecase.Current())
+	require.Len(t, repo.savedEntities(), 1)
+	assert.Nil(t, repo.savedEntities()[0].ScheduledStartAt)
+}
+
+func TestSystemMaintenanceUsecase_CancelSchedule_メンテナンス中を返した後は取り消さない(t *testing.T) {
+	// Given: 予約日時を過ぎた時点で状態が参照されます。
+	initialAt := time.Date(2026, time.July, 26, 3, 0, 0, 0, time.UTC)
+	startAt := initialAt.Add(2 * time.Hour)
+	initial, err := entity.RestoreSystemMaintenance(1, false, "データ更新予定です", &startAt, new(10), initialAt)
+	require.NoError(t, err)
+	repo := &systemMaintenanceRepositoryStub{found: initial}
+	clock := &settableMaintenanceClock{now: startAt}
+	maintenanceUsecase := mustNewSystemMaintenanceUsecase(t, repo, clock, discardMaintenanceLogger())
+	started := MaintenanceState{Enabled: true, Comment: "データ更新予定です", UpdatedAt: startAt}
+	require.Equal(t, started, maintenanceUsecase.Current())
+
+	// When
+	got, err := maintenanceUsecase.CancelSchedule(context.Background(), 42)
+
+	// Then: 取り消さず、開始済みのメンテナンスを維持します。
+	require.Error(t, err)
+	assert.ErrorIs(t, err, ErrNoPendingMaintenanceSchedule)
+	assert.Zero(t, got)
+	assert.Empty(t, repo.saved)
+	assert.Equal(t, started, maintenanceUsecase.Current())
+}
+
+func TestSystemMaintenanceUsecase_Current_開始確定後に更新中でも古い予約を返さない(t *testing.T) {
+	// Given
+	initialAt := time.Date(2026, time.July, 26, 3, 0, 0, 0, time.UTC)
+	startAt := initialAt.Add(2 * time.Hour)
+	initial, err := entity.RestoreSystemMaintenance(1, false, "データ更新予定です", &startAt, new(10), initialAt)
+	require.NoError(t, err)
+	repo := newBlockingSystemMaintenanceRepository(initial)
+	clock := &gatedMaintenanceClock{now: startAt, entered: make(chan struct{})}
+	maintenanceUsecase := mustNewSystemMaintenanceUsecase(t, repo, clock, discardMaintenanceLogger())
+	started := MaintenanceState{Enabled: true, Comment: "データ更新予定です", UpdatedAt: startAt}
+
+	// When: 1件目の読み取りが予約中のスナップショットを読んだ直後に止まります。
+	release := clock.gateNext()
+	staleRead := make(chan MaintenanceState, 1)
+	go func() {
+		staleRead <- maintenanceUsecase.Current()
+	}()
+	<-clock.entered
+
+	// 2件目の読み取りが開始を確定し、続くコメント更新が保存中にロックを保持します。
+	require.Equal(t, started, maintenanceUsecase.Current())
+	updateDone := make(chan error, 1)
+	go func() {
+		_, err := maintenanceUsecase.Update(context.Background(), 42, true, "作業を延長します")
+		updateDone <- err
+	}()
+	require.Equal(t, 1, <-repo.entered)
+	close(release)
+
+	// Then: 再開した1件目の読み取りも、確定済みのメンテナンス中を返します。
+	assert.Equal(t, started, <-staleRead)
+	repo.release <- struct{}{}
+	require.NoError(t, <-updateDone)
+}
+
+func TestSystemMaintenanceUsecase_Schedule_置き換えの保存中に旧予約の日時を迎えてもメンテナンス中を返さない(t *testing.T) {
+	// Given
+	initialAt := time.Date(2026, time.July, 26, 3, 0, 0, 0, time.UTC)
+	oldStartAt := initialAt.Add(2 * time.Hour)
+	newStartAt := oldStartAt.Add(time.Hour)
+	replacedAt := oldStartAt.Add(-time.Millisecond)
+	initial, err := entity.RestoreSystemMaintenance(1, false, "データ更新予定です", &oldStartAt, new(10), initialAt)
+	require.NoError(t, err)
+	repo := newBlockingSystemMaintenanceRepository(initial)
+	clock := &settableMaintenanceClock{now: replacedAt}
+	maintenanceUsecase := mustNewSystemMaintenanceUsecase(t, repo, clock, discardMaintenanceLogger())
+
+	// When: 予約の置き換えのDB保存中に旧予約の日時を迎えます。
+	done := make(chan error, 1)
+	go func() {
+		_, err := maintenanceUsecase.Schedule(context.Background(), 42, "時刻を変更しました", newStartAt)
+		done <- err
+	}()
+	require.Equal(t, 1, <-repo.entered)
+	clock.set(oldStartAt)
+
+	// Then: 保存中は旧予約の開始前の状態を返し、保存後は新しい予約を返します。
+	assert.Equal(t, MaintenanceState{
+		Comment:          "データ更新予定です",
+		ScheduledStartAt: oldStartAt,
+		UpdatedAt:        initialAt,
+	}, maintenanceUsecase.Current())
+	repo.release <- struct{}{}
+	require.NoError(t, <-done)
+	assert.Equal(t, MaintenanceState{
+		Comment:          "時刻を変更しました",
+		ScheduledStartAt: newStartAt,
+		UpdatedAt:        replacedAt,
+	}, maintenanceUsecase.Current())
+}
+
+func TestSystemMaintenanceUsecase_CancelSchedule_DB保存失敗時は元の予約に戻す(t *testing.T) {
+	// Given
+	initialAt := time.Date(2026, time.July, 26, 3, 0, 0, 0, time.UTC)
+	startAt := initialAt.Add(2 * time.Hour)
+	saveErr := errors.New("save failed")
+	initial, err := entity.RestoreSystemMaintenance(1, false, "データ更新予定です", &startAt, new(10), initialAt)
+	require.NoError(t, err)
+	repo := &systemMaintenanceRepositoryStub{found: initial, saveErr: saveErr}
+	var logBuffer bytes.Buffer
+	clock := &settableMaintenanceClock{now: startAt.Add(-time.Minute)}
+	maintenanceUsecase := mustNewSystemMaintenanceUsecase(
+		t,
+		repo,
+		clock,
+		slog.New(slog.NewTextHandler(&logBuffer, nil)),
+	)
+
+	// When
+	got, err := maintenanceUsecase.CancelSchedule(context.Background(), 42)
+
+	// Then: 予約は残り、予約日時からメンテナンス中になります。
+	require.Error(t, err)
+	assert.ErrorIs(t, err, saveErr)
+	assert.Zero(t, got)
+	assert.Empty(t, logBuffer.String())
+	assert.Equal(t, MaintenanceState{
+		Comment:          "データ更新予定です",
+		ScheduledStartAt: startAt,
+		UpdatedAt:        initialAt,
+	}, maintenanceUsecase.Current())
+	clock.set(startAt)
+	assert.Equal(t, MaintenanceState{Enabled: true, Comment: "データ更新予定です", UpdatedAt: startAt}, maintenanceUsecase.Current())
+}
+
 func mustNewSystemMaintenanceUsecase(
 	t *testing.T,
 	repo repository.SystemMaintenanceRepository,
@@ -343,7 +803,7 @@ func mustRestoreSystemMaintenance(
 ) *entity.SystemMaintenance {
 	t.Helper()
 
-	got, err := entity.RestoreSystemMaintenance(1, enabled, comment, updatedByUserID, updatedAt)
+	got, err := entity.RestoreSystemMaintenance(1, enabled, comment, nil, updatedByUserID, updatedAt)
 	require.NoError(t, err)
 	return got
 }
@@ -407,18 +867,54 @@ func (r *blockingSystemMaintenanceRepository) savedEntities() []*entity.SystemMa
 	return append([]*entity.SystemMaintenance(nil), r.saved...)
 }
 
-type sequenceMaintenanceClock struct {
-	mu    sync.Mutex
-	times []time.Time
+// settableMaintenanceClock はCurrentとUpdateが並行して参照する現在時刻をテストから切り替えます。
+type settableMaintenanceClock struct {
+	mu  sync.Mutex
+	now time.Time
 }
 
-func (c *sequenceMaintenanceClock) Now() time.Time {
+func (c *settableMaintenanceClock) Now() time.Time {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 
-	now := c.times[0]
-	c.times = c.times[1:]
+	return c.now
+}
+
+func (c *settableMaintenanceClock) set(now time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.now = now
+}
+
+// gatedMaintenanceClock は gateNext の直後の呼び出しだけを止め、テストが解放するまで時刻を返しません。
+type gatedMaintenanceClock struct {
+	mu      sync.Mutex
+	now     time.Time
+	gate    chan struct{}
+	entered chan struct{}
+}
+
+func (c *gatedMaintenanceClock) Now() time.Time {
+	c.mu.Lock()
+	gate := c.gate
+	c.gate = nil
+	now := c.now
+	c.mu.Unlock()
+
+	if gate != nil {
+		c.entered <- struct{}{}
+		<-gate
+	}
 	return now
+}
+
+func (c *gatedMaintenanceClock) gateNext() chan struct{} {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.gate = make(chan struct{})
+	return c.gate
 }
 
 func cloneSystemMaintenanceForTest(source *entity.SystemMaintenance) *entity.SystemMaintenance {
@@ -427,6 +923,9 @@ func cloneSystemMaintenanceForTest(source *entity.SystemMaintenance) *entity.Sys
 	}
 
 	cloned := *source
+	if source.ScheduledStartAt != nil {
+		cloned.ScheduledStartAt = new(*source.ScheduledStartAt)
+	}
 	if source.UpdatedByUserID != nil {
 		updaterUserID := *source.UpdatedByUserID
 		cloned.UpdatedByUserID = &updaterUserID

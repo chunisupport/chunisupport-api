@@ -269,7 +269,8 @@ Content-Type: application/json
 | `/internal/admin/chart-rankings/songs/:id/charts/:difficulty` | GET | Firebase Bearer (ADMIN+) | 通常譜面の全ユーザーランキング上位100件取得 |
 | `/internal/admin/chart-rankings/worldsend-songs/:id` | GET | Firebase Bearer (ADMIN+) | WORLD'S END譜面の全ユーザーランキング上位100件取得 |
 | `/internal/admin/course-rankings/:id` | GET | Firebase Bearer (ADMIN+) | コースの全ユーザーランキング上位100件取得 |
-| `/internal/admin/maintenance` | PUT | Firebase Bearer (ADMIN+) | メンテナンス状態を開始・終了 |
+| `/internal/admin/maintenance` | PUT | Firebase Bearer (ADMIN+) | メンテナンス状態を開始・開始予約・終了 |
+| `/internal/admin/maintenance/schedule` | DELETE | Firebase Bearer (ADMIN+) | 開始前のメンテナンス予約を取り消し |
 | `/internal/admin/chart-constant-research` | GET | Firebase Bearer (ADMIN+) | 譜面定数調査サイトへの送信設定を取得 |
 | `/internal/admin/chart-constant-research` | PUT | Firebase Bearer (ADMIN+) | 譜面定数調査サイトへの送信を有効化・無効化 |
 | `/internal/admin/app-announcements` | GET / POST | Firebase Bearer (ADMIN+) | お知らせの全件一覧・追加 |
@@ -518,7 +519,7 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 ### GET `/internal/system/status`
 
 - **認証**: 不要
-- **概要**: APIの運用状態、公開用コメント、最終更新日時を取得します。
+- **概要**: APIの運用状態、公開用コメント、開始予約日時、最終更新日時を取得します。
 - **メンテナンスゲート**: 例外。通常時・メンテナンス中ともに 200 OK を返します。
 - **レスポンスヘッダー**: `Cache-Control: no-store`
 
@@ -528,7 +529,19 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 {
   "status": "operational",
   "comment": "",
+  "scheduled_start_at": null,
   "updated_at": "2026-07-26T12:00:00+09:00"
+}
+```
+
+開始予約中（通常時）:
+
+```json
+{
+  "status": "operational",
+  "comment": "データ更新のためメンテナンスを実施します。",
+  "scheduled_start_at": "2026-07-27T03:00:00+09:00",
+  "updated_at": "2026-07-26T12:10:00+09:00"
 }
 ```
 
@@ -538,6 +551,7 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 {
   "status": "maintenance",
   "comment": "データ更新のためメンテナンスを実施しています。",
+  "scheduled_start_at": null,
   "updated_at": "2026-07-26T12:30:00+09:00"
 }
 ```
@@ -545,15 +559,18 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 | フィールド | 型 | 説明 |
 | ---------- | -- | ---- |
 | `status` | string | `operational` または `maintenance` |
-| `comment` | string | 公開用メンテナンスコメント。通常時は空文字 |
-| `updated_at` | string | 状態の最終更新日時（RFC3339） |
+| `comment` | string | 公開用メンテナンスコメント。通常時は空文字、開始予約中は予約したコメント |
+| `scheduled_start_at` | string \| null | メンテナンスの開始予約日時（RFC3339）。予約がない場合とメンテナンス中は `null` |
+| `updated_at` | string | 状態の最終更新日時（RFC3339）。予約日時に開始したメンテナンスでは開始予約日時 |
+
+予約日時ちょうどから、追加の操作なしに `maintenance` として扱い、メンテナンスゲートも有効になります。
 
 内部監査用の更新者IDは公開レスポンスに含めません。
 
 ### PUT `/internal/admin/maintenance`
 
 - **認証**: Firebase Bearer (ADMIN)
-- **概要**: メンテナンス状態の開始、稼働中コメントの更新、または終了を行います。EDITORは実行できません。
+- **概要**: メンテナンス状態の開始、開始予約、稼働中コメントの更新、または終了を行います。EDITORは実行できません。
 - **リクエストヘッダー**:
   - `Authorization: Bearer <Firebase ID Token>`
   - `Content-Type: application/json`
@@ -567,7 +584,17 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 }
 ```
 
-終了:
+開始予約（通常時のみ。既存の予約は置き換え）:
+
+```json
+{
+  "enabled": true,
+  "comment": "データ更新のためメンテナンスを実施します。",
+  "scheduled_start_at": "2026-07-27T03:00:00+09:00"
+}
+```
+
+終了（開始予約の取り消しを含む）:
 
 ```json
 {
@@ -578,18 +605,35 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 
 | フィールド | 型 | 必須 | バリデーション |
 | ---------- | -- | ---- | -------------- |
-| `enabled` | boolean | ✓ | `true` で開始、`false` で終了 |
-| `comment` | string | `enabled: true`（開始・更新）時は必須 | 最大1,000 Unicodeコードポイント。改行可 |
+| `enabled` | boolean | ✓ | `true` で開始・開始予約、`false` で終了 |
+| `comment` | string | `enabled: true`（開始・開始予約・更新）時は必須 | 最大1,000 Unicodeコードポイント。改行可 |
+| `scheduled_start_at` | string \| null | - | 開始予約日時（RFC3339）。`enabled: true` のときだけ指定でき、現在より後の日時に限る。マイクロ秒未満は切り捨て。省略または `null` で即時開始 |
+
+即時開始と終了は、開始予約があれば取り消します。予約日時を過ぎた後は即時開始したメンテナンスと同じく扱い、コメント更新と終了を行えます。予約だけを取り消す場合は、開始済みのメンテナンスを終了しない [`DELETE /internal/admin/maintenance/schedule`](#delete-internaladminmaintenanceschedule) を使用してください。
 
 コメントは `CRLF` と `CR` を `LF` へ正規化し、前後の空白を除去します。`LF` 以外の制御文字は使用できず、開始時に正規化後の空文字は指定できません。終了時はリクエストのコメントにかかわらず、保存値とレスポンスを空文字へ統一します。
 
 - **レスポンス**: 200 OK。`GET /internal/system/status` と同じ形式を返します。
 - **レスポンスヘッダー**: `Cache-Control: no-store`
-- **冪等性**: 現在と `enabled` が同じで、正規化・無効化時の空文字化を反映したコメントも同じ場合はno-opとなり、最終更新日時は変更されません。
+- **冪等性**: 現在と `enabled` が同じで、正規化・無効化時の空文字化を反映したコメントと開始予約日時も同じ場合はno-opとなり、最終更新日時は変更されません。
 - **主なエラー**:
-  - 400 Bad Request (`bad_request`): JSON不正、`enabled` 未指定、またはコメント不正
+  - 400 Bad Request (`bad_request`): JSON不正、`enabled` 未指定、コメント不正、開始予約日時が現在以前、または `enabled: false` と開始予約日時の組み合わせ
   - 401 Unauthorized: 通常時のFirebase認証失敗
   - 403 Forbidden (`forbidden`): EDITORを含むADMIN以外による状態変更
+  - 409 Conflict (`conflict`): メンテナンス中（予約日時の経過後を含む）の開始予約
+  - 503 Service Unavailable (`maintenance_mode`): メンテナンス中のPLAYER / EXTDEV / 未認証・不正な認証情報
+
+### DELETE `/internal/admin/maintenance/schedule`
+
+- **認証**: Firebase Bearer (ADMIN)
+- **概要**: 開始前のメンテナンス予約を取り消します。`enabled: false` による終了と異なり、予約日時を過ぎて開始済みのメンテナンスは終了しません。開始前かどうかはAPIが要求を処理する時点の時刻で判定します。
+- **リクエストボディ**: なし
+- **レスポンス**: 200 OK。`GET /internal/system/status` と同じ形式を返します。
+- **レスポンスヘッダー**: `Cache-Control: no-store`
+- **主なエラー**:
+  - 401 Unauthorized: 通常時のFirebase認証失敗
+  - 403 Forbidden (`forbidden`): EDITORを含むADMIN以外による操作
+  - 409 Conflict (`conflict`): 開始前の予約がない（予約なし、メンテナンス中、または予約日時の経過後）
   - 503 Service Unavailable (`maintenance_mode`): メンテナンス中のPLAYER / EXTDEV / 未認証・不正な認証情報
 
 ### GET `/internal/admin/chart-constant-research`
