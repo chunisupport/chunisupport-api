@@ -86,18 +86,31 @@ func newSystemMaintenanceUsecase(
 	return usecase, nil
 }
 
-// Current はメモリ上の不変スナップショットをロックせず読み、現在時刻で予約の開始を判定して返します。
+// Current はメモリ上の不変スナップショットを読み、現在時刻で予約の開始を判定して返します。
 // 予約日時の到来をDBへ書き戻さずに判定するため、全リクエストで開始時刻が揃います。
-// 時刻の取得前後でスナップショットが差し替わった場合は読み直し、
-// 差し替え前のスナップショットを差し替え後の時刻で判定しないようにします。
+//
+// 予約日時を過ぎた予約は、更新と同じロックを取れた場合だけ開始済みとして確定し、確定した状態を公開し直します。
+// 更新はロックを取ってから時刻を読むため、ここで一度メンテナンス中を返した後の取消や予約の置き換えは必ず拒否されます。
+// 更新中でロックを取れない場合は待たずに開始前の状態を返します。その更新は開始前と判定されたものなので、
+// 開始前の状態を返しても、メンテナンス中から通常運用へ戻ることはありません。
 func (u *systemMaintenanceUsecase) Current() MaintenanceState {
-	for {
-		snapshot := u.currentState.Load()
-		now := u.clock.Now()
-		if u.currentState.Load() == snapshot {
-			return snapshot.at(now)
-		}
+	snapshot := u.currentState.Load()
+	if !snapshot.hasStartedScheduleAt(u.clock.Now()) {
+		return *snapshot
 	}
+	if !u.updateMu.TryLock() {
+		return *snapshot
+	}
+	defer u.updateMu.Unlock()
+
+	snapshot = u.currentState.Load()
+	now := u.clock.Now()
+	if !snapshot.hasStartedScheduleAt(now) {
+		return *snapshot
+	}
+	started := snapshot.at(now)
+	u.currentState.Store(&started)
+	return started
 }
 
 // Update はメンテナンスを即時に開始・コメント更新・終了します。開始予約があれば取り消します。
@@ -107,7 +120,7 @@ func (u *systemMaintenanceUsecase) Update(
 	enabled bool,
 	comment string,
 ) (MaintenanceState, error) {
-	return u.apply(ctx, actorUserID, publishAfterSave, func(candidate *entity.SystemMaintenance, now time.Time) error {
+	return u.apply(ctx, actorUserID, func(candidate *entity.SystemMaintenance, now time.Time) error {
 		if enabled {
 			return candidate.Enable(comment, actorUserID, now)
 		}
@@ -115,7 +128,7 @@ func (u *systemMaintenanceUsecase) Update(
 	})
 }
 
-// Schedule はメンテナンスの開始を予約します。既存の予約は置き換えます。
+// Schedule はメンテナンスの開始を予約します。開始前の既存の予約は置き換えます。
 func (u *systemMaintenanceUsecase) Schedule(
 	ctx context.Context,
 	actorUserID int,
@@ -124,41 +137,26 @@ func (u *systemMaintenanceUsecase) Schedule(
 ) (MaintenanceState, error) {
 	// 保存後に読み直した値と公開中のスナップショットを一致させるため、DBのDATETIME(6)に揃えます。
 	normalizedStartAt := startAt.UTC().Truncate(time.Microsecond)
-	return u.apply(ctx, actorUserID, publishAfterSave, func(candidate *entity.SystemMaintenance, now time.Time) error {
+	return u.apply(ctx, actorUserID, func(candidate *entity.SystemMaintenance, now time.Time) error {
 		return candidate.Schedule(comment, normalizedStartAt, actorUserID, now)
 	})
 }
 
 // CancelSchedule は開始前の予約だけを取り消します。
 // 終了操作と異なり、予約日時を過ぎて開始済みのメンテナンスは終了させません。
-// 判定は更新の直列化と同じロック内で行い、取り消し後の状態はDB保存の前に公開します。
-// 公開後の時刻で開始前かを判定し直し、公開までに予約日時を迎えていた場合は元の予約へ戻して取り消しません。
-// これにより、判定から保存完了までのどの時点で予約日時を迎えても、公開状態がメンテナンス中から通常運用へ戻ることはありません。
-// 保存に失敗した場合も元の予約を公開し直すため、予約日時を過ぎていればその時点からメンテナンス中になります。
+// 開始前かはロック取得後の時刻で判定します。予約日時を過ぎた予約の開始もこのロック内で確定するため、
+// 一度メンテナンス中として返した予約は取り消しません（Current を参照）。
 func (u *systemMaintenanceUsecase) CancelSchedule(ctx context.Context, actorUserID int) (MaintenanceState, error) {
-	return u.apply(ctx, actorUserID, publishBeforeSave, func(candidate *entity.SystemMaintenance, now time.Time) error {
+	return u.apply(ctx, actorUserID, func(candidate *entity.SystemMaintenance, now time.Time) error {
 		return candidate.CancelSchedule(actorUserID, now)
 	})
 }
 
-// maintenancePublishTiming は新しいスナップショットをDB保存の前後どちらで公開するかを表します。
-type maintenancePublishTiming int
-
-const (
-	// publishAfterSave はDB保存に成功してから公開します。保存失敗時に公開状態は変わりません。
-	publishAfterSave maintenancePublishTiming = iota
-	// publishBeforeSave はDB保存の前に公開し、公開後の時刻で操作を検証し直します。
-	// 検証に失敗した場合や保存に失敗した場合は元のスナップショットへ戻します。
-	// 戻したときに起きうる変化が「通常運用からメンテナンス中」だけになる操作に限って使います。
-	publishBeforeSave
-)
-
-// apply は更新を直列化し、候補を新しいスナップショットとして公開します。
-// 公開の時期は timing に従い、DB保存に失敗した候補は公開状態に残しません。
+// apply は更新を直列化し、DB保存に成功した候補だけを新しいスナップショットとして公開します。
+// 現在時刻はロック取得後に読むため、それまでに Current が開始を確定した予約は開始済みとして扱われます。
 func (u *systemMaintenanceUsecase) apply(
 	ctx context.Context,
 	actorUserID int,
-	timing maintenancePublishTiming,
 	change func(candidate *entity.SystemMaintenance, now time.Time) error,
 ) (MaintenanceState, error) {
 	u.updateMu.Lock()
@@ -172,35 +170,19 @@ func (u *systemMaintenanceUsecase) apply(
 		return MaintenanceState{}, toMaintenanceUpdateError(err)
 	}
 
-	previousSnapshot := u.currentState.Load()
-	currentState := previousSnapshot.at(now)
+	currentState := u.currentState.Load().at(now)
 	candidateSnapshot := maintenanceStateFromEntity(candidate)
 	candidateState := candidateSnapshot.at(now)
 	if hasSamePublishedMaintenanceState(currentState, candidateState) {
 		return currentState, nil
 	}
 
-	if timing == publishBeforeSave {
-		u.currentState.Store(&candidateSnapshot)
-		// Current は時刻の取得前後で同じスナップショットを読んだときだけ結果を返すため、
-		// 公開後に取得した時刻で検証が通れば、公開前の状態が予約日時以降に判定されることはありません。
-		publishedAt := u.clock.Now().UTC().Truncate(time.Microsecond)
-		if err := change(cloneSystemMaintenance(u.currentEntity), publishedAt); err != nil {
-			u.currentState.Store(previousSnapshot)
-			return MaintenanceState{}, toMaintenanceUpdateError(err)
-		}
-	}
 	if err := u.repo.Save(ctx, candidate); err != nil {
-		if timing == publishBeforeSave {
-			u.currentState.Store(previousSnapshot)
-		}
 		return MaintenanceState{}, err
 	}
 
 	u.currentEntity = cloneSystemMaintenance(candidate)
-	if timing == publishAfterSave {
-		u.currentState.Store(&candidateSnapshot)
-	}
+	u.currentState.Store(&candidateSnapshot)
 	logArgs := []any{
 		"actor_user_id",
 		actorUserID,

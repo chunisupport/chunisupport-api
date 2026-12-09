@@ -12,15 +12,20 @@ type MaintenanceState struct {
 }
 
 // MaintenanceStateProvider はメンテナンス状態の読み取り専用アクセスを提供します。
-// 実装はリクエストごとのDBアクセスや読み取りロックを行わないことを前提とします。
+// 実装はリクエストごとのDBアクセスや、読み取りを待たせるロックを行わないことを前提とします。
 type MaintenanceStateProvider interface {
 	Current() MaintenanceState
+}
+
+// hasStartedScheduleAt は指定日時に予約日時を過ぎた予約があるかを返します。
+func (s MaintenanceState) hasStartedScheduleAt(now time.Time) bool {
+	return !s.ScheduledStartAt.IsZero() && !now.Before(s.ScheduledStartAt)
 }
 
 // at は指定日時に公開する状態を返します。
 // 予約日時を過ぎた予約は、予約日時に更新されたメンテナンス中の状態として扱います。
 func (s MaintenanceState) at(now time.Time) MaintenanceState {
-	if s.ScheduledStartAt.IsZero() || now.Before(s.ScheduledStartAt) {
+	if !s.hasStartedScheduleAt(now) {
 		return s
 	}
 	return MaintenanceState{

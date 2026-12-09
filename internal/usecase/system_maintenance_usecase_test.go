@@ -640,25 +640,30 @@ func TestSystemMaintenanceUsecase_CancelSchedule_保存中に予約日時を迎�
 	require.Equal(t, 1, <-repo.entered)
 	clock.set(startAt)
 
-	// Then: 保存中も保存後も通常運用のままです。
-	want := MaintenanceState{UpdatedAt: canceledAt}
-	assert.Equal(t, want, maintenanceUsecase.Current())
+	// Then: 保存中は開始前の予約を返し、保存後は取り消し後の通常運用を返します。
+	assert.Equal(t, MaintenanceState{
+		Comment:          "データ更新予定です",
+		ScheduledStartAt: startAt,
+		UpdatedAt:        initialAt,
+	}, maintenanceUsecase.Current())
 	repo.release <- struct{}{}
 	require.NoError(t, <-done)
-	assert.Equal(t, want, maintenanceUsecase.Current())
+	assert.Equal(t, MaintenanceState{UpdatedAt: canceledAt}, maintenanceUsecase.Current())
 	require.Len(t, repo.savedEntities(), 1)
 	assert.Nil(t, repo.savedEntities()[0].ScheduledStartAt)
 }
 
-func TestSystemMaintenanceUsecase_CancelSchedule_判定から公開までに予約日時を迎えたら取り消さない(t *testing.T) {
-	// Given: 開始前と判定した直後の時刻取得で予約日時を迎えます。
+func TestSystemMaintenanceUsecase_CancelSchedule_メンテナンス中を返した後は取り消さない(t *testing.T) {
+	// Given: 予約日時を過ぎた時点で状態が参照されます。
 	initialAt := time.Date(2026, time.July, 26, 3, 0, 0, 0, time.UTC)
 	startAt := initialAt.Add(2 * time.Hour)
 	initial, err := entity.RestoreSystemMaintenance(1, false, "データ更新予定です", &startAt, new(10), initialAt)
 	require.NoError(t, err)
 	repo := &systemMaintenanceRepositoryStub{found: initial}
-	clock := &steppingMaintenanceClock{times: []time.Time{startAt.Add(-time.Microsecond), startAt}}
+	clock := &settableMaintenanceClock{now: startAt}
 	maintenanceUsecase := mustNewSystemMaintenanceUsecase(t, repo, clock, discardMaintenanceLogger())
+	started := MaintenanceState{Enabled: true, Comment: "データ更新予定です", UpdatedAt: startAt}
+	require.Equal(t, started, maintenanceUsecase.Current())
 
 	// When
 	got, err := maintenanceUsecase.CancelSchedule(context.Background(), 42)
@@ -668,7 +673,43 @@ func TestSystemMaintenanceUsecase_CancelSchedule_判定から公開までに予�
 	assert.ErrorIs(t, err, ErrNoPendingMaintenanceSchedule)
 	assert.Zero(t, got)
 	assert.Empty(t, repo.saved)
-	assert.Equal(t, MaintenanceState{Enabled: true, Comment: "データ更新予定です", UpdatedAt: startAt}, maintenanceUsecase.Current())
+	assert.Equal(t, started, maintenanceUsecase.Current())
+}
+
+func TestSystemMaintenanceUsecase_Schedule_置き換えの保存中に旧予約の日時を迎えてもメンテナンス中を返さない(t *testing.T) {
+	// Given
+	initialAt := time.Date(2026, time.July, 26, 3, 0, 0, 0, time.UTC)
+	oldStartAt := initialAt.Add(2 * time.Hour)
+	newStartAt := oldStartAt.Add(time.Hour)
+	replacedAt := oldStartAt.Add(-time.Millisecond)
+	initial, err := entity.RestoreSystemMaintenance(1, false, "データ更新予定です", &oldStartAt, new(10), initialAt)
+	require.NoError(t, err)
+	repo := newBlockingSystemMaintenanceRepository(initial)
+	clock := &settableMaintenanceClock{now: replacedAt}
+	maintenanceUsecase := mustNewSystemMaintenanceUsecase(t, repo, clock, discardMaintenanceLogger())
+
+	// When: 予約の置き換えのDB保存中に旧予約の日時を迎えます。
+	done := make(chan error, 1)
+	go func() {
+		_, err := maintenanceUsecase.Schedule(context.Background(), 42, "時刻を変更しました", newStartAt)
+		done <- err
+	}()
+	require.Equal(t, 1, <-repo.entered)
+	clock.set(oldStartAt)
+
+	// Then: 保存中は旧予約の開始前の状態を返し、保存後は新しい予約を返します。
+	assert.Equal(t, MaintenanceState{
+		Comment:          "データ更新予定です",
+		ScheduledStartAt: oldStartAt,
+		UpdatedAt:        initialAt,
+	}, maintenanceUsecase.Current())
+	repo.release <- struct{}{}
+	require.NoError(t, <-done)
+	assert.Equal(t, MaintenanceState{
+		Comment:          "時刻を変更しました",
+		ScheduledStartAt: newStartAt,
+		UpdatedAt:        replacedAt,
+	}, maintenanceUsecase.Current())
 }
 
 func TestSystemMaintenanceUsecase_CancelSchedule_DB保存失敗時は元の予約に戻す(t *testing.T) {
@@ -809,22 +850,6 @@ func (c *settableMaintenanceClock) set(now time.Time) {
 	defer c.mu.Unlock()
 
 	c.now = now
-}
-
-// steppingMaintenanceClock は呼び出しごとに times の時刻を順に返し、最後の時刻以降は最後の時刻を返します。
-type steppingMaintenanceClock struct {
-	mu    sync.Mutex
-	times []time.Time
-	calls int
-}
-
-func (c *steppingMaintenanceClock) Now() time.Time {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-
-	index := min(c.calls, len(c.times)-1)
-	c.calls++
-	return c.times[index]
 }
 
 func cloneSystemMaintenanceForTest(source *entity.SystemMaintenance) *entity.SystemMaintenance {
