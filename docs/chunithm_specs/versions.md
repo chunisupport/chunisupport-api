@@ -4,7 +4,7 @@
 稼働開始日のバージョンが現行になるのは、その日の日本時間7:00です。定義は [日付の切り替わり](date_boundary.md) を参照してください。APIとフロントエンドは同じ定義を使います。
 「大型アップデート」と「バージョン」の定義は [README.md の用語集](README.md#ゲーム関連) を参照してください。
 
-> 記載内容は2026年10月時点の情報です。
+> 記載内容は2026年12月時点の情報です。
 
 ---
 
@@ -34,6 +34,7 @@
 | X-VERSE | 2025-07-16 | 10周年記念作品。Linked VERSE追加。BASIC・ADVANCEDはEXPERTと、WORLD'S ENDはMASTER・ULTIMAと同じだけマップを進めるようになる |
 | X-VERSE-X | 2025-12-11 | レベル16が初登場。チームコースでULTIMAが選べるようになる |
 | Mate | 2026-07-02 | メイト・メイトルーム追加。リザルトの1ページ目にFAST/LATEの数を表示。ULTIMA・WORLD'S ENDの専用チケットを廃止し、全難易度プレイチケットに統合 |
+| Mate PLUS | 2026-12-10 | FULL CHAINに虹（FULL CHAINかつ自分と相手の両方がALL JUSTICE）を追加。Mate時点で鉑FULL CHAINかつALL JUSTICEの譜面は虹FULL CHAINに変わる。一部の楽曲とWORLD'S END譜面を削除 |
 
 - 名前の変わり方は基本的に「〇〇 → 〇〇 PLUS → 次のタイトル」ですが、PARADISE → PARADISE LOST や VERSE → X-VERSE → X-VERSE-X のような例外もあります。
 
@@ -47,3 +48,4 @@
 ## 出典
 
 - [チュウニズム - Wikipedia](https://ja.wikipedia.org/wiki/チュウニズム)（「歴代稼働シリーズ」の節、2026年10月14日に参照）
+- [12/10(木) CHUNITHMのバージョンアップにともなうお知らせ](https://info-chunithm.sega.jp/13218/)（Mate PLUS、2026年12月9日に参照）
