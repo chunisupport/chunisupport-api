@@ -91,19 +91,31 @@ func newSystemMaintenanceUsecase(
 //
 // 予約日時を過ぎた予約は、更新と同じロックを取れた場合だけ開始済みとして確定し、確定した状態を公開し直します。
 // 更新はロックを取ってから時刻を読むため、ここで一度メンテナンス中を返した後の取消や予約の置き換えは必ず拒否されます。
-// 更新中でロックを取れない場合は待たずに開始前の状態を返します。その更新は開始前と判定されたものなので、
+// 更新中でロックを取れない場合は待たずに開始前の状態を返します。ただし、読んだスナップショットが
+// 既に差し替わっていれば（他の読み取りが開始を確定した場合を含む）読み直します。
+// 差し替わっていなければ開始はまだ確定しておらず、実行中の更新は開始前と判定されたものなので、
 // 開始前の状態を返しても、メンテナンス中から通常運用へ戻ることはありません。
 func (u *systemMaintenanceUsecase) Current() MaintenanceState {
-	snapshot := u.currentState.Load()
-	if !snapshot.hasStartedScheduleAt(u.clock.Now()) {
-		return *snapshot
+	for {
+		snapshot := u.currentState.Load()
+		if !snapshot.hasStartedScheduleAt(u.clock.Now()) {
+			return *snapshot
+		}
+		if u.updateMu.TryLock() {
+			return u.confirmStartedScheduleLocked()
+		}
+		if u.currentState.Load() == snapshot {
+			return *snapshot
+		}
 	}
-	if !u.updateMu.TryLock() {
-		return *snapshot
-	}
+}
+
+// confirmStartedScheduleLocked は予約日時を過ぎた予約を開始済みとして確定し、確定後の状態を返します。
+// 呼び出し時に updateMu を保持している必要があり、戻る前に解放します。
+func (u *systemMaintenanceUsecase) confirmStartedScheduleLocked() MaintenanceState {
 	defer u.updateMu.Unlock()
 
-	snapshot = u.currentState.Load()
+	snapshot := u.currentState.Load()
 	now := u.clock.Now()
 	if !snapshot.hasStartedScheduleAt(now) {
 		return *snapshot

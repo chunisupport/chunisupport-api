@@ -676,6 +676,41 @@ func TestSystemMaintenanceUsecase_CancelSchedule_メンテナンス中を返し�
 	assert.Equal(t, started, maintenanceUsecase.Current())
 }
 
+func TestSystemMaintenanceUsecase_Current_開始確定後に更新中でも古い予約を返さない(t *testing.T) {
+	// Given
+	initialAt := time.Date(2026, time.July, 26, 3, 0, 0, 0, time.UTC)
+	startAt := initialAt.Add(2 * time.Hour)
+	initial, err := entity.RestoreSystemMaintenance(1, false, "データ更新予定です", &startAt, new(10), initialAt)
+	require.NoError(t, err)
+	repo := newBlockingSystemMaintenanceRepository(initial)
+	clock := &gatedMaintenanceClock{now: startAt, entered: make(chan struct{})}
+	maintenanceUsecase := mustNewSystemMaintenanceUsecase(t, repo, clock, discardMaintenanceLogger())
+	started := MaintenanceState{Enabled: true, Comment: "データ更新予定です", UpdatedAt: startAt}
+
+	// When: 1件目の読み取りが予約中のスナップショットを読んだ直後に止まります。
+	release := clock.gateNext()
+	staleRead := make(chan MaintenanceState, 1)
+	go func() {
+		staleRead <- maintenanceUsecase.Current()
+	}()
+	<-clock.entered
+
+	// 2件目の読み取りが開始を確定し、続くコメント更新が保存中にロックを保持します。
+	require.Equal(t, started, maintenanceUsecase.Current())
+	updateDone := make(chan error, 1)
+	go func() {
+		_, err := maintenanceUsecase.Update(context.Background(), 42, true, "作業を延長します")
+		updateDone <- err
+	}()
+	require.Equal(t, 1, <-repo.entered)
+	close(release)
+
+	// Then: 再開した1件目の読み取りも、確定済みのメンテナンス中を返します。
+	assert.Equal(t, started, <-staleRead)
+	repo.release <- struct{}{}
+	require.NoError(t, <-updateDone)
+}
+
 func TestSystemMaintenanceUsecase_Schedule_置き換えの保存中に旧予約の日時を迎えてもメンテナンス中を返さない(t *testing.T) {
 	// Given
 	initialAt := time.Date(2026, time.July, 26, 3, 0, 0, 0, time.UTC)
@@ -850,6 +885,36 @@ func (c *settableMaintenanceClock) set(now time.Time) {
 	defer c.mu.Unlock()
 
 	c.now = now
+}
+
+// gatedMaintenanceClock は gateNext の直後の呼び出しだけを止め、テストが解放するまで時刻を返しません。
+type gatedMaintenanceClock struct {
+	mu      sync.Mutex
+	now     time.Time
+	gate    chan struct{}
+	entered chan struct{}
+}
+
+func (c *gatedMaintenanceClock) Now() time.Time {
+	c.mu.Lock()
+	gate := c.gate
+	c.gate = nil
+	now := c.now
+	c.mu.Unlock()
+
+	if gate != nil {
+		c.entered <- struct{}{}
+		<-gate
+	}
+	return now
+}
+
+func (c *gatedMaintenanceClock) gateNext() chan struct{} {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	c.gate = make(chan struct{})
+	return c.gate
 }
 
 func cloneSystemMaintenanceForTest(source *entity.SystemMaintenance) *entity.SystemMaintenance {
