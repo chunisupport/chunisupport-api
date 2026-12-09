@@ -288,7 +288,8 @@ HMAC-SHA256(DATA_TRANSFER_HMAC_SECRET, signing_input)
 |---|---|---|
 | 通常譜面 | `song_official_idx + difficulty` | `chart_id` |
 | WORLD'S END譜面 | `song_official_idx` | `worldsend_chart_id` |
-| お気に入り・未解禁楽曲 | `song_official_idx` | `song_id` |
+| お気に入り・通常楽曲の未解禁設定 | `song_official_idx` | `song_id` |
+| ULTIMA の未解禁設定 | `song_official_idx` と ULTIMA 譜面の存在 | `song_id` |
 | コース | `course_official_idx` | `course_id` |
 | 難易度 | 大文字の難易度名 | `difficulty_id` |
 | クリアランプ | マスター名 | `clear_lamp_id` |
