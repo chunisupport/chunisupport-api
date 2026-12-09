@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/constants"
@@ -98,7 +99,7 @@ func (r *userRepository) LinkFirebaseUID(ctx context.Context, exec repository.Ex
 
 // FindAllWithPlayerForAdmin はADMIN用にすべてのユーザー一覧をプレイヤー情報付きで取得します。
 // プライベート・プレイヤー未紐付けアカウントを含みます。
-func (r *userRepository) FindAllWithPlayerForAdmin(ctx context.Context, exec repository.Executor, limit int, offset int, searchName string) ([]entity.UserWithPlayer, error) {
+func (r *userRepository) FindAllWithPlayerForAdmin(ctx context.Context, exec repository.Executor, limit int, offset int, filter repository.AdminUserFilter) ([]entity.UserWithPlayer, error) {
 	query := `
 		SELECT
 			u.id AS user_id,
@@ -117,13 +118,27 @@ func (r *userRepository) FindAllWithPlayerForAdmin(ctx context.Context, exec rep
 		FROM users u
 		LEFT JOIN players p ON u.player_id = p.id
 	`
-	args := []any{}
-
-	if searchName != "" {
-		query += " WHERE (u.username LIKE ? OR p.player_name LIKE ?)"
-		// LIKE句の特殊文字（%, _, \）をエスケープしてSQLインジェクションを防ぐ
-		likePattern := utils.EscapeLike(searchName) + "%"
+	var predicates []string
+	var args []any
+	if filter.Name != "" {
+		predicates = append(predicates, "(u.username LIKE ? OR p.player_name LIKE ?)")
+		likePattern := utils.EscapeLike(filter.Name) + "%"
 		args = append(args, likePattern, likePattern)
+	}
+	if filter.IsSuspicious != nil {
+		predicates = append(predicates, "u.is_suspicious = ?")
+		args = append(args, *filter.IsSuspicious)
+	}
+	if filter.IsPrivate != nil {
+		predicates = append(predicates, "u.is_private = ?")
+		args = append(args, *filter.IsPrivate)
+	}
+	if filter.AccountTypeID != nil {
+		predicates = append(predicates, "u.account_type_id = ?")
+		args = append(args, *filter.AccountTypeID)
+	}
+	if len(predicates) > 0 {
+		query += " WHERE " + strings.Join(predicates, " AND ")
 	}
 
 	query += " ORDER BY u.id ASC LIMIT ? OFFSET ?"

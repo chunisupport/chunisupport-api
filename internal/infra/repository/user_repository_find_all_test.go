@@ -9,7 +9,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/chunisupport/chunisupport-api/internal/domain/constants"
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
+	domainrepo "github.com/chunisupport/chunisupport-api/internal/domain/repository"
 )
 
 func TestUserRepository_FindAllWithPlayer_公開範囲(t *testing.T) {
@@ -23,21 +25,57 @@ func TestUserRepository_FindAllWithPlayer_公開範囲(t *testing.T) {
 		{
 			name: "管理者版は非公開ユーザーとプレイヤー未連携ユーザーを含む",
 			find: func(repo *userRepository, db *sqlx.DB) ([]entity.UserWithPlayer, error) {
-				return repo.FindAllWithPlayerForAdmin(context.Background(), db, 10, 0, "")
+				return repo.FindAllWithPlayerForAdmin(context.Background(), db, 10, 0, domainrepo.AdminUserFilter{})
 			},
 			expectedUsernames: []string{"publicuser", "privateuser", "unlinked", "publicuser2"},
 		},
 		{
 			name: "管理者版はユーザー名とプレイヤー名を前方一致で検索する",
 			find: func(repo *userRepository, db *sqlx.DB) ([]entity.UserWithPlayer, error) {
-				return repo.FindAllWithPlayerForAdmin(context.Background(), db, 10, 0, "priv")
+				return repo.FindAllWithPlayerForAdmin(context.Background(), db, 10, 0, domainrepo.AdminUserFilter{Name: "priv"})
 			},
 			expectedUsernames: []string{"privateuser"},
 		},
 		{
+			name: "名前・不審・非公開・権限の条件を組み合わせてからページングする",
+			find: func(repo *userRepository, db *sqlx.DB) ([]entity.UserWithPlayer, error) {
+				return repo.FindAllWithPlayerForAdmin(context.Background(), db, 1, 0, domainrepo.AdminUserFilter{
+					Name: "ひこう", IsSuspicious: new(true), IsPrivate: new(true), AccountTypeID: new(constants.AccountTypeAdmin),
+				})
+			},
+			expectedUsernames: []string{"privateuser"},
+		},
+		{
+			name: "ユーザー名が一致しても不審フラグが異なれば除外する",
+			find: func(repo *userRepository, db *sqlx.DB) ([]entity.UserWithPlayer, error) {
+				return repo.FindAllWithPlayerForAdmin(context.Background(), db, 10, 0, domainrepo.AdminUserFilter{
+					Name: "priv", IsSuspicious: new(false),
+				})
+			},
+			expectedUsernames: []string{},
+		},
+		{
+			name: "権限が一致するユーザーだけを取得する",
+			find: func(repo *userRepository, db *sqlx.DB) ([]entity.UserWithPlayer, error) {
+				return repo.FindAllWithPlayerForAdmin(context.Background(), db, 10, 0, domainrepo.AdminUserFilter{
+					AccountTypeID: new(constants.AccountTypeAdmin),
+				})
+			},
+			expectedUsernames: []string{"privateuser"},
+		},
+		{
+			name: "公開アカウントに絞ってからページングする",
+			find: func(repo *userRepository, db *sqlx.DB) ([]entity.UserWithPlayer, error) {
+				return repo.FindAllWithPlayerForAdmin(context.Background(), db, 2, 1, domainrepo.AdminUserFilter{
+					IsPrivate: new(false),
+				})
+			},
+			expectedUsernames: []string{"unlinked", "publicuser2"},
+		},
+		{
 			name: "LIMITとOFFSETでページングする",
 			find: func(repo *userRepository, db *sqlx.DB) ([]entity.UserWithPlayer, error) {
-				return repo.FindAllWithPlayerForAdmin(context.Background(), db, 2, 1, "")
+				return repo.FindAllWithPlayerForAdmin(context.Background(), db, 2, 1, domainrepo.AdminUserFilter{})
 			},
 			expectedUsernames: []string{"privateuser", "unlinked"},
 		},
@@ -69,7 +107,7 @@ func TestUserRepository_FindAllWithPlayer_ユーザーとプレイヤーを組�
 	repo := &userRepository{db: db}
 
 	// When
-	results, err := repo.FindAllWithPlayerForAdmin(context.Background(), db, 10, 0, "")
+	results, err := repo.FindAllWithPlayerForAdmin(context.Background(), db, 10, 0, domainrepo.AdminUserFilter{})
 
 	// Then
 	require.NoError(t, err)

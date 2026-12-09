@@ -3422,6 +3422,10 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 - **クエリパラメータ**:
     - `page` (任意): ページ番号 (デフォルト: 1)。正の整数として解釈でき、かつ `(page - 1) * 100` が符号付き64bit整数の最大値を超える場合は 422 Unprocessable Entity (`validation_failed`)。桁数が大きすぎて整数型に収まらない正整数も同様です。未指定・数値形式でない値・0以下は1に補正します。
     - `name` (任意): ユーザー名またはプレイヤー名の前方一致検索
+    - `is_suspicious` (任意): 不審アカウントなら `true`、それ以外なら `false`
+    - `is_private` (任意): 非公開アカウントなら `true`、公開アカウントなら `false`
+    - `account_type` (任意): アカウント種別（`PLAYER` / `EDITOR` / `ADMIN` / `EXTDEV`）
+    - 指定された検索条件をすべて満たすユーザーに絞ってからページ分けします。クエリ文字列の形式が不正な場合や、`is_suspicious`、`is_private`、`account_type` に不正な値（空文字列を含む）を指定した場合は 422 Unprocessable Entity (`validation_failed`) を返します。
 - **レスポンス**: `AdminUserListResponse` の配列を返します。
 
 #### レスポンス例

@@ -4,9 +4,12 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 
 	"github.com/chunisupport/chunisupport-api/internal/app/apierror"
+	"github.com/chunisupport/chunisupport-api/internal/domain/constants"
+	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	internaldto "github.com/chunisupport/chunisupport-api/internal/dto/api_internal"
 	"github.com/chunisupport/chunisupport-api/internal/info"
 	"github.com/chunisupport/chunisupport-api/internal/usecase"
@@ -26,7 +29,12 @@ func NewAdminUserHandler(userUsecase usecase.UserUsecase) *AdminUserHandler {
 // GetAllUsers は GET /internal/users/ のユーザー一覧を返します。
 // ADMIN専用で、プライベート・削除済み・プレイヤー未紐付けアカウントを含むすべてのユーザーを返します。
 func (h *AdminUserHandler) GetAllUsers(c *echo.Context) error {
-	pageParam := c.QueryParam("page")
+	query, err := url.ParseQuery(c.Request().URL.RawQuery)
+	if err != nil {
+		return apierror.ErrValidationFailed.WithInternal(err)
+	}
+
+	pageParam := query.Get("page")
 	page := 1
 	if pageParam != "" {
 		p, err := strconv.Atoi(pageParam)
@@ -41,11 +49,24 @@ func (h *AdminUserHandler) GetAllUsers(c *echo.Context) error {
 		}
 	}
 
-	name := c.QueryParam("name")
+	filter := repository.AdminUserFilter{Name: query.Get("name")}
+	filter.IsSuspicious, err = adminUserBoolFilter(query, "is_suspicious")
+	if err != nil {
+		return apierror.ErrValidationFailed.WithInternal(err)
+	}
+	filter.IsPrivate, err = adminUserBoolFilter(query, "is_private")
+	if err != nil {
+		return apierror.ErrValidationFailed.WithInternal(err)
+	}
+	if query.Has("account_type") {
+		accountTypeID, ok := constants.AccountTypeIDByName(query.Get("account_type"))
+		if !ok {
+			return apierror.ErrValidationFailed.WithInternal(errors.New("account_typeが無効です"))
+		}
+		filter.AccountTypeID = &accountTypeID
+	}
 
-	limit := info.DefaultUserListLimit
-
-	users, err := h.userUsecase.GetAllUsersForAdmin(c.Request().Context(), page, limit, name)
+	users, err := h.userUsecase.GetAllUsersForAdmin(c.Request().Context(), page, info.DefaultUserListLimit, filter)
 	if err != nil {
 		return apierror.FromUsecaseError(err)
 	}
@@ -55,4 +76,18 @@ func (h *AdminUserHandler) GetAllUsers(c *echo.Context) error {
 		result = append(result, internaldto.AdminUserListResponse{UserName: user.UserName, AccountType: user.AccountType, CreatedAt: user.CreatedAt, UpdatedAt: user.UpdatedAt, PlayerName: user.PlayerName, Rating: user.Rating, OverPowerValue: user.OverPowerValue, IsSuspicious: user.IsSuspicious, IsPrivate: user.IsPrivate})
 	}
 	return c.JSON(http.StatusOK, result)
+}
+
+func adminUserBoolFilter(query url.Values, name string) (*bool, error) {
+	if !query.Has(name) {
+		return nil, nil
+	}
+	switch query.Get(name) {
+	case "true":
+		return new(true), nil
+	case "false":
+		return new(false), nil
+	default:
+		return nil, fmt.Errorf("%sにはtrueまたはfalseを指定してください", name)
+	}
 }

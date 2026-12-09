@@ -60,7 +60,7 @@ func (s *stubUserRepository) FindByUsername(ctx context.Context, exec repository
 	return s.user, nil
 }
 
-func (s *stubUserRepository) FindAllWithPlayerForAdmin(ctx context.Context, exec repository.Executor, limit int, offset int, searchName string) ([]entity.UserWithPlayer, error) {
+func (s *stubUserRepository) FindAllWithPlayerForAdmin(ctx context.Context, exec repository.Executor, limit int, offset int, filter repository.AdminUserFilter) ([]entity.UserWithPlayer, error) {
 	s.adminListCalls++
 	s.adminListLimit = limit
 	s.adminListOffset = offset
@@ -1575,7 +1575,7 @@ func TestUserUsecase_GetAllUsersForAdmin(t *testing.T) {
 	}
 	service := newUserUsecaseForTest(nil, repo, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil, &stubSongMasterProvider{}, nil)
 
-	list, err := service.GetAllUsersForAdmin(context.Background(), 1, 10, "")
+	list, err := service.GetAllUsersForAdmin(context.Background(), 1, 10, repository.AdminUserFilter{})
 	require.NoError(t, err)
 
 	require.Len(t, list, 2)
@@ -1645,7 +1645,7 @@ func TestUserUsecase_GetAllUsersForAdmin_pageから負のOFFSETを作らない(t
 			service := newUserUsecaseForTest(nil, repo, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil, nil, nil)
 
 			// When
-			_, err := service.GetAllUsersForAdmin(context.Background(), tt.page, limit, "")
+			_, err := service.GetAllUsersForAdmin(context.Background(), tt.page, limit, repository.AdminUserFilter{})
 
 			// Then
 			if tt.wantErr {
