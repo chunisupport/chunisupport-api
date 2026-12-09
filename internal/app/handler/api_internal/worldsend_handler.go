@@ -29,16 +29,10 @@ func NewWorldsendHandler(worldsendUsecase usecase.WorldsendUsecase, masterCache 
 	}
 }
 
-// GetWorldsendSongs は全 WORLD'S END 楽曲を取得します。
-// クエリパラメータ include_deleted=true で削除済み楽曲も含めることができます。
-// ただし、EDITOR 権限未満のユーザーの場合、削除済み楽曲は自動的に除外されます。
+// GetWorldsendSongs は現行の WORLD'S END 楽曲を取得します。
+// 応答に削除状態を持たないため、編集者にも削除済み楽曲は返しません。削除済み楽曲は GetEditorWorldsendSongs で取得します。
 func (h *WorldsendHandler) GetWorldsendSongs(c *echo.Context) error {
-	includeDeleted, apiErr := handler.ParseBoolQuery("include_deleted", c.QueryParam("include_deleted"))
-	if apiErr != nil {
-		return apiErr
-	}
-	requesterAccountTypeID := handler.GetRequesterAccountTypeID(c)
-	songsWithCharts, err := h.worldsendUsecase.GetAllWorldsendSongs(c.Request().Context(), includeDeleted, requesterAccountTypeID)
+	songsWithCharts, err := h.worldsendUsecase.GetAllWorldsendSongs(c.Request().Context(), false, nil)
 	if err != nil {
 		return apierror.FromUsecaseError(err)
 	}
@@ -49,14 +43,14 @@ func (h *WorldsendHandler) GetWorldsendSongs(c *echo.Context) error {
 	})
 }
 
-// GetWorldsendSong は指定された DisplayID の WORLD'S END 楽曲を取得します。
+// GetWorldsendSong は指定された DisplayID の現行 WORLD'S END 楽曲を取得します。
+// 応答に削除状態を持たないため、権限を渡さず削除済み楽曲を未検出として扱います。
 func (h *WorldsendHandler) GetWorldsendSong(c *echo.Context) error {
 	displayID, apiErr := handler.ValidateDisplayID(c.Param("id"))
 	if apiErr != nil {
 		return apiErr
 	}
-	requesterAccountTypeID := handler.GetRequesterAccountTypeID(c)
-	songWithChart, err := h.worldsendUsecase.GetWorldsendSongByDisplayID(c.Request().Context(), displayID, requesterAccountTypeID)
+	songWithChart, err := h.worldsendUsecase.GetWorldsendSongByDisplayID(c.Request().Context(), displayID, nil)
 	if err != nil {
 		return apierror.FromUsecaseError(err)
 	}

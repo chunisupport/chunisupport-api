@@ -14,6 +14,7 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/notes"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/ratingband"
 	"github.com/chunisupport/chunisupport-api/internal/dto/api_internal"
+	"github.com/chunisupport/chunisupport-api/internal/info"
 	"github.com/chunisupport/chunisupport-api/internal/infra/masterdata"
 	"github.com/chunisupport/chunisupport-api/internal/testutil"
 	"github.com/chunisupport/chunisupport-api/internal/usecase"
@@ -295,7 +296,7 @@ func TestGetSongs(t *testing.T) {
 		assert.JSONEq(t, `{"songs":[{"id":"test123456789012","title":"テスト楽曲","wiki_page_title":null,"reading":null,"name_folder_code":"","artist":"テストアーティスト","genre":"POPS & ANIME","bpm":180,"release":null,"jacket":null,"official_idx":"","maxop":90,"is_maxop_unknown":false,"op_target_difficulty":null,"is_new":true,"unlock_required":false,"charts":{"BASIC":{"const":7.5,"is_const_unknown":false,"notes":500,"notes_designer":"譜面作者A"},"ADVANCED":null,"EXPERT":{"const":12,"is_const_unknown":false,"notes":null,"notes_designer":"譜面作者"},"MASTER":null,"ULTIMA":null}}]}`, rec.Body.String())
 	}
 
-	// Then: 匿名のため include_deleted は既定値 false、権限は nil がそのまま渡る。
+	// Then: 通常の取得は常に include_deleted=false、権限 nil で呼ぶ。
 	assert.False(t, gotIncludeDeleted)
 	assert.Nil(t, gotRequesterAccountTypeID)
 }
@@ -462,66 +463,66 @@ func TestSongHandler_UpdateSongs_不正JSONは400(t *testing.T) {
 	}
 }
 
-func TestSongHandler_GetSongs_IncludeDeleted(t *testing.T) {
-	// 実在の種別ID(1-4)・既定値0・他引数(bool)と紛れない値で権限の素通しを検証する。
-	authenticatedAccountTypeID := 7
+func TestSongHandler_通常の取得は編集者にも削除済み楽曲を返さない(t *testing.T) {
+	// 削除曲は /internal/editor/songs でのみ扱い、通常の取得では権限やクエリに関係なく現行曲だけを返す。
+	editorAccountTypeID := info.AccountTypeEditor
 	tests := []struct {
 		name string
 		// Given
-		query string
+		target string
 		// accountTypeID が nil のときは匿名リクエスト扱いとする。
 		accountTypeID *int
-		// Then
-		wantCalled                 bool
-		wantIncludeDeleted         bool
-		wantRequesterAccountTypeID *int
-		wantErrCode                string
+		detail        bool
 	}{
-		{name: "trueは削除済みを含めて取得する", query: "?include_deleted=true", wantCalled: true, wantIncludeDeleted: true},
-		{name: "falseは削除済みを除いて取得する", query: "?include_deleted=false", accountTypeID: &authenticatedAccountTypeID, wantCalled: true, wantIncludeDeleted: false, wantRequesterAccountTypeID: &authenticatedAccountTypeID},
-		{name: "不正値は既定値にせず検証エラーを返す", query: "?include_deleted=yes", wantErrCode: apierror.CodeValidationFailed},
+		{name: "一覧で編集者がinclude_deleted=trueを指定しても削除済みを含めない", target: "/internal/songs?include_deleted=true", accountTypeID: &editorAccountTypeID},
+		{name: "一覧で不正なinclude_deletedは無視する", target: "/internal/songs?include_deleted=yes"},
+		{name: "詳細で編集者にも閲覧者の権限を渡さない", target: "/internal/songs/1234567890abcdef", accountTypeID: &editorAccountTypeID, detail: true},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Given
-			called := false
 			var gotIncludeDeleted bool
 			var gotRequesterAccountTypeID *int
 			mockUsecase := &testutil.MockSongUsecase{
 				GetAllSongsExcludingWorldsendFunc: func(ctx context.Context, includeDeleted bool, requesterAccountTypeID *int) ([]*entity.Song, error) {
-					called = true
 					gotIncludeDeleted = includeDeleted
 					gotRequesterAccountTypeID = requesterAccountTypeID
 					return []*entity.Song{}, nil
 				},
+				GetSongByDisplayIDFunc: func(ctx context.Context, displayID string, requesterAccountTypeID *int) (*entity.Song, error) {
+					gotRequesterAccountTypeID = requesterAccountTypeID
+					return nil, repository.ErrSongNotFound
+				},
 			}
 			handler := NewSongHandler(mockUsecase, &testutil.MockChartStatsUsecase{}, &masterdata.Cache{}, &masterdata.StaticCache{})
 			e := echo.New()
-			req := httptest.NewRequest(http.MethodGet, "/internal/songs"+tt.query, nil)
-			rec := httptest.NewRecorder()
-			c := e.NewContext(req, rec)
+			req := httptest.NewRequest(http.MethodGet, tt.target, nil)
+			c := e.NewContext(req, httptest.NewRecorder())
 			if tt.accountTypeID != nil {
 				// 認証済みリクエストを再現するためコンテキストに利用者を設定する。
 				c.Set("userEntity", &entity.User{AccountTypeID: *tt.accountTypeID})
 			}
 
 			// When
-			err := handler.GetSongs(c)
+			var err error
+			if tt.detail {
+				c.SetPathValues(echo.PathValues{{Name: "id", Value: "1234567890abcdef"}})
+				err = handler.GetSong(c)
+			} else {
+				err = handler.GetSongs(c)
+			}
 
 			// Then
-			assert.Equal(t, tt.wantCalled, called)
-			if tt.wantErrCode != "" {
+			if tt.detail {
 				var apiErr *apierror.APIError
-				if assert.ErrorAs(t, err, &apiErr) {
-					assert.Equal(t, tt.wantErrCode, apiErr.Code)
-				}
-				return
+				require.ErrorAs(t, err, &apiErr)
+				assert.Equal(t, http.StatusNotFound, apiErr.HTTPStatus)
+			} else {
+				require.NoError(t, err)
+				assert.False(t, gotIncludeDeleted)
 			}
-			require.NoError(t, err)
-			assert.Equal(t, tt.wantIncludeDeleted, gotIncludeDeleted)
-			// 匿名のときは nil、認証済みのときは設定した種別IDと同じ値が渡る（ポインタは指す値で比較される）。
-			assert.Equal(t, tt.wantRequesterAccountTypeID, gotRequesterAccountTypeID)
+			assert.Nil(t, gotRequesterAccountTypeID)
 		})
 	}
 }

@@ -32,17 +32,10 @@ func NewSongHandler(songUsecase usecase.SongUsecase, statsUsecase usecase.ChartS
 	}
 }
 
-// GetSongs はWORLD'S END以外の全楽曲を取得します。
-// クエリパラメータ include_deleted=true で削除済み楽曲も含めることができます。
-// ただし、EDITOR 権限未満のユーザーの場合、削除済み楽曲は自動的に除外されます。
+// GetSongs はWORLD'S END以外の現行楽曲を取得します。
+// 応答に削除状態を持たないため、編集者にも削除済み楽曲は返しません。削除済み楽曲は GetEditorSongs で取得します。
 func (h *SongHandler) GetSongs(c *echo.Context) error {
-	includeDeleted, apiErr := handler.ParseBoolQuery("include_deleted", c.QueryParam("include_deleted"))
-	if apiErr != nil {
-		return apiErr
-	}
-	requesterAccountTypeID := handler.GetRequesterAccountTypeID(c)
-
-	songsWithCharts, err := h.songUsecase.GetAllSongsExcludingWorldsend(c.Request().Context(), includeDeleted, requesterAccountTypeID)
+	songsWithCharts, err := h.songUsecase.GetAllSongsExcludingWorldsend(c.Request().Context(), false, nil)
 	if err != nil {
 		return apierror.ErrInternalError.WithInternal(err)
 	}
@@ -69,14 +62,14 @@ func (h *SongHandler) GetSongsUpdatedAt(c *echo.Context) error {
 	})
 }
 
-// GetSong は指定されたDisplayIDの楽曲を取得します。
+// GetSong は指定されたDisplayIDの現行楽曲を取得します。
+// 応答に削除状態を持たないため、権限を渡さず削除済み楽曲を未検出として扱います。
 func (h *SongHandler) GetSong(c *echo.Context) error {
 	displayID, apiErr := handler.ValidateDisplayID(c.Param("id"))
 	if apiErr != nil {
 		return apiErr
 	}
-	requesterAccountTypeID := handler.GetRequesterAccountTypeID(c)
-	song, err := h.songUsecase.GetSongByDisplayID(c.Request().Context(), displayID, requesterAccountTypeID)
+	song, err := h.songUsecase.GetSongByDisplayID(c.Request().Context(), displayID, nil)
 	if err != nil {
 		return apierror.FromUsecaseError(err)
 	}

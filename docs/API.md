@@ -4522,9 +4522,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 ### GET `/internal/songs`
 - **認証**: Firebase Bearer (任意)
 - **レートリミット**: 認証なしは1分60回/IP
-- **概要**: WORLD'S END以外の全楽曲を譜面情報付きで取得します。デフォルトでは削除済み楽曲は除外されます。
-- **クエリパラメータ**:
-  - `include_deleted` (bool, optional): `true` で削除済み楽曲も含めます。ただし、EDITOR 権限が必要です。権限がない場合は自動的に `false` として処理されます。デフォルト: `false`。`true` / `false` 以外の値は 422 Unprocessable Entity (`validation_failed`) を返します。
+- **概要**: WORLD'S END以外の現行楽曲を譜面情報付きで取得します。応答に削除状態を含まないため、権限にかかわらず削除済み楽曲は返しません。削除済み楽曲は `GET /internal/editor/songs` で取得します。
 - **レスポンス**: 200 OK
 
 **レスポンス例**:
@@ -4612,7 +4610,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 - **認証**: Firebase Bearer (任意)
 - **レートリミット**: 認証なしは1分60回/IP
 - **パスパラメータ**: `id` - 楽曲の表示用ID
-- **概要**: 指定されたDisplayIDの楽曲を譜面情報付きで取得します。削除済み楽曲も取得可能です。
+- **概要**: 指定されたDisplayIDの現行楽曲を譜面情報付きで取得します。削除済み楽曲は権限にかかわらず 404 Not Found (`song_not_found`) を返します。削除済み楽曲は `GET /internal/editor/songs/:id` で取得します。
 - **レスポンス**: 200 OK
 
 ```json
@@ -5058,9 +5056,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 ### GET `/internal/worldsend-songs`
 - **認証**: Firebase Bearer (任意)
 - **レートリミット**: 認証なしは1分60回/IP
-- **クエリパラメータ**: 
-  - `include_deleted` (bool, optional): `true` を指定すると削除済み楽曲も含めて取得。ただし、EDITOR 権限が必要です。権限がない場合は自動的に `false` として処理されます。デフォルト: `false`。`true` / `false` 以外の値は 422 Unprocessable Entity (`validation_failed`) を返します。
-- **概要**: 全 WORLD'S END 楽曲を譜面情報付きで取得します。WORLD'S END は1曲1譜面が保証されています。
+- **概要**: 現行の WORLD'S END 楽曲を譜面情報付きで取得します。WORLD'S END は1曲1譜面が保証されています。応答に削除状態を含まないため、権限にかかわらず削除済み楽曲は返しません。削除済み楽曲は `GET /internal/editor/worldsend-songs` で取得します。
 - **レスポンス**: 200 OK
 
 ```json
@@ -5128,7 +5124,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 - **認証**: Firebase Bearer (任意)
 - **レートリミット**: 認証なしは1分60回/IP
 - **パスパラメータ**: `id` - 楽曲の表示用ID
-- **概要**: 指定された DisplayID の WORLD'S END 楽曲を譜面情報付きで取得します。削除済み楽曲も取得可能です。
+- **概要**: 指定された DisplayID の現行 WORLD'S END 楽曲を譜面情報付きで取得します。削除済み楽曲は権限にかかわらず 404 Not Found (`song_not_found`) を返します。削除済み楽曲は `GET /internal/editor/worldsend-songs/:id` で取得します。
 - **レスポンス**: 200 OK
 
 ```json
