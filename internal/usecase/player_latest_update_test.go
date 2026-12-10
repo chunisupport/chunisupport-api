@@ -77,6 +77,56 @@ func TestBuildPlayerLatestUpdate_skippedRecordsを除外して登録結果を圧
 	assert.NotContains(t, string(raw), "secret")
 }
 
+func TestBuildPlayerLatestUpdate_ランプ別件数を保存する(t *testing.T) {
+	// Given
+	group := playerdataresult.StatisticsGroup{RecordStatistics: playerdataresult.RecordStatisticsDiff{
+		FCHPlatinum: playerdataresult.IntDiff{Before: 1, After: 2, Delta: 1},
+		FCHRainbow:  playerdataresult.IntDiff{Before: 0, After: 1, Delta: 1},
+		Hard:        playerdataresult.IntDiff{Before: 5, After: 6, Delta: 1},
+		Brave:       playerdataresult.IntDiff{Before: 4, After: 4, Delta: 0},
+		Absolute:    playerdataresult.IntDiff{Before: 2, After: 3, Delta: 1},
+		Catastrophy: playerdataresult.IntDiff{Before: 0, After: 0, Delta: 0},
+	}}
+	result := &playerdataresult.Result{
+		PlayerID:   12,
+		ImportedAt: time.Date(2026, 12, 10, 2, 3, 4, 0, time.UTC),
+		Statistics: playerdataresult.Statistics{Overall: group, ByDifficulty: map[string]playerdataresult.StatisticsGroup{"MASTER": group}},
+		Changes:    []playerdataresult.RecordChange{},
+	}
+
+	// When
+	update, err := buildPlayerLatestUpdate(result, result.ImportedAt, "body-hash")
+
+	// Then
+	require.NoError(t, err)
+	assert.Equal(t, 4, update.SchemaVersion())
+	raw, err := utils.GunzipBytes(update.ResultGzip(), 1024*1024)
+	require.NoError(t, err)
+	var payload struct {
+		Statistics struct {
+			Overall struct {
+				RecordStatistics map[string]map[string]int `json:"record_statistics"`
+			} `json:"overall"`
+			ByDifficulty map[string]struct {
+				RecordStatistics map[string]map[string]int `json:"record_statistics"`
+			} `json:"by_difficulty"`
+		} `json:"statistics"`
+	}
+	require.NoError(t, json.Unmarshal(raw, &payload))
+	expected := map[string]map[string]int{
+		"fch_platinum": {"before": 1, "after": 2, "delta": 1},
+		"fch_rainbow":  {"before": 0, "after": 1, "delta": 1},
+		"hard":         {"before": 5, "after": 6, "delta": 1},
+		"brave":        {"before": 4, "after": 4, "delta": 0},
+		"absolute":     {"before": 2, "after": 3, "delta": 1},
+		"catastrophy":  {"before": 0, "after": 0, "delta": 0},
+	}
+	for key, value := range expected {
+		assert.Equal(t, value, payload.Statistics.Overall.RecordStatistics[key], key)
+		assert.Equal(t, value, payload.Statistics.ByDifficulty["MASTER"].RecordStatistics[key], key)
+	}
+}
+
 func TestBuildPlayerDataFloat64Diff_登録前後がある場合だけ差分を返す(t *testing.T) {
 	tests := []struct {
 		name   string
@@ -544,4 +594,162 @@ func TestPlayerDataUsecase_GetLatestUpdate_保存済み結果のDB内部IDを公
 			assert.Equal(t, tt.wantPossession, gotProfile["possession"])
 		})
 	}
+}
+
+func TestPlayerDataUsecase_GetLatestUpdate_schema3以前はchangesからランプ別件数の増減を補う(t *testing.T) {
+	playerID := 12
+	changes := []playerdataresult.RecordChange{
+		{
+			RecordType: "standard", ChangeType: "new", Idx: "1", Diff: "MASTER",
+			After: playerdataresult.RecordState{ClearLamp: new("CATASTROPHY"), FullChain: new("FULL CHAIN RAINBOW")},
+		},
+		{
+			RecordType: "standard", ChangeType: "updated", Idx: "2", Diff: "EXPERT",
+			Before: &playerdataresult.RecordState{ClearLamp: new("HARD"), FullChain: new("FULL CHAIN GOLD")},
+			After:  playerdataresult.RecordState{ClearLamp: new("BRAVE"), FullChain: new("FULL CHAIN PLATINUM")},
+		},
+		{
+			RecordType: "worldsend", ChangeType: "updated", Idx: "3", Diff: "WE",
+			Before: &playerdataresult.RecordState{},
+			After:  playerdataresult.RecordState{ClearLamp: new("ABSOLUTE")},
+		},
+		{RecordType: "course", ChangeType: "new", Idx: "4", CourseClass: "INFINITE", After: playerdataresult.RecordState{}},
+	}
+	tests := []struct {
+		name string
+		// Given: 保存済み結果の実際の変更件数
+		counts playerdataresult.Counts
+		// Then: 統計グループごとのランプ別の増減。nil の場合は項目を補わない
+		wantDeltas map[string]map[string]int
+	}{
+		{
+			name:   "changesが揃っている場合は増減だけを補う",
+			counts: playerdataresult.Counts{FullRecordsActuallyChanged: 2, WorldsendRecordsActuallyChanged: 1, CourseRecordsActuallyChanged: 1},
+			wantDeltas: map[string]map[string]int{
+				"overall":  {"fch_platinum": 2, "fch_rainbow": 1, "hard": 1, "brave": 2, "absolute": 1, "catastrophy": 1},
+				"MASTER":   {"fch_platinum": 1, "fch_rainbow": 1, "hard": 1, "brave": 1, "absolute": 1, "catastrophy": 1},
+				"EXPERT":   {"fch_platinum": 1, "fch_rainbow": 0, "hard": 0, "brave": 1, "absolute": 0, "catastrophy": 0},
+				"WE":       {"fch_platinum": 0, "fch_rainbow": 0, "hard": 1, "brave": 1, "absolute": 1, "catastrophy": 0},
+				"ADVANCED": {"fch_platinum": 0, "fch_rainbow": 0, "hard": 0, "brave": 0, "absolute": 0, "catastrophy": 0},
+			},
+		},
+		{
+			name:   "通常譜面のchangesが切り詰められている場合は補わない",
+			counts: playerdataresult.Counts{FullRecordsActuallyChanged: 101, WorldsendRecordsActuallyChanged: 1},
+		},
+		{
+			name:   "WORLD'S ENDのchangesが切り詰められている場合は補わない",
+			counts: playerdataresult.Counts{FullRecordsActuallyChanged: 2, WorldsendRecordsActuallyChanged: 2},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Given
+			result := &playerdataresult.Result{
+				PlayerID: playerID, AppVersion: "1.2.3", ImportedAt: time.Date(2026, 12, 10, 2, 3, 4, 0, time.UTC),
+				Counts: tt.counts, Changes: changes,
+			}
+			payload := playerLatestUpdatePayload(result)
+			payload["schema_version"] = info.PlayerLatestUpdateOPPercentSchemaVersion
+			v3Group := map[string]any{
+				"total_high_score":  map[string]int{"before": 0, "after": 0, "delta": 0},
+				"record_statistics": map[string]any{"fch": map[string]int{"before": 3, "after": 4, "delta": 1}},
+			}
+			byDifficulty := map[string]any{}
+			for _, difficulty := range []string{"BASIC", "ADVANCED", "EXPERT", "MASTER", "ULTIMA", "WE"} {
+				byDifficulty[difficulty] = v3Group
+			}
+			payload["statistics"] = map[string]any{"overall": v3Group, "by_difficulty": byDifficulty}
+			raw, err := json.Marshal(payload)
+			require.NoError(t, err)
+			compressed, err := utils.GzipBytes(raw)
+			require.NoError(t, err)
+			update, err := entity.NewPlayerLatestUpdate(playerID, info.PlayerLatestUpdateOPPercentSchemaVersion, compressed, result.ImportedAt, result.ImportedAt, "body-hash")
+			require.NoError(t, err)
+			u := &playerDataUsecase{masterCache: stubProfileMasterProvider{}, playerDataRepo: &stubPlayerDataRepositoryForApplyScoresTest{latestUpdate: update}}
+
+			// When
+			got, err := u.GetLatestUpdate(context.Background(), &entity.User{PlayerID: &playerID})
+
+			// Then
+			require.NoError(t, err)
+			type statisticsGroup struct {
+				RecordStatistics map[string]map[string]*int `json:"record_statistics"`
+			}
+			var gotPayload struct {
+				Statistics struct {
+					Overall      statisticsGroup            `json:"overall"`
+					ByDifficulty map[string]statisticsGroup `json:"by_difficulty"`
+				} `json:"statistics"`
+			}
+			require.NoError(t, json.Unmarshal(got, &gotPayload))
+			groups := map[string]map[string]map[string]*int{"overall": gotPayload.Statistics.Overall.RecordStatistics}
+			for difficulty, group := range gotPayload.Statistics.ByDifficulty {
+				groups[difficulty] = group.RecordStatistics
+			}
+			for name, recordStatistics := range groups {
+				// 保存済みの既存項目は変えない
+				assert.Equal(t, 4, *recordStatistics["fch"]["after"], name)
+				for _, key := range []string{"fch_platinum", "fch_rainbow", "hard", "brave", "absolute", "catastrophy"} {
+					if tt.wantDeltas == nil {
+						assert.NotContains(t, recordStatistics, key, name)
+						continue
+					}
+					want, ok := tt.wantDeltas[name]
+					if !ok {
+						continue
+					}
+					require.Contains(t, recordStatistics, key, name)
+					assert.Nil(t, recordStatistics[key]["before"], name+"."+key)
+					assert.Nil(t, recordStatistics[key]["after"], name+"."+key)
+					require.NotNil(t, recordStatistics[key]["delta"], name+"."+key)
+					assert.Equal(t, want[key], *recordStatistics[key]["delta"], name+"."+key)
+				}
+			}
+		})
+	}
+}
+
+func TestPlayerDataUsecase_GetLatestUpdate_schema3以前でchangesを解釈できない場合はランプ別件数を補わずに返す(t *testing.T) {
+	// Given: 難易度を解決できず diff が保存されなかった通常譜面の変更を含む v3 の保存結果
+	playerID := 12
+	result := &playerdataresult.Result{
+		PlayerID: playerID, AppVersion: "1.2.3", ImportedAt: time.Date(2026, 12, 10, 2, 3, 4, 0, time.UTC),
+		Counts: playerdataresult.Counts{FullRecordsActuallyChanged: 1},
+		Changes: []playerdataresult.RecordChange{{
+			RecordType: "standard", ChangeType: "new", Idx: "1",
+			After: playerdataresult.RecordState{ClearLamp: new("HARD")},
+		}},
+	}
+	payload := playerLatestUpdatePayload(result)
+	payload["schema_version"] = info.PlayerLatestUpdateOPPercentSchemaVersion
+	v3Group := map[string]any{
+		"total_high_score":  map[string]int{"before": 0, "after": 0, "delta": 0},
+		"record_statistics": map[string]any{"fch": map[string]int{"before": 0, "after": 0, "delta": 0}},
+	}
+	payload["statistics"] = map[string]any{"overall": v3Group, "by_difficulty": map[string]any{"MASTER": v3Group}}
+	raw, err := json.Marshal(payload)
+	require.NoError(t, err)
+	compressed, err := utils.GzipBytes(raw)
+	require.NoError(t, err)
+	update, err := entity.NewPlayerLatestUpdate(playerID, info.PlayerLatestUpdateOPPercentSchemaVersion, compressed, result.ImportedAt, result.ImportedAt, "body-hash")
+	require.NoError(t, err)
+	u := &playerDataUsecase{masterCache: stubProfileMasterProvider{}, playerDataRepo: &stubPlayerDataRepositoryForApplyScoresTest{latestUpdate: update}}
+
+	// When
+	got, err := u.GetLatestUpdate(context.Background(), &entity.User{PlayerID: &playerID})
+
+	// Then: 補完は補助情報なので、取得自体は失敗させない
+	require.NoError(t, err)
+	var gotPayload struct {
+		Statistics struct {
+			Overall struct {
+				RecordStatistics map[string]json.RawMessage `json:"record_statistics"`
+			} `json:"overall"`
+		} `json:"statistics"`
+	}
+	require.NoError(t, json.Unmarshal(got, &gotPayload))
+	assert.Contains(t, gotPayload.Statistics.Overall.RecordStatistics, "fch")
+	assert.NotContains(t, gotPayload.Statistics.Overall.RecordStatistics, "hard")
 }

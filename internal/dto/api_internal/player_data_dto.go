@@ -56,6 +56,13 @@ type PlayerDataRecordStatisticsDiff struct {
 	SS      PlayerDataIntDiff `json:"ss"`
 	SPlus   PlayerDataIntDiff `json:"s_plus"`
 	S       PlayerDataIntDiff `json:"s"`
+	// FULL CHAIN とクリアランプは、そのランプ以上を達成した譜面数の差分です。
+	FCHPlatinum PlayerDataIntDiff `json:"fch_platinum"`
+	FCHRainbow  PlayerDataIntDiff `json:"fch_rainbow"`
+	Hard        PlayerDataIntDiff `json:"hard"`
+	Brave       PlayerDataIntDiff `json:"brave"`
+	Absolute    PlayerDataIntDiff `json:"absolute"`
+	Catastrophy PlayerDataIntDiff `json:"catastrophy"`
 }
 type PlayerDataStatisticsGroup struct {
 	TotalHighScore   PlayerDataInt64Diff            `json:"total_high_score"`

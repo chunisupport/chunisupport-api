@@ -66,7 +66,13 @@ func toPlayerDataStatisticsGroup(group playerdataresult.StatisticsGroup) dto.Pla
 			MAX: dto.PlayerDataIntDiff(group.RecordStatistics.MAX), SSSPlus: dto.PlayerDataIntDiff(group.RecordStatistics.SSSPlus),
 			SSS: dto.PlayerDataIntDiff(group.RecordStatistics.SSS), SSPlus: dto.PlayerDataIntDiff(group.RecordStatistics.SSPlus),
 			SS: dto.PlayerDataIntDiff(group.RecordStatistics.SS), SPlus: dto.PlayerDataIntDiff(group.RecordStatistics.SPlus),
-			S: dto.PlayerDataIntDiff(group.RecordStatistics.S),
+			S:           dto.PlayerDataIntDiff(group.RecordStatistics.S),
+			FCHPlatinum: dto.PlayerDataIntDiff(group.RecordStatistics.FCHPlatinum),
+			FCHRainbow:  dto.PlayerDataIntDiff(group.RecordStatistics.FCHRainbow),
+			Hard:        dto.PlayerDataIntDiff(group.RecordStatistics.Hard),
+			Brave:       dto.PlayerDataIntDiff(group.RecordStatistics.Brave),
+			Absolute:    dto.PlayerDataIntDiff(group.RecordStatistics.Absolute),
+			Catastrophy: dto.PlayerDataIntDiff(group.RecordStatistics.Catastrophy),
 		},
 	}
 }

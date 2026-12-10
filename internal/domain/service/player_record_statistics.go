@@ -3,7 +3,6 @@ package service
 import (
 	"fmt"
 
-	"github.com/chunisupport/chunisupport-api/internal/domain/constants"
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 )
 
@@ -20,6 +19,43 @@ type RecordAchievementStatistics struct {
 	SS      int
 	SPlus   int
 	S       int
+	LampAchievements
+}
+
+// LampAchievements は FULL CHAIN とクリアランプについて、そのランプ以上を達成した譜面数を表します。
+// GOLD 以上は FCH、CLEAR 以上は CLR が表すため含めません。
+type LampAchievements struct {
+	FCHPlatinum int
+	FCHRainbow  int
+	Hard        int
+	Brave       int
+	Absolute    int
+	Catastrophy int
+}
+
+// Add は1譜面のランプが満たす累積件数に count を掛けて加えます。
+// 保存済みの登録結果では譜面ごとの登録前後のランプ名しか残らないため、登録後を +1、登録前を -1 で加えて増減を求められるようにしています。
+func (a *LampAchievements) Add(clearLamp string, fullChain string, count int) {
+	fullChainRank := fullChainAchievementRanks[fullChain]
+	if fullChainRank >= lampRankSecond {
+		a.FCHPlatinum += count
+	}
+	if fullChainRank >= lampRankThird {
+		a.FCHRainbow += count
+	}
+	clearLampRank := clearLampAchievementRanks[clearLamp]
+	if clearLampRank >= lampRankFirst {
+		a.Hard += count
+	}
+	if clearLampRank >= lampRankSecond {
+		a.Brave += count
+	}
+	if clearLampRank >= lampRankThird {
+		a.Absolute += count
+	}
+	if clearLampRank >= lampRankFourth {
+		a.Catastrophy += count
+	}
 }
 
 // PlayerRecordStatistics は譜面レコードのスコア合計と達成件数を表します。
@@ -88,10 +124,10 @@ func addPlayerRecordStatistics(statistics *PlayerRecordStatistics, score int, cl
 	if clearLamp != "FAILED" {
 		achievements.CLR++
 	}
-	switch fullChain {
-	case "FULL CHAIN GOLD", "FULL CHAIN PLATINUM", constants.FullChainRainbowName:
+	if fullChainAchievementRanks[fullChain] >= lampRankFirst {
 		achievements.FCH++
 	}
+	achievements.LampAchievements.Add(clearLamp, fullChain, 1)
 	if score == playerRecordScoreMax {
 		achievements.MAX++
 	}

@@ -2,6 +2,7 @@ package api_internal
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
 
 	playerdataresult "github.com/chunisupport/chunisupport-api/internal/usecase/playerdataresult"
@@ -51,4 +52,29 @@ func TestToPlayerDataResponse_JSON契約を維持する(t *testing.T) {
 	assert.Contains(t, string(encoded), `"metric_diffs":{"rating":{"before":16.42,"after":16.45,"delta":0.03},"overpower_value":{"before":null,"after":null,"delta":null},"overpower_percent":{"before":76.26789,"after":76.27011,"delta":0.00222}}`)
 	assert.Contains(t, string(encoded), `"changes":[{"record_type":"standard","change_type":"new","idx":"1","before":null,"after":{"score":1000000,"clear_lamp":null,"combo_lamp":null,"full_chain":null}}]`)
 	assert.Contains(t, string(encoded), `"skipped_records":[]`)
+}
+
+func TestToPlayerDataResponse_ランプ別件数を返す(t *testing.T) {
+	// Given
+	group := playerdataresult.StatisticsGroup{RecordStatistics: playerdataresult.RecordStatisticsDiff{
+		FCHPlatinum: playerdataresult.IntDiff{Before: 1, After: 2, Delta: 1},
+		FCHRainbow:  playerdataresult.IntDiff{Before: 0, After: 1, Delta: 1},
+		Hard:        playerdataresult.IntDiff{Before: 5, After: 6, Delta: 1},
+		Brave:       playerdataresult.IntDiff{Before: 4, After: 4, Delta: 0},
+		Absolute:    playerdataresult.IntDiff{Before: 2, After: 3, Delta: 1},
+		Catastrophy: playerdataresult.IntDiff{Before: 0, After: 1, Delta: 1},
+	}}
+
+	// When
+	response := toPlayerDataResponse(&playerdataresult.Result{
+		Statistics: playerdataresult.Statistics{Overall: group, ByDifficulty: map[string]playerdataresult.StatisticsGroup{"WE": group}},
+	})
+
+	// Then
+	encoded, err := json.Marshal(response.Statistics)
+	require.NoError(t, err)
+	lampDiffs := `"fch_platinum":{"before":1,"after":2,"delta":1},"fch_rainbow":{"before":0,"after":1,"delta":1},` +
+		`"hard":{"before":5,"after":6,"delta":1},"brave":{"before":4,"after":4,"delta":0},` +
+		`"absolute":{"before":2,"after":3,"delta":1},"catastrophy":{"before":0,"after":1,"delta":1}`
+	assert.Equal(t, 2, strings.Count(string(encoded), lampDiffs))
 }

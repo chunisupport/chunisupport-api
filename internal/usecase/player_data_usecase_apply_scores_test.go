@@ -1178,6 +1178,32 @@ func TestBuildPlayerDataStatisticsDiff_登録前後の差分を集計する(t *t
 	assert.Len(t, statistics.ByDifficulty, 6)
 }
 
+func TestBuildPlayerDataStatisticsDiff_ランプ別件数の差分を集計する(t *testing.T) {
+	// Given
+	before := service.PlayerRecordStatisticsSnapshot{
+		Overall: service.PlayerRecordStatistics{Achievements: service.RecordAchievementStatistics{
+			LampAchievements: service.LampAchievements{FCHPlatinum: 1, Hard: 3, Brave: 2, Absolute: 1},
+		}},
+	}
+	after := service.PlayerRecordStatisticsSnapshot{
+		Overall: service.PlayerRecordStatistics{Achievements: service.RecordAchievementStatistics{
+			LampAchievements: service.LampAchievements{FCHPlatinum: 2, FCHRainbow: 1, Hard: 3, Brave: 3, Absolute: 1, Catastrophy: 1},
+		}},
+	}
+
+	// When
+	statistics := buildPlayerDataStatisticsDiff(before, after)
+
+	// Then
+	got := statistics.Overall.RecordStatistics
+	assert.Equal(t, api_internal.PlayerDataIntDiff{Before: 1, After: 2, Delta: 1}, got.FCHPlatinum)
+	assert.Equal(t, api_internal.PlayerDataIntDiff{Before: 0, After: 1, Delta: 1}, got.FCHRainbow)
+	assert.Equal(t, api_internal.PlayerDataIntDiff{Before: 3, After: 3, Delta: 0}, got.Hard)
+	assert.Equal(t, api_internal.PlayerDataIntDiff{Before: 2, After: 3, Delta: 1}, got.Brave)
+	assert.Equal(t, api_internal.PlayerDataIntDiff{Before: 1, After: 1, Delta: 0}, got.Absolute)
+	assert.Equal(t, api_internal.PlayerDataIntDiff{Before: 0, After: 1, Delta: 1}, got.Catastrophy)
+}
+
 func TestPlayerDataResult_changesとskippedRecordsは空スライスで返す(t *testing.T) {
 	// Given
 	result := api_internal.PlayerDataResult{

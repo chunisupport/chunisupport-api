@@ -26,11 +26,11 @@ func TestCalculatePlayerRecordStatistics_全体と難易度別に累積集計す
 	// Then
 	require.NoError(t, err)
 	assert.Equal(t, int64(3018999), result.Overall.TotalHighScore)
-	assert.Equal(t, RecordAchievementStatistics{AJ: 1, FC: 2, CLR: 2, FCH: 2, MAX: 1, SSSPlus: 1, SSS: 2, SSPlus: 2, SS: 3, SPlus: 3, S: 3}, result.Overall.Achievements)
+	assert.Equal(t, RecordAchievementStatistics{AJ: 1, FC: 2, CLR: 2, FCH: 2, MAX: 1, SSSPlus: 1, SSS: 2, SSPlus: 2, SS: 3, SPlus: 3, S: 3, LampAchievements: LampAchievements{FCHPlatinum: 1}}, result.Overall.Achievements)
 	assert.Equal(t, int64(1010000), result.ByDifficulty["BASIC"].TotalHighScore)
 	assert.Equal(t, int64(1008999), result.ByDifficulty["MASTER"].TotalHighScore)
 	assert.Equal(t, int64(1009000), result.ByDifficulty["WE"].TotalHighScore)
-	assert.Equal(t, RecordAchievementStatistics{FC: 1, CLR: 1, FCH: 1, SSSPlus: 1, SSS: 1, SSPlus: 1, SS: 1, SPlus: 1, S: 1}, result.ByDifficulty["WE"].Achievements)
+	assert.Equal(t, RecordAchievementStatistics{FC: 1, CLR: 1, FCH: 1, SSSPlus: 1, SSS: 1, SSPlus: 1, SS: 1, SPlus: 1, S: 1, LampAchievements: LampAchievements{Hard: 1}}, result.ByDifficulty["WE"].Achievements)
 	assert.Len(t, result.ByDifficulty, 6)
 	assert.Zero(t, result.ByDifficulty["ADVANCED"].TotalHighScore)
 }
@@ -49,7 +49,65 @@ func TestCalculatePlayerRecordStatistics_鉑から虹に変わってもFCH件数
 	assert.Equal(t, 1, after.Overall.Achievements.FCH)
 	assert.Equal(t, 1, after.ByDifficulty["MASTER"].Achievements.FCH)
 	assert.Equal(t, 1, after.ByDifficulty["WE"].Achievements.FCH)
+	// RAINBOW の件数だけが増え、それ以外の集計は変わらない
+	assert.Equal(t, 1, after.Overall.Achievements.FCHRainbow)
+	after.Overall.Achievements.FCHRainbow = 0
+	for _, group := range []string{"MASTER", "WE"} {
+		stats := after.ByDifficulty[group]
+		assert.Equal(t, 1, stats.Achievements.FCHRainbow)
+		stats.Achievements.FCHRainbow = 0
+		after.ByDifficulty[group] = stats
+	}
 	assert.Equal(t, before, after)
+}
+
+func TestCalculatePlayerRecordStatistics_ランプ別にそのランプ以上の件数を集計する(t *testing.T) {
+	tests := []struct {
+		name string
+		// Given: 1譜面のランプ
+		clearLamp string
+		fullChain string
+		// Then: ランプ別の累積件数
+		expected LampAchievements
+	}{
+		{name: "CLEARとNONEはどのランプにも含めない", clearLamp: "CLEAR", fullChain: "NONE", expected: LampAchievements{}},
+		{name: "HARD", clearLamp: "HARD", fullChain: "NONE", expected: LampAchievements{Hard: 1}},
+		{name: "BRAVEはHARDにも含める", clearLamp: "BRAVE", fullChain: "NONE", expected: LampAchievements{Hard: 1, Brave: 1}},
+		{name: "ABSOLUTEはBRAVEとHARDにも含める", clearLamp: "ABSOLUTE", fullChain: "NONE", expected: LampAchievements{Hard: 1, Brave: 1, Absolute: 1}},
+		{name: "CATASTROPHYはすべてのクリアランプに含める", clearLamp: "CATASTROPHY", fullChain: "NONE", expected: LampAchievements{Hard: 1, Brave: 1, Absolute: 1, Catastrophy: 1}},
+		{name: "FULL CHAIN GOLDはPLATINUM以上に含めない", clearLamp: "FAILED", fullChain: "FULL CHAIN GOLD", expected: LampAchievements{}},
+		{name: "FULL CHAIN PLATINUM", clearLamp: "FAILED", fullChain: "FULL CHAIN PLATINUM", expected: LampAchievements{FCHPlatinum: 1}},
+		{name: "FULL CHAIN RAINBOWはPLATINUM以上にも含める", clearLamp: "FAILED", fullChain: "FULL CHAIN RAINBOW", expected: LampAchievements{FCHPlatinum: 1, FCHRainbow: 1}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Given
+			record := newStatisticsRecord(t, "MASTER", 1000000, tt.clearLamp, "NONE", tt.fullChain)
+			worldsend := newWorldsendStatisticsRecord(t, 1000000, tt.clearLamp, "NONE", tt.fullChain)
+
+			// When
+			result, err := CalculatePlayerRecordStatistics([]*entity.PlayerRecord{record}, []*entity.PlayerWorldsendRecord{worldsend})
+
+			// Then
+			require.NoError(t, err)
+			assert.Equal(t, tt.expected, result.Overall.Achievements.LampAchievements)
+			assert.Equal(t, tt.expected, result.ByDifficulty["MASTER"].Achievements.LampAchievements)
+			assert.Equal(t, tt.expected, result.ByDifficulty["WE"].Achievements.LampAchievements)
+		})
+	}
+}
+
+func TestLampAchievements_Add_負の件数で登録前のランプを差し引く(t *testing.T) {
+	// Given
+	var delta LampAchievements
+
+	// When
+	delta.Add("ABSOLUTE", "FULL CHAIN RAINBOW", 1)
+	delta.Add("HARD", "FULL CHAIN GOLD", -1)
+
+	// Then
+	assert.Equal(t, LampAchievements{FCHPlatinum: 1, FCHRainbow: 1, Brave: 1, Absolute: 1}, delta)
 }
 
 func TestCalculatePlayerRecordStatistics_スコア境界値を集計する(t *testing.T) {
