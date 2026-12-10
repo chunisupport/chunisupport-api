@@ -98,18 +98,6 @@ func TestCalculatePlayerRecordStatistics_ランプ別にそのランプ以上の
 	}
 }
 
-func TestLampAchievements_Add_負の件数で登録前のランプを差し引く(t *testing.T) {
-	// Given
-	var delta LampAchievements
-
-	// When
-	delta.Add("ABSOLUTE", "FULL CHAIN RAINBOW", 1)
-	delta.Add("HARD", "FULL CHAIN GOLD", -1)
-
-	// Then
-	assert.Equal(t, LampAchievements{FCHPlatinum: 1, FCHRainbow: 1, Brave: 1, Absolute: 1}, delta)
-}
-
 func TestCalculatePlayerRecordStatistics_スコア境界値を集計する(t *testing.T) {
 	tests := []struct {
 		name     string

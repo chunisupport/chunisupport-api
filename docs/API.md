@@ -2741,7 +2741,7 @@ curl -X POST \
 
 schema version 1の保存済み結果も取得できますが、`metric_diffs` は含まれません。schema version 2には `rating` と `overpower_value` の差分だけが含まれ、`overpower_percent` はschema version 3から追加されます。
 
-`record_statistics` の `fch_platinum` / `fch_rainbow` / `hard` / `brave` / `absolute` / `catastrophy` はschema version 4から保存されます。schema version 3以前の結果では、保存済みの `changes` から増減だけを計算して `{ "before": null, "after": null, "delta": n }` の形で返します。`changes` が最大100件で切り詰められ、通常譜面またはWORLD'S ENDの `changes` の件数が `counts.standard_records_actually_changed` / `counts.worldsend_records_actually_changed` と一致しない結果や、`changes` を解釈できない結果では、これらの項目を返しません。`changes` には登録時点で削除済みだった楽曲の変更も含まれる場合があるため、補った増減は近似値です。
+`record_statistics` の `fch_platinum` / `fch_rainbow` / `hard` / `brave` / `absolute` / `catastrophy` はschema version 4から保存されます。schema version 3以前の結果には、これらの項目は含まれません。
 
 - **主なエラー**:
   - 401 Unauthorized (`missing_token` / `invalid_token`): Bearerトークン欠如または無効
@@ -7260,14 +7260,8 @@ interface PlayerDataStatistics {
 interface PlayerDataStatisticsGroup {
   total_high_score: PlayerDataNumberDiff;
   record_statistics: Record<'aj' | 'fc' | 'clr' | 'fch' | 'max' | 'sss_plus' | 'sss' | 'ss_plus' | 'ss' | 's_plus' | 's', PlayerDataNumberDiff> &
-    // 最新登録結果APIのschema version 3以前では before / after が null、または項目自体がない
-    Partial<Record<'fch_platinum' | 'fch_rainbow' | 'hard' | 'brave' | 'absolute' | 'catastrophy', PlayerDataNullableNumberDiff>>;
-}
-
-interface PlayerDataNullableNumberDiff {
-  before: number | null;
-  after: number | null;
-  delta: number;
+    // 最新登録結果APIのschema version 3以前では項目自体がない
+    Partial<Record<'fch_platinum' | 'fch_rainbow' | 'hard' | 'brave' | 'absolute' | 'catastrophy', PlayerDataNumberDiff>>;
 }
 
 interface PlayerDataNumberDiff {

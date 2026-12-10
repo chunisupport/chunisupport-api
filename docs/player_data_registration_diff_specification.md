@@ -260,7 +260,7 @@ DBの数値IDはレスポンスに含めない。`profile` のマスタ参照は
 
 最新の保存形式はschema version 4であり、`statistics` の各グループに `fch_platinum`、`fch_rainbow`、`hard`、`brave`、`absolute`、`catastrophy` を含む。schema version 3は `metric_diffs.overpower_percent` を含むがランプ別件数を含まない。schema version 1の保存済み結果も取得可能だが `metric_diffs` は含まれず、schema version 2には `rating` と `overpower_value` の差分だけが含まれる。
 
-schema version 3以前の結果を取得する場合は、保存済みの `changes` のうち通常譜面とWORLD'S ENDの登録前後のランプ名から、ランプ別件数の増減を計算して返す。通常譜面は `overall` と `diff` の難易度へ、WORLD'S ENDは `WE` へ集計し、変化した譜面がないグループは増減0とする。登録前後の件数は保存されていないため `before` と `after` は `null` とする。`changes` は最大100件しか保存されないため、通常譜面またはWORLD'S ENDの `changes` の件数が `counts.standard_records_actually_changed` / `counts.worldsend_records_actually_changed` と一致しない結果と、`changes` を解釈できない結果では、ランプ別件数を補わずにそのまま返す。集計は削除済み楽曲を除くが、`changes` には登録時点で削除済みだった楽曲の変更も含まれる場合があり、登録時点の削除状態は保存されていないため、補った増減は近似値である。
+schema version 3以前の結果は保存された内容のまま返し、ランプ別件数を補わない。
 
 JSONはgzip圧縮して `result_gzip` に保存する。入力の `updated_at` をUTCへ正規化した値を `source_updated_at`、サーバーの登録受付日時を `imported_at`、入力本文のSHA-256を `body_hash` として別カラムにも保存する。
 
