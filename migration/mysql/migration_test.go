@@ -1084,9 +1084,11 @@ func TestAllowDisablingAdditionalSongsDown_止めた追加楽曲を有効へ戻�
 }
 
 func TestRestrictSongBatchDatasourceValuesUp_既存値を正規化してから厳密な制約を付ける(t *testing.T) {
-	// Given: 照合順序が大文字・小文字と末尾の空白を区別しないため、旧制約は MAINFRAME や 'mainframe ' などアプリが復元できない値を許していた
+	// Given: 旧制約は大文字・小文字や末尾の空白、全角文字の違いを区別しない照合順序で比較するため、
+	// MAINFRAME や 'mainframe ' などアプリが復元できない値を許していた。
+	// 旧制約と同じ照合順序で正規値と比較すれば、旧制約を通ったどの値も正規値へ写せる。
 	upSQL := readNormalizedMigrationSQL(t, "000088_restrict_song_batch_datasource_values.up.sql")
-	normalizeSourceType := "UPDATE song_batch_datasources SET source_type = LOWER(RTRIM(source_type)) WHERE source_type COLLATE utf8mb4_0900_bin <> LOWER(RTRIM(source_type));"
+	normalizeSourceType := "UPDATE song_batch_datasources SET source_type = CASE source_type WHEN 'official' THEN 'official' WHEN 'additional_songs' THEN 'additional_songs' WHEN 'st1027' THEN 'st1027' WHEN 'mainframe' THEN 'mainframe' WHEN 'otoge_db' THEN 'otoge_db' END WHERE source_type COLLATE utf8mb4_0900_bin NOT IN ('official', 'additional_songs', 'st1027', 'mainframe', 'otoge_db');"
 	normalizeEnabled := "UPDATE song_batch_datasources SET enabled = TRUE WHERE enabled NOT IN (0, 1);"
 	alterTable := "ALTER TABLE song_batch_datasources"
 

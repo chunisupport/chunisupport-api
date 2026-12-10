@@ -181,6 +181,16 @@ func TestBuildChartConstantResearchSubmission(t *testing.T) {
 			},
 		},
 		{
+			name: "範囲外のスコアを除くと残らない枠の譜面があれば他の枠の譜面も送らない",
+			payload: PlayerDataPayload{
+				ResearchPlayerID: testResearchPlayerID,
+				Scores: PlayerDataScorePayload{Standard: []PlayerDataScoreEntry{
+					researchScoreEntry("20", "MAS", 1000000, "best", 1),
+					researchScoreEntry("10", "MAS", 1010001, "best_candidate", 1),
+				}},
+			},
+		},
+		{
 			name: "スコアが負なら送らない",
 			payload: PlayerDataPayload{
 				ResearchPlayerID: testResearchPlayerID,
