@@ -82,6 +82,7 @@ func TestFirebaseMaintenanceMiddleware_例外経路はメンテナンス中も�
 		{name: "OPTIONS", method: http.MethodOptions, path: "/internal/songs"},
 		{name: "ヘルスチェック", method: http.MethodGet, path: "/healthz"},
 		{name: "状態確認", method: http.MethodGet, path: "/internal/system/status"},
+		{name: "楽曲の更新情報", method: http.MethodGet, path: "/internal/songs/updated-at"},
 		{name: "ログイン", method: http.MethodPost, path: "/internal/auth/login"},
 	}
 
@@ -116,6 +117,8 @@ func TestFirebaseMaintenanceMiddleware_例外経路はメソッド違いでは�
 	}{
 		{name: "ヘルスチェックのPOSTは遮断", method: http.MethodPost, path: "/healthz"},
 		{name: "状態確認のPOSTは遮断", method: http.MethodPost, path: "/internal/system/status"},
+		{name: "楽曲の更新情報のPOSTは遮断", method: http.MethodPost, path: "/internal/songs/updated-at"},
+		{name: "楽曲一覧のGETは遮断", method: http.MethodGet, path: "/internal/songs"},
 		{name: "ログインのGETは遮断", method: http.MethodGet, path: "/internal/auth/login"},
 	}
 
