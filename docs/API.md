@@ -2583,7 +2583,13 @@ curl -X POST \
         "ss_plus": { "before": 450, "after": 451, "delta": 1 },
         "ss": { "before": 700, "after": 701, "delta": 1 },
         "s_plus": { "before": 900, "after": 901, "delta": 1 },
-        "s": { "before": 1050, "after": 1051, "delta": 1 }
+        "s": { "before": 1050, "after": 1051, "delta": 1 },
+        "fch_platinum": { "before": 10, "after": 10, "delta": 0 },
+        "fch_rainbow": { "before": 1, "after": 1, "delta": 0 },
+        "hard": { "before": 800, "after": 801, "delta": 1 },
+        "brave": { "before": 300, "after": 300, "delta": 0 },
+        "absolute": { "before": 90, "after": 90, "delta": 0 },
+        "catastrophy": { "before": 1, "after": 1, "delta": 0 }
       }
     },
     "by_difficulty": {
@@ -2681,7 +2687,7 @@ curl -X POST \
 
 `statistics.overall` は通常譜面の全難易度、`statistics.by_difficulty` は通常難易度別およびWORLD'S ENDの集計です。`by_difficulty` にはデータの有無にかかわらず `BASIC` / `ADVANCED` / `EXPERT` / `MASTER` / `ULTIMA` / `WE` の6キーを返します。`WE` はWORLD'S ENDを表し、`overall` には含まれません。例では通常難易度を簡略化して `BASIC` だけ記載しています。
 
-`total_high_score` は削除済み楽曲を除く対象グループのスコア合計です。`record_statistics` は `aj` / `fc` / `clr` / `fch` / `max` / `sss_plus` / `sss` / `ss_plus` / `ss` / `s_plus` / `s` の累積達成件数です。スコアランクは各ボーダー以上を数え、`s_plus` は990,000点以上、`s` は975,000点以上です。各値は `delta = after - before` で、減少時は負数になります。
+`total_high_score` は削除済み楽曲を除く対象グループのスコア合計です。`record_statistics` は `aj` / `fc` / `clr` / `fch` / `max` / `sss_plus` / `sss` / `ss_plus` / `ss` / `s_plus` / `s` / `fch_platinum` / `fch_rainbow` / `hard` / `brave` / `absolute` / `catastrophy` の累積達成件数です。スコアランクは各ボーダー以上を数え、`s_plus` は990,000点以上、`s` は975,000点以上です。ランプもそのランプ以上を数え、`fch` はFULL CHAIN GOLD以上、`fch_platinum` はFULL CHAIN PLATINUM以上、`fch_rainbow` はFULL CHAIN RAINBOW、`hard` はHARD以上（HARD / BRAVE / ABSOLUTE / CATASTROPHY）、`brave` はBRAVE以上、`absolute` はABSOLUTE以上、`catastrophy` はCATASTROPHYの件数です。各値は `delta = after - before` で、減少時は負数になります。
 
 `metric_diffs.rating` は保存済み全スコアから計算したレート、`metric_diffs.overpower_value` は通常楽曲レコードから再集計したOVER POWER値の差分です。`metric_diffs.overpower_percent` の `before` は更新前OVER POWER値を登録処理時点の `after` と同じ最大OVER POWER合計で割合へ変換した値であり、`delta` は小数点以下5桁で丸めたパーセントポイント差です。初回登録など登録前の値が存在しない場合、`before` と `delta` は `null` になります。
 
@@ -2721,7 +2727,7 @@ curl -X POST \
 
 ```json
 {
-  "schema_version": 3,
+  "schema_version": 4,
   "app_ver": "0.1.0",
   "imported_at": "2026-07-16T12:00:00+09:00",
   "profile": {},
@@ -2734,6 +2740,8 @@ curl -X POST \
 ```
 
 schema version 1の保存済み結果も取得できますが、`metric_diffs` は含まれません。schema version 2には `rating` と `overpower_value` の差分だけが含まれ、`overpower_percent` はschema version 3から追加されます。
+
+`record_statistics` の `fch_platinum` / `fch_rainbow` / `hard` / `brave` / `absolute` / `catastrophy` はschema version 4から保存されます。schema version 3以前の結果では、保存済みの `changes` から増減だけを計算して `{ "before": null, "after": null, "delta": n }` の形で返します。`changes` が最大100件で切り詰められ、通常譜面またはWORLD'S ENDの `changes` の件数が `counts.standard_records_actually_changed` / `counts.worldsend_records_actually_changed` と一致しない結果や、`changes` を解釈できない結果では、これらの項目を返しません。`changes` には登録時点で削除済みだった楽曲の変更も含まれる場合があるため、補った増減は近似値です。
 
 - **主なエラー**:
   - 401 Unauthorized (`missing_token` / `invalid_token`): Bearerトークン欠如または無効
@@ -7251,7 +7259,15 @@ interface PlayerDataStatistics {
 
 interface PlayerDataStatisticsGroup {
   total_high_score: PlayerDataNumberDiff;
-  record_statistics: Record<'aj' | 'fc' | 'clr' | 'fch' | 'max' | 'sss_plus' | 'sss' | 'ss_plus' | 'ss' | 's_plus' | 's', PlayerDataNumberDiff>;
+  record_statistics: Record<'aj' | 'fc' | 'clr' | 'fch' | 'max' | 'sss_plus' | 'sss' | 'ss_plus' | 'ss' | 's_plus' | 's', PlayerDataNumberDiff> &
+    // 最新登録結果APIのschema version 3以前では before / after が null、または項目自体がない
+    Partial<Record<'fch_platinum' | 'fch_rainbow' | 'hard' | 'brave' | 'absolute' | 'catastrophy', PlayerDataNullableNumberDiff>>;
+}
+
+interface PlayerDataNullableNumberDiff {
+  before: number | null;
+  after: number | null;
+  delta: number;
 }
 
 interface PlayerDataNumberDiff {

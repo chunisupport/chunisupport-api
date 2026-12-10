@@ -92,13 +92,15 @@ const (
 	CloudflareCachePurgeRetryBaseDelay          = time.Second
 	CloudflareAPITimeout                        = 15 * time.Second
 	CloudflareAPIResponseMaxBytes               = 1024 * 1024
-	PlayerLatestUpdateSchemaVersion             = 3
+	PlayerLatestUpdateSchemaVersion             = 4
 	PlayerLatestUpdateMinSupportedSchemaVersion = 1
 	PlayerLatestUpdateMetricDiffSchemaVersion   = 2
 	PlayerLatestUpdateOPPercentSchemaVersion    = 3
-	PlayerLatestUpdateMaxPayloadBytes           = 1024 * 1024
-	PlayerUpdateHistoryLimit                    = 5
-	MaintenanceRetryAfterSeconds                = 60
+	// PlayerLatestUpdateLampStatisticsSchemaVersion はランプ別件数（FULL CHAIN PLATINUM 以上など）を保存する最初のバージョンです。
+	PlayerLatestUpdateLampStatisticsSchemaVersion = 4
+	PlayerLatestUpdateMaxPayloadBytes             = 1024 * 1024
+	PlayerUpdateHistoryLimit                      = 5
+	MaintenanceRetryAfterSeconds                  = 60
 	// StatusClientClosedRequest はクライアントが応答前に切断したことを表すステータスです。
 	// net/http に定義がないため、nginx の慣習である 499 を用いてサーバー障害（5xx）と区別します。
 	StatusClientClosedRequest = 499

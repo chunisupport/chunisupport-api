@@ -61,6 +61,13 @@ type RecordStatisticsDiff struct {
 	SS      IntDiff
 	SPlus   IntDiff
 	S       IntDiff
+	// FULL CHAIN とクリアランプは、そのランプ以上を達成した譜面数の差分です。
+	FCHPlatinum IntDiff
+	FCHRainbow  IntDiff
+	Hard        IntDiff
+	Brave       IntDiff
+	Absolute    IntDiff
+	Catastrophy IntDiff
 }
 type StatisticsGroup struct {
 	TotalHighScore   Int64Diff

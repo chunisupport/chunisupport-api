@@ -112,7 +112,13 @@ func buildPlayerDataStatisticsGroupDiff(before service.PlayerRecordStatistics, a
 			MAX: intDiff(before.Achievements.MAX, after.Achievements.MAX), SSSPlus: intDiff(before.Achievements.SSSPlus, after.Achievements.SSSPlus),
 			SSS: intDiff(before.Achievements.SSS, after.Achievements.SSS), SSPlus: intDiff(before.Achievements.SSPlus, after.Achievements.SSPlus),
 			SS: intDiff(before.Achievements.SS, after.Achievements.SS), SPlus: intDiff(before.Achievements.SPlus, after.Achievements.SPlus),
-			S: intDiff(before.Achievements.S, after.Achievements.S),
+			S:           intDiff(before.Achievements.S, after.Achievements.S),
+			FCHPlatinum: intDiff(before.Achievements.FCHPlatinum, after.Achievements.FCHPlatinum),
+			FCHRainbow:  intDiff(before.Achievements.FCHRainbow, after.Achievements.FCHRainbow),
+			Hard:        intDiff(before.Achievements.Hard, after.Achievements.Hard),
+			Brave:       intDiff(before.Achievements.Brave, after.Achievements.Brave),
+			Absolute:    intDiff(before.Achievements.Absolute, after.Achievements.Absolute),
+			Catastrophy: intDiff(before.Achievements.Catastrophy, after.Achievements.Catastrophy),
 		},
 	}
 }

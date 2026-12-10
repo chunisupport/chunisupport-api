@@ -1,6 +1,9 @@
 package service
 
-import "github.com/chunisupport/chunisupport-api/internal/domain/entity"
+import (
+	"github.com/chunisupport/chunisupport-api/internal/domain/constants"
+	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
+)
 
 const (
 	// DifficultyIDBasic はBASIC難易度のマスターIDです。
@@ -28,6 +31,30 @@ const (
 	playerRecordScoreSPlus   = 990000
 	playerRecordScoreS       = 975000
 )
+
+// ランプ統計は「そのランプ以上」の累積件数なので、ランプ名を強さの順位へ変換して比較する。
+const (
+	_ = iota // どのランプ統計にも含めない順位（FAILED・CLEAR、フルチェインなし）
+	lampRankFirst
+	lampRankSecond
+	lampRankThird
+	lampRankFourth
+)
+
+// clearLampAchievementRanks はクリアランプ名を HARD 以上の強さの順位へ変換します。FAILED・CLEAR は含めず順位0として扱います。
+var clearLampAchievementRanks = map[string]int{
+	"HARD":        lampRankFirst,
+	"BRAVE":       lampRankSecond,
+	"ABSOLUTE":    lampRankThird,
+	"CATASTROPHY": lampRankFourth,
+}
+
+// fullChainAchievementRanks はフルチェイン名を GOLD 以上の強さの順位へ変換します。
+var fullChainAchievementRanks = map[string]int{
+	"FULL CHAIN GOLD":              lampRankFirst,
+	"FULL CHAIN PLATINUM":          lampRankSecond,
+	constants.FullChainRainbowName: lampRankThird,
+}
 
 var playerRecordDifficultyNames = [...]string{"BASIC", "ADVANCED", "EXPERT", "MASTER", "ULTIMA"}
 
