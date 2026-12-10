@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"testing"
 
+	"github.com/chunisupport/chunisupport-api/internal/info"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -44,7 +45,7 @@ func TestGoogleSheetsClient_APIキーをヘッダーで送りURLに含めない(
 	require.Len(t, requests, 2)
 	assert.Equal(t, url.Values{"ranges": {"Sheet1", "Sheet 2"}}, requests[1].URL.Query())
 	for _, req := range requests {
-		assert.Equal(t, testGoogleSheetsAPIKey, req.Header.Get("X-Goog-Api-Key"))
+		assert.Equal(t, testGoogleSheetsAPIKey, req.Header.Get(info.GoogleAPIKeyHeader))
 		assert.NotContains(t, req.URL.String(), testGoogleSheetsAPIKey)
 	}
 }

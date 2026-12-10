@@ -53,7 +53,7 @@ func TestPreparedBatchSnapshot_旧版の新曲とベストを排他的に再構�
 		{ID: 2, SongID: 2, DifficultyName: "MASTER", ChartConst: 15},
 		{ID: 3, SongID: 3, DifficultyName: "MASTER", ChartConst: 15},
 	}
-	prepared, err := prepareBatchSnapshot(snapshot, time.Date(2026, 7, 6, 0, 0, 0, 0, jst), jst)
+	prepared, err := prepareBatchSnapshot(context.Background(), snapshot, time.Date(2026, 7, 6, 0, 0, 0, 0, jst), jst)
 	require.NoError(t, err)
 
 	update, _, err := prepared.buildUpdate(repository.PlayerBatchData{
@@ -235,7 +235,7 @@ func TestPreparedBatchSnapshot_現行の壊れた本枠をリリース日で再�
 	snapshot := batchSnapshotForSlotTest(2)
 	currentDate := time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC)
 	snapshot.Songs[1].ReleasedAt = &currentDate
-	prepared, err := prepareBatchSnapshot(snapshot, time.Date(2026, 7, 6, 0, 0, 0, 0, jst), jst)
+	prepared, err := prepareBatchSnapshot(context.Background(), snapshot, time.Date(2026, 7, 6, 0, 0, 0, 0, jst), jst)
 	require.NoError(t, err)
 	data := repository.PlayerBatchData{ID: 1, Records: []repository.PlayerBatchRecord{
 		{ChartID: 1, Score: 1_009_000, SlotName: "best", SlotOrder: new(1)},
@@ -525,7 +525,7 @@ func TestPrepareBatchSnapshot_officialIdxを数値へ変換する(t *testing.T) 
 		{ID: 2, OfficialIndex: "002"},
 	}
 
-	prepared, err := prepareBatchSnapshot(snapshot, time.Date(2026, 7, 6, 0, 0, 0, 0, jst), jst)
+	prepared, err := prepareBatchSnapshot(context.Background(), snapshot, time.Date(2026, 7, 6, 0, 0, 0, 0, jst), jst)
 
 	require.NoError(t, err)
 	assert.Equal(t, uint64(10), prepared.officialIndex[1])
@@ -865,7 +865,7 @@ func preparedBatchSnapshotForSlotTest(t *testing.T, recordCount int) preparedBat
 func preparedBatchSnapshotForCustomSnapshot(t *testing.T, snapshot repository.PlayerDataMasterSnapshot) preparedBatchSnapshot {
 	t.Helper()
 	jst := time.FixedZone("Asia/Tokyo", 9*60*60)
-	prepared, err := prepareBatchSnapshot(snapshot, time.Date(2026, 7, 6, 0, 0, 0, 0, jst), jst)
+	prepared, err := prepareBatchSnapshot(context.Background(), snapshot, time.Date(2026, 7, 6, 0, 0, 0, 0, jst), jst)
 	require.NoError(t, err)
 	return prepared
 }
@@ -889,7 +889,7 @@ func TestPrepareBatchSnapshot_非数値の公式IDがあっても再計算を継
 		{ID: 3, OfficialIndex: "OFF-2"},
 	}
 
-	prepared, err := prepareBatchSnapshot(snapshot, time.Date(2026, 7, 6, 0, 0, 0, 0, jst), jst)
+	prepared, err := prepareBatchSnapshot(context.Background(), snapshot, time.Date(2026, 7, 6, 0, 0, 0, 0, jst), jst)
 
 	require.NoError(t, err)
 	assert.Equal(t, uint64(9_999_999_999), prepared.officialIndex[1])
@@ -904,7 +904,7 @@ func TestPrepareBatchSnapshot_非数値の公式IDを持つ楽曲のIDが負数�
 	snapshot.Songs = []repository.BatchSong{{ID: -1, OfficialIndex: "OFF-1"}}
 
 	// When
-	_, err := prepareBatchSnapshot(snapshot, time.Date(2026, 7, 6, 0, 0, 0, 0, jst), jst)
+	_, err := prepareBatchSnapshot(context.Background(), snapshot, time.Date(2026, 7, 6, 0, 0, 0, 0, jst), jst)
 
 	// Then: 符号なしへの変換前にエラーで止める
 	assert.ErrorContains(t, err, "楽曲IDが負数")
@@ -939,7 +939,7 @@ func TestPrepareBatchSnapshot_マスタ不整合のエラーにDBの数値IDを�
 			snapshot.Charts = tt.charts
 
 			// When
-			_, err := prepareBatchSnapshot(snapshot, time.Date(2026, 7, 6, 0, 0, 0, 0, jst), jst)
+			_, err := prepareBatchSnapshot(context.Background(), snapshot, time.Date(2026, 7, 6, 0, 0, 0, 0, jst), jst)
 
 			// Then
 			require.Error(t, err)

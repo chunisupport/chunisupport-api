@@ -109,8 +109,9 @@ type researchChartKey struct {
 
 // buildChartConstantResearchSubmission は入力の枠情報から送信データを組み立てます。
 // 枠は CHUNITHM-NET の表示そのものなので、DBの定数や計算結果には依存しません。
-// 登録本体と同じく同じ譜面は最後の要素を採用し、本体で保存されない不正な枠やスコアを外部へ送らないよう、
-// スコア範囲・枠の件数上限・順位のいずれかを満たさない場合は送信しません。
+// 登録本体と同じく、範囲外のスコアを除いてから同じ譜面は最後の要素を採用します。
+// 本体で保存されない不正な枠やスコアを外部へ送らないよう、送る枠の譜面のスコアが範囲外の場合や、
+// 枠の順位（件数上限を含む）を満たさない場合は送信しません。
 // 調査用IDがない、送る譜面がない、または検証に失敗した場合は false を返します。
 func buildChartConstantResearchSubmission(payload *PlayerDataPayload) (ChartConstantResearchSubmission, bool) {
 	if !researchPlayerIDPattern.MatchString(payload.ResearchPlayerID) {
@@ -136,6 +137,13 @@ func buildChartConstantResearchSubmission(payload *PlayerDataPayload) (ChartCons
 				slot = name
 			}
 		}
+		if entry.Score < minScoreValue || entry.Score > maxScoreValue {
+			// 本体は枠外の範囲外スコアを読み飛ばすだけなので同じく除き、送る枠の譜面なら送信をやめます。
+			if slot != "" {
+				return ChartConstantResearchSubmission{}, false
+			}
+			continue
+		}
 		researchEntry := researchSlotEntry{
 			chart: ChartConstantResearchChart{Idx: idx, Difficulty: difficulty, Score: entry.Score},
 			slot:  slot,
@@ -155,9 +163,6 @@ func buildChartConstantResearchSubmission(payload *PlayerDataPayload) (ChartCons
 	for _, entry := range entries {
 		if entry.slot == "" {
 			continue
-		}
-		if entry.chart.Score < minScoreValue || entry.chart.Score > maxScoreValue {
-			return ChartConstantResearchSubmission{}, false
 		}
 		// 順位を 1〜上限で重複なしに限るため、枠の件数も上限を超えません。
 		limit, _ := playerDataSlotLimit(entry.slot)

@@ -16,82 +16,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type fakeChartStatsBatchJobRepository struct {
-	beforeSave          func()
-	lastSaveHasDeadline bool
-	mu                  sync.Mutex
-	jobs                map[uuid.UUID]entity.BatchJob
-	limit               int
-	saveErr             error
-}
-
-func newFakeChartStatsBatchJobRepository(jobs ...*entity.BatchJob) *fakeChartStatsBatchJobRepository {
-	repo := &fakeChartStatsBatchJobRepository{jobs: make(map[uuid.UUID]entity.BatchJob)}
-	for _, job := range jobs {
-		repo.jobs[job.ID()] = *job
-	}
-	return repo
-}
-
-func (r *fakeChartStatsBatchJobRepository) Save(ctx context.Context, job *entity.BatchJob) error {
-	if r.beforeSave != nil {
-		r.beforeSave()
-	}
-	_, r.lastSaveHasDeadline = ctx.Deadline()
-	if err := ctx.Err(); err != nil {
-		return err
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.saveErr != nil {
-		return r.saveErr
-	}
-	r.jobs[job.ID()] = *job
-	return nil
-}
-
-func (r *fakeChartStatsBatchJobRepository) FindByID(_ context.Context, id uuid.UUID) (*entity.BatchJob, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	job, ok := r.jobs[id]
-	if !ok {
-		return nil, repository.ErrChartStatsBatchJobNotFound
-	}
-	return &job, nil
-}
-
-func (r *fakeChartStatsBatchJobRepository) FindRunning(context.Context) ([]*entity.BatchJob, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	var running []*entity.BatchJob
-	for _, job := range r.jobs {
-		if job.IsRunning() {
-			running = append(running, &job)
-		}
-	}
-	return running, nil
-}
-
-func (r *fakeChartStatsBatchJobRepository) ListRecent(_ context.Context, limit int) ([]*entity.BatchJob, error) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.limit = limit
-	jobs := make([]*entity.BatchJob, 0, len(r.jobs))
-	for _, job := range r.jobs {
-		jobs = append(jobs, &job)
-	}
-	return jobs, nil
-}
-
-func (r *fakeChartStatsBatchJobRepository) only(t *testing.T) entity.BatchJob {
-	t.Helper()
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	require.Len(t, r.jobs, 1)
-	for _, job := range r.jobs {
-		return job
-	}
-	return entity.BatchJob{}
+func newFakeChartStatsBatchJobRepository(jobs ...*entity.BatchJob) *fakeBatchJobRepository {
+	return newFakeBatchJobRepository(repository.ErrChartStatsBatchJobNotFound, jobs...)
 }
 
 type fakeChartStatsBatchRunner struct {
@@ -132,7 +58,7 @@ func newChartStatsBatchRequester(t *testing.T) entity.BatchJobRequester {
 func newTestChartStatsBatchJobUsecase(
 	backgroundCtx context.Context,
 	lockProvider *fakeSongBatchLockProvider,
-	repo *fakeChartStatsBatchJobRepository,
+	repo *fakeBatchJobRepository,
 	runner *fakeChartStatsBatchRunner,
 ) *ChartStatsBatchJobUsecase {
 	uc := NewChartStatsBatchJobUsecase(backgroundCtx, lockProvider, repo, runner, nil)

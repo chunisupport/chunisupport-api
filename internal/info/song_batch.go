@@ -29,7 +29,7 @@ const (
 	SongBatchDatasourceResponseMaxBytes = 16 * 1024 * 1024
 	// GoogleAPIKeyHeader は Google API へ API キーを渡すヘッダー名です。
 	// URL に含めるとエラー文やログに残るため、クエリパラメータではなくヘッダーで渡します。
-	GoogleAPIKeyHeader = "X-Goog-Api-Key"
+	GoogleAPIKeyHeader = "X-Goog-Api-Key" // #nosec G101 -- 秘密情報ではなくヘッダー名のため
 )
 
 // song-batch が参照する環境変数名です。

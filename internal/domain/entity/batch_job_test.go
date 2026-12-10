@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-var chartStatsBatchJobStartedAt = time.Date(2026, 9, 28, 3, 0, 0, 0, time.UTC)
+var batchJobStartedAt = time.Date(2026, 9, 28, 3, 0, 0, 0, time.UTC)
 
 func TestStartBatchJob(t *testing.T) {
 	requester := BatchJobRequester{UserID: 10, Username: usernametest.New(t, "adminuser")}
@@ -23,12 +23,12 @@ func TestStartBatchJob(t *testing.T) {
 	}{
 		{
 			name:            "CLIから起動したジョブは要求者を持たない",
-			job:             StartBatchJobFromCLI(uuid.NewV4(), chartStatsBatchJobStartedAt),
+			job:             StartBatchJobFromCLI(uuid.NewV4(), batchJobStartedAt),
 			expectedTrigger: BatchJobTriggerCLI,
 		},
 		{
 			name:              "管理画面から起動したジョブは要求者を持つ",
-			job:               StartBatchJobFromAdmin(uuid.NewV4(), requester, chartStatsBatchJobStartedAt),
+			job:               StartBatchJobFromAdmin(uuid.NewV4(), requester, batchJobStartedAt),
 			expectedTrigger:   BatchJobTriggerAdmin,
 			expectedRequester: &requester,
 		},
@@ -41,14 +41,14 @@ func TestStartBatchJob(t *testing.T) {
 			assert.Equal(t, tt.expectedRequester, tt.job.Requester())
 			assert.Equal(t, BatchJobStatusRunning, tt.job.Status())
 			assert.True(t, tt.job.IsRunning())
-			assert.Equal(t, chartStatsBatchJobStartedAt, tt.job.StartedAt())
+			assert.Equal(t, batchJobStartedAt, tt.job.StartedAt())
 			assert.Nil(t, tt.job.FinishedAt())
 		})
 	}
 }
 
 func TestBatchJob_Finish(t *testing.T) {
-	finishedAt := chartStatsBatchJobStartedAt.Add(time.Minute)
+	finishedAt := batchJobStartedAt.Add(time.Minute)
 	tests := []struct {
 		name            string
 		finish          func(job *BatchJob) error
@@ -90,7 +90,7 @@ func TestBatchJob_Finish(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Given
-			job := StartBatchJobFromCLI(uuid.NewV4(), chartStatsBatchJobStartedAt)
+			job := StartBatchJobFromCLI(uuid.NewV4(), batchJobStartedAt)
 
 			// When
 			err := tt.finish(job)
@@ -114,13 +114,13 @@ func TestBatchJob_Finish_エラー(t *testing.T) {
 	}{
 		{
 			name:        "空の失敗理由は記録できない",
-			finish:      func(job *BatchJob) error { return job.Fail(" ", chartStatsBatchJobStartedAt) },
+			finish:      func(job *BatchJob) error { return job.Fail(" ", batchJobStartedAt) },
 			expectedErr: ErrInvalidBatchJob,
 		},
 		{
 			name:        "終了済みのジョブは再度終了できない",
-			prepare:     func(job *BatchJob) { _ = job.Complete(chartStatsBatchJobStartedAt) },
-			finish:      func(job *BatchJob) error { return job.Interrupt("", chartStatsBatchJobStartedAt) },
+			prepare:     func(job *BatchJob) { _ = job.Complete(batchJobStartedAt) },
+			finish:      func(job *BatchJob) error { return job.Interrupt("", batchJobStartedAt) },
 			expectedErr: ErrBatchJobAlreadyFinished,
 		},
 	}
@@ -128,7 +128,7 @@ func TestBatchJob_Finish_エラー(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Given
-			job := StartBatchJobFromCLI(uuid.NewV4(), chartStatsBatchJobStartedAt)
+			job := StartBatchJobFromCLI(uuid.NewV4(), batchJobStartedAt)
 			if tt.prepare != nil {
 				tt.prepare(job)
 			}
@@ -143,7 +143,7 @@ func TestBatchJob_Finish_エラー(t *testing.T) {
 }
 
 func TestReconstructBatchJob(t *testing.T) {
-	finishedAt := chartStatsBatchJobStartedAt.Add(time.Minute)
+	finishedAt := batchJobStartedAt.Add(time.Minute)
 	tests := []struct {
 		name       string
 		trigger    BatchJobTrigger
@@ -162,7 +162,7 @@ func TestReconstructBatchJob(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// When
-			job, err := ReconstructBatchJob(uuid.NewV4(), tt.trigger, nil, tt.status, chartStatsBatchJobStartedAt, tt.finishedAt, "")
+			job, err := ReconstructBatchJob(uuid.NewV4(), tt.trigger, nil, tt.status, batchJobStartedAt, tt.finishedAt, "")
 
 			// Then
 			if tt.wantErr {
