@@ -168,16 +168,6 @@ func toPublicPlayerUpdate(raw json.RawMessage, masters *masterdata.PlayerDataMas
 	if err := json.Unmarshal(raw, &envelope); err != nil {
 		return nil, fmt.Errorf("%w: failed to decode player latest update: %w", ErrInternalError, err)
 	}
-	// schema_version は decodePlayerUpdate で検証済みです。
-	var schemaVersion int
-	if err := json.Unmarshal(envelope["schema_version"], &schemaVersion); err != nil {
-		return nil, fmt.Errorf("%w: player latest update field is invalid: schema_version: %w", ErrInternalError, err)
-	}
-	if schemaVersion < info.PlayerLatestUpdateLampStatisticsSchemaVersion {
-		if err := addLegacyLampStatistics(envelope); err != nil {
-			return nil, err
-		}
-	}
 	var profile map[string]json.RawMessage
 	if err := json.Unmarshal(envelope["profile"], &profile); err != nil || profile == nil {
 		return nil, fmt.Errorf("%w: player latest update field is invalid: profile", ErrInternalError)

@@ -33,28 +33,27 @@ type LampAchievements struct {
 	Catastrophy int
 }
 
-// Add は1譜面のランプが満たす累積件数に count を掛けて加えます。
-// 保存済みの登録結果では譜面ごとの登録前後のランプ名しか残らないため、登録後を +1、登録前を -1 で加えて増減を求められるようにしています。
-func (a *LampAchievements) Add(clearLamp string, fullChain string, count int) {
+// add は1譜面のランプが満たす累積件数を1ずつ加えます。
+func (a *LampAchievements) add(clearLamp string, fullChain string) {
 	fullChainRank := fullChainAchievementRanks[fullChain]
 	if fullChainRank >= lampRankSecond {
-		a.FCHPlatinum += count
+		a.FCHPlatinum++
 	}
 	if fullChainRank >= lampRankThird {
-		a.FCHRainbow += count
+		a.FCHRainbow++
 	}
 	clearLampRank := clearLampAchievementRanks[clearLamp]
 	if clearLampRank >= lampRankFirst {
-		a.Hard += count
+		a.Hard++
 	}
 	if clearLampRank >= lampRankSecond {
-		a.Brave += count
+		a.Brave++
 	}
 	if clearLampRank >= lampRankThird {
-		a.Absolute += count
+		a.Absolute++
 	}
 	if clearLampRank >= lampRankFourth {
-		a.Catastrophy += count
+		a.Catastrophy++
 	}
 }
 
@@ -127,7 +126,7 @@ func addPlayerRecordStatistics(statistics *PlayerRecordStatistics, score int, cl
 	if fullChainAchievementRanks[fullChain] >= lampRankFirst {
 		achievements.FCH++
 	}
-	achievements.LampAchievements.Add(clearLamp, fullChain, 1)
+	achievements.LampAchievements.add(clearLamp, fullChain)
 	if score == playerRecordScoreMax {
 		achievements.MAX++
 	}
