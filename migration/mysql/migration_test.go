@@ -997,7 +997,7 @@ func TestSchemaMySQL_楽曲バッチのデータソース設定テーブルを�
 	assert.Contains(t, schemaSQL, "PRIMARY KEY (`source_type`)")
 	assert.Contains(t, schemaSQL, "CONSTRAINT `fk_song_batch_datasources_updated_by_user` FOREIGN KEY (`updated_by_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL")
 	assert.Contains(t, schemaSQL, "CONSTRAINT `chk_song_batch_datasources_enabled` CHECK ((`enabled` in (0,1)))")
-	assert.Contains(t, schemaSQL, "CONSTRAINT `chk_song_batch_datasources_source_type` CHECK (((`source_type` collate utf8mb4_bin) in (_utf8mb4'official',_utf8mb4'additional_songs',_utf8mb4'st1027',_utf8mb4'mainframe',_utf8mb4'otoge_db')))")
+	assert.Contains(t, schemaSQL, "CONSTRAINT `chk_song_batch_datasources_source_type` CHECK (((`source_type` collate utf8mb4_0900_bin) in (_utf8mb4'official',_utf8mb4'additional_songs',_utf8mb4'st1027',_utf8mb4'mainframe',_utf8mb4'otoge_db')))")
 }
 
 func TestAddScheduledStartToSystemMaintenanceUp_開始予約日時を追加する(t *testing.T) {
@@ -1084,9 +1084,9 @@ func TestAllowDisablingAdditionalSongsDown_止めた追加楽曲を有効へ戻�
 }
 
 func TestRestrictSongBatchDatasourceValuesUp_既存値を正規化してから厳密な制約を付ける(t *testing.T) {
-	// Given: 照合順序が大文字・小文字を区別しないため、旧制約は MAINFRAME などアプリが復元できない値を許していた
+	// Given: 照合順序が大文字・小文字と末尾の空白を区別しないため、旧制約は MAINFRAME や 'mainframe ' などアプリが復元できない値を許していた
 	upSQL := readNormalizedMigrationSQL(t, "000088_restrict_song_batch_datasource_values.up.sql")
-	normalizeSourceType := "UPDATE song_batch_datasources SET source_type = LOWER(source_type) WHERE source_type COLLATE utf8mb4_bin <> LOWER(source_type);"
+	normalizeSourceType := "UPDATE song_batch_datasources SET source_type = LOWER(RTRIM(source_type)) WHERE source_type COLLATE utf8mb4_0900_bin <> LOWER(RTRIM(source_type));"
 	normalizeEnabled := "UPDATE song_batch_datasources SET enabled = TRUE WHERE enabled NOT IN (0, 1);"
 	alterTable := "ALTER TABLE song_batch_datasources"
 
@@ -1101,7 +1101,7 @@ func TestRestrictSongBatchDatasourceValuesUp_既存値を正規化してから�
 	assert.Less(t, sourceTypeIndex, alterIndex)
 	assert.Less(t, enabledIndex, alterIndex)
 	assert.Contains(t, upSQL, "DROP CHECK chk_song_batch_datasources_source_type")
-	assert.Contains(t, upSQL, "ADD CONSTRAINT chk_song_batch_datasources_source_type CHECK (source_type COLLATE utf8mb4_bin IN ('official', 'additional_songs', 'st1027', 'mainframe', 'otoge_db'))")
+	assert.Contains(t, upSQL, "ADD CONSTRAINT chk_song_batch_datasources_source_type CHECK (source_type COLLATE utf8mb4_0900_bin IN ('official', 'additional_songs', 'st1027', 'mainframe', 'otoge_db'))")
 	assert.Contains(t, upSQL, "ADD CONSTRAINT chk_song_batch_datasources_enabled CHECK (enabled IN (0, 1))")
 }
 
