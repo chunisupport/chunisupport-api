@@ -3,7 +3,7 @@
 CHUNITHMの1プレイの流れ、操作、ノーツ、判定、スコア、ランク、ランプ、スキルについてまとめます。
 レーティングやOVER POWERの計算式は [rating_calculation.md](../rating_calculation.md) と [overpower_calculation.md](../overpower_calculation.md) を参照してください。
 
-> 記載内容は2026年10月時点（CHUNITHM Mate稼働中）の情報です。スキルの数値やチケットの価格は、大型アップデートのたびに変わることがあります。
+> 記載内容は2026年12月時点（CHUNITHM Mate PLUS稼働中）の情報です。スキルの数値やチケットの価格は、大型アップデートのたびに変わることがあります。
 
 ---
 
@@ -112,6 +112,8 @@ CHUNITHMの1プレイの流れ、操作、ノーツ、判定、スコア、ラ�
 
 - 店内マッチングで、プレイヤー全員がFULL COMBO以上を取ると「FULL CHAIN」になります。
 - 自分より低い難易度の人がいると金、全員が同じかそれより高い難易度ならプラチナのFULL CHAINになります。
+- Mate PLUSから、FULL CHAINのうえで自分と相手の全員がALL JUSTICEを取ると虹のFULL CHAINになります。Mateの時点で鉑のFULL CHAINかつALL JUSTICEだった譜面は、Mate PLUSへの更新で虹に変わりました。
+- このプロジェクトでは、虹を `FULL CHAIN RAINBOW` として扱います。公式側で虹に変わった記録は、利用者がスコアを取り直すと反映されます。
 
 ### クリアランプ（クリアマーク）
 
@@ -178,3 +180,4 @@ CHUNITHMの1プレイの流れ、操作、ノーツ、判定、スコア、ラ�
 - [『CHUNITHM NEW』で追加される新機能について](https://info-chunithm.sega.jp/1098/)（FAST/LATE表示）
 - [5/11(木) CHUNITHM SUN PLUSの新要素まとめ！](https://info-chunithm.sega.jp/4836/)（クリアマーク）
 - [CHUNITHM VERSE情報まとめ - CHUNITHM攻略Wiki](https://wikiwiki.jp/chunithmwiki/CHUNITHM%20VERSE%E6%83%85%E5%A0%B1%E3%81%BE%E3%81%A8%E3%82%81)（真・限界突破の証のクリアマーク）
+- [12/10(木) CHUNITHMのバージョンアップにともなうお知らせ](https://info-chunithm.sega.jp/13218/)（Mate PLUSの虹FULL CHAIN、2026年12月10日に参照）
