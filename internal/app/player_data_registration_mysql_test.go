@@ -223,6 +223,7 @@ func TestPlayerDataRegistrationMySQL_全件取得1回でDB再取得版と一致�
 	secondPayload := &usecase.PlayerDataPayload{
 		Name:         "テストプレイヤー",
 		Level:        51,
+		Possession:   "kiwami",
 		Rating:       new(16.2),
 		Overpower:    usecase.PlayerDataOverpowerPayload{Value: new(120.0), Percentage: new(1.2)},
 		UpdatedAt:    secondUpdatedAt.Format(time.RFC3339),
@@ -248,6 +249,10 @@ func TestPlayerDataRegistrationMySQL_全件取得1回でDB再取得版と一致�
 	countingRecordRepo.findByPlayerIDCalls = 0
 	secondResult, err := uc.Register(ctx, user, secondPayload, "hash-second")
 	require.NoError(t, err)
+	assert.Equal(t, "kiwami", secondResult.Profile.Possession)
+	savedPlayer, err := playerRepo.FindByID(ctx, db, secondResult.PlayerID)
+	require.NoError(t, err)
+	assert.Equal(t, 6, savedPlayer.PossessionID)
 	assert.Equal(t, 1, countingRecordRepo.findByPlayerIDCalls, "2回目登録で通常譜面の全件取得は1回であること")
 	verifyMatchesDB(t, secondResult.PlayerID, afterFirstStats, secondResult)
 }

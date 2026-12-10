@@ -106,6 +106,7 @@ ADMINまたはEDITORとしてメンテナンス中のアクセスを許可され
 - すべての `OPTIONS` リクエスト
 - `GET /healthz`
 - `GET /internal/system/status`
+- `GET /internal/songs/updated-at`
 - `POST /internal/auth/login`
 
 未登録のパスは、メンテナンス中も `404 Not Found` を返す。`POST /internal/auth/signup` は例外ではなく、メンテナンス中はスタッフ以外に `503 Service Unavailable` を返す。

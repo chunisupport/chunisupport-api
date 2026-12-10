@@ -116,7 +116,7 @@ func shouldBypassMaintenanceGate(c *echo.Context) bool {
 		return true
 	}
 
-	return (method == http.MethodGet && (path == "/healthz" || path == "/internal/system/status")) ||
+	return (method == http.MethodGet && (path == "/healthz" || path == "/internal/system/status" || path == "/internal/songs/updated-at")) ||
 		(method == http.MethodPost && path == "/internal/auth/login")
 }
 

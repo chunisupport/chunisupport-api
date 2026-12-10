@@ -173,6 +173,7 @@ ADMIN / EDITORの判定は、`/internal` と `/` ではFirebase IDトークン�
 - すべての `OPTIONS` リクエスト
 - `GET /healthz`
 - `GET /internal/system/status`
+- `GET /internal/songs/updated-at`
 - `POST /internal/auth/login`
 
 `POST /internal/auth/signup` は例外ではなく、メンテナンス中はスタッフ以外に `503 maintenance_mode` を返します。未登録パスはメンテナンス中も `404 not_found` を返します。
@@ -1761,7 +1762,7 @@ Firebase Bearer Token（必須）
 }
 ```
 
-`username` とアカウントの存在は公開情報です。数値の内部ユーザーIDはレスポンスおよび操作パスへ公開しません。`overpower_value` はOVER POWER値、`possession` はポゼッション名（`"normal"` / `"silver"` / `"gold"` / `"platina"` / `"rainbow"`）です。DBの数値IDは返しません。プレイヤーデータ未連携の場合、プレイヤー由来の項目（`player_level`、`player_name`、`rating`、`overpower_value`、`possession`）はすべて `null` です。
+`username` とアカウントの存在は公開情報です。数値の内部ユーザーIDはレスポンスおよび操作パスへ公開しません。`overpower_value` はOVER POWER値、`possession` はポゼッション名（`"normal"` / `"silver"` / `"gold"` / `"platina"` / `"rainbow"` / `"kiwami"`）です。DBの数値IDは返しません。プレイヤーデータ未連携の場合、プレイヤー由来の項目（`player_level`、`player_name`、`rating`、`overpower_value`、`possession`）はすべて `null` です。
 未承認の送受信申請では、非公開ユーザーのプレイヤー由来の項目をすべて `null` とし、公開ユーザーの概要だけを表示できます。承認済みフレンドは非公開設定でも概要を返します。
 
 ### GET `/internal/friends`
@@ -2451,7 +2452,7 @@ curl -X POST \
 | `overpower.percentage` | number | ✓ | CHUNITHM-NETに表示された公式OP%（`players.official_overpower_percent` に保存。通常譜面スコアから再計算する `overpower_percent` とは別管理） |
 | `class_emblem.medal_class` | string | ✓ | クラスエンブレム（0埋め2桁） |
 | `class_emblem.base_class` | string | ✓ | クラスエンブレムベース（0埋め2桁） |
-| `possession` | string | | ポゼッション（`normal`、`silver`、`gold`、`platina`、`rainbow`）。省略時は`normal` |
+| `possession` | string | | ポゼッション（`normal`、`silver`、`gold`、`platina`、`rainbow`、`kiwami`）。省略時は`normal` |
 | `team` | object \| null | | 所属チーム。チーム未所属の場合は省略または`null` |
 | `team.name` | string | | チーム名 |
 | `team.color` | string | | チームカラー |
@@ -2670,7 +2671,7 @@ curl -X POST \
 | ---------- | -- | ---- |
 | `app_ver` | string | リクエストのアプリバージョン |
 | `imported_at` | string | インポート実行日時 (ISO8601) |
-| `profile` | object | 登録後のプレイヤープロフィール情報。マスタ参照は名称で返し、DBの数値ID（プレイヤーID・マスタID）は含みません。`class_emblem` / `class_emblem_base` はマスタ名（`"1"`〜`"5"`、`"inf"`）で、未設定または解決できない場合は `null` です。`possession` はポゼッション名（`"normal"` / `"silver"` / `"gold"` / `"platina"` / `"rainbow"`）です |
+| `profile` | object | 登録後のプレイヤープロフィール情報。マスタ参照は名称で返し、DBの数値ID（プレイヤーID・マスタID）は含みません。`class_emblem` / `class_emblem_base` はマスタ名（`"1"`〜`"5"`、`"inf"`）で、未設定または解決できない場合は `null` です。`possession` はポゼッション名（`"normal"` / `"silver"` / `"gold"` / `"platina"` / `"rainbow"` / `"kiwami"`）です |
 | `summary` | object | プレイヤーサマリー情報 |
 | `metric_diffs` | object | 計算レート、OVER POWER値、OP%の登録前後差分。各項目は `before` / `after` / `delta` を含みます |
 | `statistics` | object | 通常譜面とWORLD'S ENDの登録前後集計。全体と難易度別の `before` / `after` / `delta` を含みます |
@@ -3475,7 +3476,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 
 ### GET `/internal/users/:username`
 - **クラスエンブレム**: `player.class_emblem` / `player.class_emblem_base` はマスタ名（`"1"`〜`"5"`、`"inf"`）を文字列で返します。未設定または解決できない場合は `null` です。内部APIの `PlayerDTO` に数値IDの2項目は含まれません。プロフィールのみの取得と各 `view` でも同じ形式です。
-- **ポゼッション**: `player.possession` はポゼッション名（`"normal"` / `"silver"` / `"gold"` / `"platina"` / `"rainbow"`）を文字列で返します。DBの数値IDである `possession_id` は返しません。
+- **ポゼッション**: `player.possession` はポゼッション名（`"normal"` / `"silver"` / `"gold"` / `"platina"` / `"rainbow"` / `"kiwami"`）を文字列で返します。DBの数値IDである `possession_id` は返しません。
 - **認証**: Firebase Bearer (任意)
 - **レートリミット**: 認証なしは1分60回/IP
 - **パスパラメータ**: `username` - 対象ユーザーのユーザー名
@@ -3998,6 +3999,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 
 ### GET `/internal/songs/updated-at`
 - **認証**: Firebase Bearer (任意)
+- **メンテナンスゲート**: 例外。メンテナンス中も認証なしで取得できます。
 - **レートリミット**: 認証なしで1分間60回/IP
 - **レスポンス**: 楽曲データ（`songs`, `charts`, `worldsend_charts`）の `updated_at` の最大値と、楽曲データの変更世代 `revision` を返します。楽曲情報キャッシュの更新判定には `revision` を使用してください。
 - 楽曲データの変更は、短い遅延の後に反映される場合があります。反映のタイミングは[楽曲カタログキャッシュ](master_data_preload_policy.md#楽曲カタログキャッシュ)を参照してください。
@@ -5628,7 +5630,8 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
     { "id": 2, "name": "silver" },
     { "id": 3, "name": "gold" },
     { "id": 4, "name": "platina" },
-    { "id": 5, "name": "rainbow" }
+    { "id": 5, "name": "rainbow" },
+    { "id": 6, "name": "kiwami" }
   ]
 }
 ```
@@ -6292,7 +6295,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 
 ### GET `/v1/users/:username`
 - **クラスエンブレム**: `player.class_emblem` / `player.class_emblem_base` はマスタ名（`"1"`〜`"5"`、`"inf"`）を文字列で返します。未設定または解決できない場合は `null` です。互換性のため `player.class_emblem_id` / `player.class_emblem_base_id` も数値または `null` で返します。
-- **ポゼッション**: `player.possession` はポゼッション名（`"normal"` / `"silver"` / `"gold"` / `"platina"` / `"rainbow"`）を文字列で返します。互換性のため `player.possession_id`（1: normal、2: silver、3: gold、4: platina、5: rainbow）も返します。新規利用では名称のフィールドを参照してください。
+- **ポゼッション**: `player.possession` はポゼッション名（`"normal"` / `"silver"` / `"gold"` / `"platina"` / `"rainbow"` / `"kiwami"`）を文字列で返します。互換性のため `player.possession_id`（1: normal、2: silver、3: gold、4: platina、5: rainbow、6: kiwami）も返します。新規利用では名称のフィールドを参照してください。
 - **認証**: APIトークン必須
 - **概要**: 指定されたユーザーのプロファイルとスコアレコードを取得します。非公開設定のユーザーは本人（APIトークンの所有者）または承認済みフレンド以外 404 を返します。プレイヤー未連携の場合は `200 OK` で `player` と `records` が `null` になります。
 - `player.rating` は保存済みスコアから算出した `calculated_player_rating` です。入力データの公式RATINGではありません。
@@ -7088,7 +7091,7 @@ interface PlayerDTO {
 }
 
 // ポゼッション名。DBの数値IDは公開しない
-type PossessionName = 'normal' | 'silver' | 'gold' | 'platina' | 'rainbow';
+type PossessionName = 'normal' | 'silver' | 'gold' | 'platina' | 'rainbow' | 'kiwami';
 
 // 外部API v1 のプレイヤー情報。後方互換のため数値IDも返す
 interface V1PlayerDTO extends PlayerDTO {
