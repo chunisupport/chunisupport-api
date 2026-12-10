@@ -6,9 +6,9 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 )
 
-// ChartStatsBatchJobDTO は譜面統計バッチジョブの状態です。
+// BatchJobDTO は実行条件を取らないバッチ（譜面統計・プレイヤーデータ再計算）のジョブの状態です。
 // 要求者は内部のユーザーIDではなくユーザー名で返します。
-type ChartStatsBatchJobDTO struct {
+type BatchJobDTO struct {
 	ID           string     `json:"id"`
 	Trigger      string     `json:"trigger"`
 	RequestedBy  *string    `json:"requested_by"`
@@ -18,14 +18,14 @@ type ChartStatsBatchJobDTO struct {
 	ErrorMessage *string    `json:"error_message"`
 }
 
-// ChartStatsBatchJobListDTO は譜面統計バッチジョブの履歴です。
-type ChartStatsBatchJobListDTO struct {
-	Jobs []*ChartStatsBatchJobDTO `json:"jobs"`
+// BatchJobListDTO はバッチジョブの履歴です。
+type BatchJobListDTO struct {
+	Jobs []*BatchJobDTO `json:"jobs"`
 }
 
-// ToChartStatsBatchJobDTO はジョブをレスポンス形式へ変換します。
-func ToChartStatsBatchJobDTO(job *entity.ChartStatsBatchJob) *ChartStatsBatchJobDTO {
-	result := &ChartStatsBatchJobDTO{
+// ToBatchJobDTO はジョブをレスポンス形式へ変換します。
+func ToBatchJobDTO(job *entity.BatchJob) *BatchJobDTO {
+	result := &BatchJobDTO{
 		ID:         job.ID().String(),
 		Trigger:    string(job.Trigger()),
 		Status:     string(job.Status()),
@@ -42,11 +42,11 @@ func ToChartStatsBatchJobDTO(job *entity.ChartStatsBatchJob) *ChartStatsBatchJob
 	return result
 }
 
-// ToChartStatsBatchJobListDTO はジョブ一覧をレスポンス形式へ変換します。
-func ToChartStatsBatchJobListDTO(jobs []*entity.ChartStatsBatchJob) *ChartStatsBatchJobListDTO {
-	dtos := make([]*ChartStatsBatchJobDTO, len(jobs))
+// ToBatchJobListDTO はジョブ一覧をレスポンス形式へ変換します。
+func ToBatchJobListDTO(jobs []*entity.BatchJob) *BatchJobListDTO {
+	dtos := make([]*BatchJobDTO, len(jobs))
 	for i, job := range jobs {
-		dtos[i] = ToChartStatsBatchJobDTO(job)
+		dtos[i] = ToBatchJobDTO(job)
 	}
-	return &ChartStatsBatchJobListDTO{Jobs: dtos}
+	return &BatchJobListDTO{Jobs: dtos}
 }

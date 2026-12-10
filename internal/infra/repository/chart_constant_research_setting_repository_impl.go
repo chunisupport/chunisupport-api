@@ -39,30 +39,12 @@ func (r *chartConstantResearchSettingRepository) Find(ctx context.Context) (*ent
 // 値が変わらない更新では影響行数が0になるため、行の存在を確かめてから不在を判定します。
 func (r *chartConstantResearchSettingRepository) Save(ctx context.Context, setting *entity.ChartConstantResearchSetting) error {
 	model := models.FromChartConstantResearchSettingEntity(setting)
-	result, err := r.db.ExecContext(ctx, `
+	return updateExistingRow(ctx, r.db, `
 UPDATE chart_constant_research_setting
 SET enabled = ?, updated_by_user_id = ?, updated_at = ?
 WHERE id = ?
-`, model.Enabled, model.UpdatedByUserID, model.UpdatedAt, model.ID)
-	if err != nil {
-		return err
-	}
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if affected > 0 {
-		return nil
-	}
-
-	var exists int
-	if err := r.db.GetContext(ctx, &exists, `SELECT COUNT(*) FROM chart_constant_research_setting WHERE id = ?`, model.ID); err != nil {
-		return err
-	}
-	if exists == 0 {
-		return domainrepo.ErrChartConstantResearchSettingNotFound
-	}
-	return nil
+`, []any{model.Enabled, model.UpdatedByUserID, model.UpdatedAt, model.ID},
+		"chart_constant_research_setting", "id", model.ID, domainrepo.ErrChartConstantResearchSettingNotFound)
 }
 
 var _ domainrepo.ChartConstantResearchSettingRepository = (*chartConstantResearchSettingRepository)(nil)

@@ -209,10 +209,16 @@ func (s *songUsecaseImpl) UpdateSongs(ctx context.Context, requests []*UpdateSon
 	}
 
 	if err := s.tm.Transactional(ctx, func(tx repository.Executor) error {
-		if err := s.applyNewCharts(ctx, tx, updates); err != nil {
+		if !slices.ContainsFunc(updates, func(update *repository.SongUpdate) bool {
+			return update.NewChart != nil
+		}) {
+			return s.songRepo.UpdateSongs(ctx, tx, updates)
+		}
+		lockedSongs, err := s.applyNewCharts(ctx, tx, updates)
+		if err != nil {
 			return err
 		}
-		return s.songRepo.UpdateSongs(ctx, tx, updates)
+		return s.songRepo.UpdateLockedSongs(ctx, tx, lockedSongs, updates)
 	}); err != nil {
 		// リクエスト内の display_id 重複は入力ミスなので 400 として扱えるよう包みます。
 		if errors.Is(err, repository.ErrDuplicateDisplayID) {
@@ -225,20 +231,15 @@ func (s *songUsecaseImpl) UpdateSongs(ctx context.Context, requests []*UpdateSon
 }
 
 // applyNewCharts は追加を含む一括編集で、曲をまとめてロックしてから集約に譜面を追加します。
-func (s *songUsecaseImpl) applyNewCharts(ctx context.Context, tx repository.Executor, updates []*repository.SongUpdate) error {
-	if !slices.ContainsFunc(updates, func(update *repository.SongUpdate) bool {
-		return update.NewChart != nil
-	}) {
-		return nil
-	}
-
+// ロック取得した楽曲は、更新時に同じクエリを再実行しないよう呼び出し側へ返します。
+func (s *songUsecaseImpl) applyNewCharts(ctx context.Context, tx repository.Executor, updates []*repository.SongUpdate) ([]*entity.Song, error) {
 	// 一括更新と同じ対象を同じ順番でロックし、同時に追加・編集してもロック順を逆転させません。
 	displayIDs := make([]string, 0, len(updates))
 	seen := make(map[string]bool, len(updates))
 	for _, update := range updates {
 		id := update.Song.DisplayID
 		if seen[id] {
-			return repository.ErrDuplicateDisplayID
+			return nil, repository.ErrDuplicateDisplayID
 		}
 		seen[id] = true
 		displayIDs = append(displayIDs, id)
@@ -246,7 +247,7 @@ func (s *songUsecaseImpl) applyNewCharts(ctx context.Context, tx repository.Exec
 
 	songs, err := s.songRepo.FindByDisplayIDsForChange(ctx, tx, displayIDs)
 	if err != nil {
-		return err
+		return nil, err
 	}
 	byID := make(map[string]*entity.Song, len(songs))
 	for _, song := range songs {
@@ -255,18 +256,18 @@ func (s *songUsecaseImpl) applyNewCharts(ctx context.Context, tx repository.Exec
 	for _, update := range updates {
 		song := byID[update.Song.DisplayID]
 		if song == nil {
-			return fmt.Errorf("%w: song with display_id '%s' not found", repository.ErrSongNotFound, update.Song.DisplayID)
+			return nil, fmt.Errorf("%w: song with display_id '%s' not found", repository.ErrSongNotFound, update.Song.DisplayID)
 		}
 		if update.NewChart != nil {
 			if err := song.AddUltimaChart(update.NewChart); err != nil {
 				if errors.Is(err, entity.ErrSongInactive) {
-					return repository.ErrSongNotFound
+					return nil, repository.ErrSongNotFound
 				}
-				return err
+				return nil, err
 			}
 		}
 	}
-	return nil
+	return songs, nil
 }
 
 // UpdateChartConstant は公式IDと難易度の先頭3文字を使って既存譜面の定数を更新します。

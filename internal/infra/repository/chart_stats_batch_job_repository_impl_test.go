@@ -33,22 +33,22 @@ var chartStatsBatchJobRepoStartedAt = time.Date(2026, 9, 28, 3, 0, 0, 0, time.UT
 
 func TestChartStatsBatchJobRepository_SaveAndFindByID(t *testing.T) {
 	finishedAt := chartStatsBatchJobRepoStartedAt.Add(5 * time.Minute)
-	requester := entity.ChartStatsBatchJobRequester{UserID: 10, Username: usernametest.New(t, "adminuser")}
+	requester := entity.BatchJobRequester{UserID: 10, Username: usernametest.New(t, "adminuser")}
 
 	tests := []struct {
 		name   string
-		newJob func() *entity.ChartStatsBatchJob
+		newJob func() *entity.BatchJob
 	}{
 		{
 			name: "CLIから開始した実行中のジョブを保存して取得できる",
-			newJob: func() *entity.ChartStatsBatchJob {
-				return entity.StartChartStatsBatchJobFromCLI(uuid.NewV4(), chartStatsBatchJobRepoStartedAt)
+			newJob: func() *entity.BatchJob {
+				return entity.StartBatchJobFromCLI(uuid.NewV4(), chartStatsBatchJobRepoStartedAt)
 			},
 		},
 		{
 			name: "管理画面から開始して失敗したジョブを要求者付きで取得できる",
-			newJob: func() *entity.ChartStatsBatchJob {
-				job := entity.StartChartStatsBatchJobFromAdmin(uuid.NewV4(), requester, chartStatsBatchJobRepoStartedAt)
+			newJob: func() *entity.BatchJob {
+				job := entity.StartBatchJobFromAdmin(uuid.NewV4(), requester, chartStatsBatchJobRepoStartedAt)
 				require.NoError(t, job.Fail("replace chart stats: deadlock", finishedAt))
 				return job
 			},
@@ -77,7 +77,7 @@ func TestChartStatsBatchJobRepository_Save_既存ジョブを更新する(t *tes
 	// Given
 	db := setupChartStatsBatchJobRepositoryDB(t)
 	repo := NewChartStatsBatchJobRepository(db)
-	job := entity.StartChartStatsBatchJobFromCLI(uuid.NewV4(), chartStatsBatchJobRepoStartedAt)
+	job := entity.StartBatchJobFromCLI(uuid.NewV4(), chartStatsBatchJobRepoStartedAt)
 	require.NoError(t, repo.Save(context.Background(), job))
 	require.NoError(t, job.Complete(chartStatsBatchJobRepoStartedAt.Add(time.Minute)))
 
@@ -88,7 +88,7 @@ func TestChartStatsBatchJobRepository_Save_既存ジョブを更新する(t *tes
 	require.NoError(t, err)
 	found, err := repo.FindByID(context.Background(), job.ID())
 	require.NoError(t, err)
-	assert.Equal(t, entity.ChartStatsBatchJobStatusSucceeded, found.Status())
+	assert.Equal(t, entity.BatchJobStatusSucceeded, found.Status())
 	var count int
 	require.NoError(t, db.Get(&count, `SELECT COUNT(*) FROM chart_stats_batch_jobs`))
 	assert.Equal(t, 1, count)
@@ -99,11 +99,11 @@ func TestChartStatsBatchJobRepository_Save_終了済みのジョブは上書き�
 	db := setupChartStatsBatchJobRepositoryDB(t)
 	repo := NewChartStatsBatchJobRepository(db)
 	id := uuid.NewV4()
-	orphan := entity.StartChartStatsBatchJobFromCLI(id, chartStatsBatchJobRepoStartedAt)
+	orphan := entity.StartBatchJobFromCLI(id, chartStatsBatchJobRepoStartedAt)
 	require.NoError(t, repo.Save(context.Background(), orphan))
 	require.NoError(t, orphan.Interrupt("", chartStatsBatchJobRepoStartedAt.Add(time.Hour)))
 	require.NoError(t, repo.Save(context.Background(), orphan))
-	late := entity.StartChartStatsBatchJobFromCLI(id, chartStatsBatchJobRepoStartedAt)
+	late := entity.StartBatchJobFromCLI(id, chartStatsBatchJobRepoStartedAt)
 	require.NoError(t, late.Complete(chartStatsBatchJobRepoStartedAt.Add(2*time.Hour)))
 
 	// When: ロックを失った元のプロセスが後から成功を記録しようとする
@@ -113,7 +113,7 @@ func TestChartStatsBatchJobRepository_Save_終了済みのジョブは上書き�
 	assert.Error(t, err)
 	found, err := repo.FindByID(context.Background(), id)
 	require.NoError(t, err)
-	assert.Equal(t, entity.ChartStatsBatchJobStatusInterrupted, found.Status())
+	assert.Equal(t, entity.BatchJobStatusInterrupted, found.Status())
 }
 
 func TestChartStatsBatchJobRepository_Save_上限を超えた古いジョブを削除する(t *testing.T) {
@@ -123,14 +123,14 @@ func TestChartStatsBatchJobRepository_Save_上限を超えた古いジョブを�
 	var oldestID uuid.UUID
 	for i := range info.ChartStatsBatchJobHistoryLimit {
 		startedAt := chartStatsBatchJobRepoStartedAt.Add(time.Duration(i) * time.Hour)
-		job := entity.StartChartStatsBatchJobFromCLI(uuid.NewV4(), startedAt)
+		job := entity.StartBatchJobFromCLI(uuid.NewV4(), startedAt)
 		require.NoError(t, job.Complete(startedAt.Add(time.Minute)))
 		require.NoError(t, repo.Save(context.Background(), job))
 		if i == 0 {
 			oldestID = job.ID()
 		}
 	}
-	newest := entity.StartChartStatsBatchJobFromCLI(uuid.NewV4(), chartStatsBatchJobRepoStartedAt.Add(time.Duration(info.ChartStatsBatchJobHistoryLimit)*time.Hour))
+	newest := entity.StartBatchJobFromCLI(uuid.NewV4(), chartStatsBatchJobRepoStartedAt.Add(time.Duration(info.ChartStatsBatchJobHistoryLimit)*time.Hour))
 
 	// When
 	err := repo.Save(context.Background(), newest)
@@ -162,8 +162,8 @@ func TestChartStatsBatchJobRepository_FindRunning(t *testing.T) {
 	// Given
 	db := setupChartStatsBatchJobRepositoryDB(t)
 	repo := NewChartStatsBatchJobRepository(db)
-	running := entity.StartChartStatsBatchJobFromCLI(uuid.NewV4(), chartStatsBatchJobRepoStartedAt)
-	finished := entity.StartChartStatsBatchJobFromCLI(uuid.NewV4(), chartStatsBatchJobRepoStartedAt)
+	running := entity.StartBatchJobFromCLI(uuid.NewV4(), chartStatsBatchJobRepoStartedAt)
+	finished := entity.StartBatchJobFromCLI(uuid.NewV4(), chartStatsBatchJobRepoStartedAt)
 	require.NoError(t, finished.Complete(chartStatsBatchJobRepoStartedAt.Add(time.Minute)))
 	require.NoError(t, repo.Save(context.Background(), running))
 	require.NoError(t, repo.Save(context.Background(), finished))
@@ -183,7 +183,7 @@ func TestChartStatsBatchJobRepository_ListRecent_開始日時の新しい順に�
 	repo := NewChartStatsBatchJobRepository(db)
 	var ids []uuid.UUID
 	for i := range 3 {
-		job := entity.StartChartStatsBatchJobFromCLI(uuid.NewV4(), chartStatsBatchJobRepoStartedAt.Add(time.Duration(i)*time.Hour))
+		job := entity.StartBatchJobFromCLI(uuid.NewV4(), chartStatsBatchJobRepoStartedAt.Add(time.Duration(i)*time.Hour))
 		require.NoError(t, repo.Save(context.Background(), job))
 		ids = append(ids, job.ID())
 	}
@@ -202,8 +202,8 @@ func TestChartStatsBatchJobRepository_要求者が削除された場合は要求
 	// Given
 	db := setupChartStatsBatchJobRepositoryDB(t)
 	repo := NewChartStatsBatchJobRepository(db)
-	requester := entity.ChartStatsBatchJobRequester{UserID: 10, Username: usernametest.New(t, "adminuser")}
-	job := entity.StartChartStatsBatchJobFromAdmin(uuid.NewV4(), requester, chartStatsBatchJobRepoStartedAt)
+	requester := entity.BatchJobRequester{UserID: 10, Username: usernametest.New(t, "adminuser")}
+	job := entity.StartBatchJobFromAdmin(uuid.NewV4(), requester, chartStatsBatchJobRepoStartedAt)
 	require.NoError(t, repo.Save(context.Background(), job))
 	// MySQL の ON DELETE SET NULL 相当
 	_, err := db.Exec(`UPDATE chart_stats_batch_jobs SET requested_by_user_id = NULL`)
@@ -214,6 +214,6 @@ func TestChartStatsBatchJobRepository_要求者が削除された場合は要求
 
 	// Then
 	require.NoError(t, err)
-	assert.Equal(t, entity.ChartStatsBatchJobTriggerAdmin, found.Trigger())
+	assert.Equal(t, entity.BatchJobTriggerAdmin, found.Trigger())
 	assert.Nil(t, found.Requester())
 }

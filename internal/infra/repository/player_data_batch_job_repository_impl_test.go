@@ -33,22 +33,22 @@ var playerDataBatchJobRepoStartedAt = time.Date(2026, 9, 28, 3, 0, 0, 0, time.UT
 
 func TestPlayerDataBatchJobRepository_SaveAndFindByID(t *testing.T) {
 	finishedAt := playerDataBatchJobRepoStartedAt.Add(5 * time.Minute)
-	requester := entity.PlayerDataBatchJobRequester{UserID: 10, Username: usernametest.New(t, "adminuser")}
+	requester := entity.BatchJobRequester{UserID: 10, Username: usernametest.New(t, "adminuser")}
 
 	tests := []struct {
 		name   string
-		newJob func() *entity.PlayerDataBatchJob
+		newJob func() *entity.BatchJob
 	}{
 		{
 			name: "CLIから開始した実行中のジョブを保存して取得できる",
-			newJob: func() *entity.PlayerDataBatchJob {
-				return entity.StartPlayerDataBatchJobFromCLI(uuid.NewV4(), playerDataBatchJobRepoStartedAt)
+			newJob: func() *entity.BatchJob {
+				return entity.StartBatchJobFromCLI(uuid.NewV4(), playerDataBatchJobRepoStartedAt)
 			},
 		},
 		{
 			name: "管理画面から開始して失敗したジョブを要求者付きで取得できる",
-			newJob: func() *entity.PlayerDataBatchJob {
-				job := entity.StartPlayerDataBatchJobFromAdmin(uuid.NewV4(), requester, playerDataBatchJobRepoStartedAt)
+			newJob: func() *entity.BatchJob {
+				job := entity.StartBatchJobFromAdmin(uuid.NewV4(), requester, playerDataBatchJobRepoStartedAt)
 				require.NoError(t, job.Fail("update player: deadlock", finishedAt))
 				return job
 			},
@@ -77,7 +77,7 @@ func TestPlayerDataBatchJobRepository_Save_既存ジョブを更新する(t *tes
 	// Given
 	db := setupPlayerDataBatchJobRepositoryDB(t)
 	repo := NewPlayerDataBatchJobRepository(db)
-	job := entity.StartPlayerDataBatchJobFromCLI(uuid.NewV4(), playerDataBatchJobRepoStartedAt)
+	job := entity.StartBatchJobFromCLI(uuid.NewV4(), playerDataBatchJobRepoStartedAt)
 	require.NoError(t, repo.Save(context.Background(), job))
 	require.NoError(t, job.Complete(playerDataBatchJobRepoStartedAt.Add(time.Minute)))
 
@@ -88,7 +88,7 @@ func TestPlayerDataBatchJobRepository_Save_既存ジョブを更新する(t *tes
 	require.NoError(t, err)
 	found, err := repo.FindByID(context.Background(), job.ID())
 	require.NoError(t, err)
-	assert.Equal(t, entity.PlayerDataBatchJobStatusSucceeded, found.Status())
+	assert.Equal(t, entity.BatchJobStatusSucceeded, found.Status())
 	var count int
 	require.NoError(t, db.Get(&count, `SELECT COUNT(*) FROM player_data_batch_jobs`))
 	assert.Equal(t, 1, count)
@@ -99,11 +99,11 @@ func TestPlayerDataBatchJobRepository_Save_終了済みのジョブは上書き�
 	db := setupPlayerDataBatchJobRepositoryDB(t)
 	repo := NewPlayerDataBatchJobRepository(db)
 	id := uuid.NewV4()
-	orphan := entity.StartPlayerDataBatchJobFromCLI(id, playerDataBatchJobRepoStartedAt)
+	orphan := entity.StartBatchJobFromCLI(id, playerDataBatchJobRepoStartedAt)
 	require.NoError(t, repo.Save(context.Background(), orphan))
 	require.NoError(t, orphan.Interrupt("", playerDataBatchJobRepoStartedAt.Add(time.Hour)))
 	require.NoError(t, repo.Save(context.Background(), orphan))
-	late := entity.StartPlayerDataBatchJobFromCLI(id, playerDataBatchJobRepoStartedAt)
+	late := entity.StartBatchJobFromCLI(id, playerDataBatchJobRepoStartedAt)
 	require.NoError(t, late.Complete(playerDataBatchJobRepoStartedAt.Add(2*time.Hour)))
 
 	// When: ロックを失った元のプロセスが後から成功を記録しようとする
@@ -113,7 +113,7 @@ func TestPlayerDataBatchJobRepository_Save_終了済みのジョブは上書き�
 	assert.Error(t, err)
 	found, err := repo.FindByID(context.Background(), id)
 	require.NoError(t, err)
-	assert.Equal(t, entity.PlayerDataBatchJobStatusInterrupted, found.Status())
+	assert.Equal(t, entity.BatchJobStatusInterrupted, found.Status())
 }
 
 func TestPlayerDataBatchJobRepository_Save_上限を超えた古いジョブを削除する(t *testing.T) {
@@ -123,14 +123,14 @@ func TestPlayerDataBatchJobRepository_Save_上限を超えた古いジョブを�
 	var oldestID uuid.UUID
 	for i := range info.PlayerDataBatchJobHistoryLimit {
 		startedAt := playerDataBatchJobRepoStartedAt.Add(time.Duration(i) * time.Hour)
-		job := entity.StartPlayerDataBatchJobFromCLI(uuid.NewV4(), startedAt)
+		job := entity.StartBatchJobFromCLI(uuid.NewV4(), startedAt)
 		require.NoError(t, job.Complete(startedAt.Add(time.Minute)))
 		require.NoError(t, repo.Save(context.Background(), job))
 		if i == 0 {
 			oldestID = job.ID()
 		}
 	}
-	newest := entity.StartPlayerDataBatchJobFromCLI(uuid.NewV4(), playerDataBatchJobRepoStartedAt.Add(time.Duration(info.PlayerDataBatchJobHistoryLimit)*time.Hour))
+	newest := entity.StartBatchJobFromCLI(uuid.NewV4(), playerDataBatchJobRepoStartedAt.Add(time.Duration(info.PlayerDataBatchJobHistoryLimit)*time.Hour))
 
 	// When
 	err := repo.Save(context.Background(), newest)
@@ -162,8 +162,8 @@ func TestPlayerDataBatchJobRepository_FindRunning(t *testing.T) {
 	// Given
 	db := setupPlayerDataBatchJobRepositoryDB(t)
 	repo := NewPlayerDataBatchJobRepository(db)
-	running := entity.StartPlayerDataBatchJobFromCLI(uuid.NewV4(), playerDataBatchJobRepoStartedAt)
-	finished := entity.StartPlayerDataBatchJobFromCLI(uuid.NewV4(), playerDataBatchJobRepoStartedAt)
+	running := entity.StartBatchJobFromCLI(uuid.NewV4(), playerDataBatchJobRepoStartedAt)
+	finished := entity.StartBatchJobFromCLI(uuid.NewV4(), playerDataBatchJobRepoStartedAt)
 	require.NoError(t, finished.Complete(playerDataBatchJobRepoStartedAt.Add(time.Minute)))
 	require.NoError(t, repo.Save(context.Background(), running))
 	require.NoError(t, repo.Save(context.Background(), finished))
@@ -183,7 +183,7 @@ func TestPlayerDataBatchJobRepository_ListRecent_開始日時の新しい順に�
 	repo := NewPlayerDataBatchJobRepository(db)
 	var ids []uuid.UUID
 	for i := range 3 {
-		job := entity.StartPlayerDataBatchJobFromCLI(uuid.NewV4(), playerDataBatchJobRepoStartedAt.Add(time.Duration(i)*time.Hour))
+		job := entity.StartBatchJobFromCLI(uuid.NewV4(), playerDataBatchJobRepoStartedAt.Add(time.Duration(i)*time.Hour))
 		require.NoError(t, repo.Save(context.Background(), job))
 		ids = append(ids, job.ID())
 	}
@@ -202,8 +202,8 @@ func TestPlayerDataBatchJobRepository_要求者が削除された場合は要求
 	// Given
 	db := setupPlayerDataBatchJobRepositoryDB(t)
 	repo := NewPlayerDataBatchJobRepository(db)
-	requester := entity.PlayerDataBatchJobRequester{UserID: 10, Username: usernametest.New(t, "adminuser")}
-	job := entity.StartPlayerDataBatchJobFromAdmin(uuid.NewV4(), requester, playerDataBatchJobRepoStartedAt)
+	requester := entity.BatchJobRequester{UserID: 10, Username: usernametest.New(t, "adminuser")}
+	job := entity.StartBatchJobFromAdmin(uuid.NewV4(), requester, playerDataBatchJobRepoStartedAt)
 	require.NoError(t, repo.Save(context.Background(), job))
 	// MySQL の ON DELETE SET NULL 相当
 	_, err := db.Exec(`UPDATE player_data_batch_jobs SET requested_by_user_id = NULL`)
@@ -214,6 +214,6 @@ func TestPlayerDataBatchJobRepository_要求者が削除された場合は要求
 
 	// Then
 	require.NoError(t, err)
-	assert.Equal(t, entity.PlayerDataBatchJobTriggerAdmin, found.Trigger())
+	assert.Equal(t, entity.BatchJobTriggerAdmin, found.Trigger())
 	assert.Nil(t, found.Requester())
 }

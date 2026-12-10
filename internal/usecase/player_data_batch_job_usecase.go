@@ -30,7 +30,7 @@ type PlayerDataBatchRunner interface {
 // 楽曲の削除・復活などのマスタ変更を、日次の定期実行を待たずに反映できるようにするためのものです。
 // ジョブのライフサイクル（ロック・記録・受付停止）は batchJobLifecycle に任せ、プレイヤーデータ再計算バッチ固有の実行内容だけを持ちます。
 type PlayerDataBatchJobUsecase struct {
-	*batchJobLifecycle[*entity.PlayerDataBatchJob, PlayerDataBatchResult]
+	*batchJobLifecycle[*entity.BatchJob, PlayerDataBatchResult]
 
 	runner PlayerDataBatchRunner
 }
@@ -40,11 +40,11 @@ type PlayerDataBatchJobUsecase struct {
 func NewPlayerDataBatchJobUsecase(
 	backgroundCtx context.Context,
 	lockProvider repository.BatchLockProvider,
-	jobRepo repository.PlayerDataBatchJobRepository,
+	jobRepo repository.BatchJobRepository,
 	runner PlayerDataBatchRunner,
 ) *PlayerDataBatchJobUsecase {
 	u := &PlayerDataBatchJobUsecase{runner: runner}
-	u.batchJobLifecycle = newBatchJobLifecycle(backgroundCtx, lockProvider, jobRepo, batchJobSpec[*entity.PlayerDataBatchJob, PlayerDataBatchResult]{
+	u.batchJobLifecycle = newBatchJobLifecycle(backgroundCtx, lockProvider, jobRepo, batchJobSpec[*entity.BatchJob, PlayerDataBatchResult]{
 		label:             "プレイヤーデータ再計算バッチ",
 		lockName:          info.PlayerDataBatchLockName,
 		historyLimit:      info.PlayerDataBatchJobHistoryLimit,
@@ -52,25 +52,25 @@ func NewPlayerDataBatchJobUsecase(
 		errAlreadyRunning: ErrPlayerDataBatchAlreadyRunning,
 		errInvalidJobID:   ErrInvalidPlayerDataBatchJobID,
 		errUnavailable:    ErrPlayerDataBatchUnavailable,
-		logAttrs: func(job *entity.PlayerDataBatchJob) []any {
+		logAttrs: func(job *entity.BatchJob) []any {
 			return []any{"job_id", job.ID(), "trigger", job.Trigger()}
 		},
 		execute: u.execute,
-		interruptOrphan: func(job *entity.PlayerDataBatchJob, finishedAt time.Time) error {
+		interruptOrphan: func(job *entity.BatchJob, finishedAt time.Time) error {
 			return job.Interrupt("", finishedAt)
 		},
-		complete: func(job *entity.PlayerDataBatchJob, _ PlayerDataBatchResult, finishedAt time.Time) error {
+		complete: func(job *entity.BatchJob, _ PlayerDataBatchResult, finishedAt time.Time) error {
 			return job.Complete(finishedAt)
 		},
 		// キャンセルと同時に別のエラーで失敗した可能性もあるため、エラー内容を中断の理由として残す
-		interrupt: func(job *entity.PlayerDataBatchJob, _ PlayerDataBatchResult, execErr error, finishedAt time.Time) error {
+		interrupt: func(job *entity.BatchJob, _ PlayerDataBatchResult, execErr error, finishedAt time.Time) error {
 			return job.Interrupt(execErr.Error(), finishedAt)
 		},
-		fail: func(job *entity.PlayerDataBatchJob, _ PlayerDataBatchResult, execErr error, finishedAt time.Time) error {
+		fail: func(job *entity.BatchJob, _ PlayerDataBatchResult, execErr error, finishedAt time.Time) error {
 			return job.Fail(execErr.Error(), finishedAt)
 		},
 		// 件数は成否にかかわらず execute で記録するため、ここでは所要時間だけを残す
-		completedLogAttrs: func(job *entity.PlayerDataBatchJob, _ PlayerDataBatchResult, finishedAt time.Time) []any {
+		completedLogAttrs: func(job *entity.BatchJob, _ PlayerDataBatchResult, finishedAt time.Time) []any {
 			return []any{"elapsed", finishedAt.Sub(job.StartedAt()).String()}
 		},
 	})
@@ -80,20 +80,20 @@ func NewPlayerDataBatchJobUsecase(
 // RunFromCLI は CLI からプレイヤーデータ再計算バッチを同期実行します。
 // 別のプレイヤーデータ再計算バッチが実行中の場合は実行せず acquired=false を返します。
 func (u *PlayerDataBatchJobUsecase) RunFromCLI(ctx context.Context) (acquired bool, err error) {
-	return u.runFromCLI(ctx, func(id uuid.UUID, startedAt time.Time) *entity.PlayerDataBatchJob {
-		return entity.StartPlayerDataBatchJobFromCLI(id, startedAt)
+	return u.runFromCLI(ctx, func(id uuid.UUID, startedAt time.Time) *entity.BatchJob {
+		return entity.StartBatchJobFromCLI(id, startedAt)
 	})
 }
 
 // StartFromAdmin は管理画面からの実行要求を受け付け、バックグラウンドでプレイヤーデータ再計算バッチを実行します。
 // 全プレイヤーの再計算には時間がかかるため、ジョブを記録した時点で呼び出し元へ返し、結果は履歴から確認させます。
-func (u *PlayerDataBatchJobUsecase) StartFromAdmin(ctx context.Context, requester entity.PlayerDataBatchJobRequester) (*entity.PlayerDataBatchJob, error) {
+func (u *PlayerDataBatchJobUsecase) StartFromAdmin(ctx context.Context, requester entity.BatchJobRequester) (*entity.BatchJob, error) {
 	return u.startFromAdmin(ctx,
-		func(id uuid.UUID, startedAt time.Time) *entity.PlayerDataBatchJob {
-			return entity.StartPlayerDataBatchJobFromAdmin(id, requester, startedAt)
+		func(id uuid.UUID, startedAt time.Time) *entity.BatchJob {
+			return entity.StartBatchJobFromAdmin(id, requester, startedAt)
 		},
 		// バックグラウンド処理がジョブを更新するため、呼び出し元には開始時点の複製を返す
-		func(job *entity.PlayerDataBatchJob) *entity.PlayerDataBatchJob {
+		func(job *entity.BatchJob) *entity.BatchJob {
 			started := *job
 			return &started
 		},
@@ -102,7 +102,7 @@ func (u *PlayerDataBatchJobUsecase) StartFromAdmin(ctx context.Context, requeste
 
 // execute はプレイヤーデータ再計算バッチを実行します。
 // 失敗や中断でも処理済みのプレイヤーは確定しているため、成否にかかわらず件数をログに残します。
-func (u *PlayerDataBatchJobUsecase) execute(ctx context.Context, _ *entity.PlayerDataBatchJob, logger *slog.Logger) (PlayerDataBatchResult, error) {
+func (u *PlayerDataBatchJobUsecase) execute(ctx context.Context, _ *entity.BatchJob, logger *slog.Logger) (PlayerDataBatchResult, error) {
 	logger.Info("プレイヤーデータ再計算バッチを開始します")
 	result, err := u.runner.Execute(ctx)
 	logger.Info("プレイヤーデータ再計算バッチの処理件数",

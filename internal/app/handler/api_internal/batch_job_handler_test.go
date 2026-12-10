@@ -20,29 +20,29 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-type chartStatsBatchJobUsecaseStub struct {
+type batchJobUsecaseStub struct {
 	startCalls int
-	requester  entity.ChartStatsBatchJobRequester
+	requester  entity.BatchJobRequester
 	startErr   error
-	jobs       []*entity.ChartStatsBatchJob
+	jobs       []*entity.BatchJob
 	getID      string
 	getErr     error
 }
 
-func (s *chartStatsBatchJobUsecaseStub) StartFromAdmin(_ context.Context, requester entity.ChartStatsBatchJobRequester) (*entity.ChartStatsBatchJob, error) {
+func (s *batchJobUsecaseStub) StartFromAdmin(_ context.Context, requester entity.BatchJobRequester) (*entity.BatchJob, error) {
 	s.startCalls++
 	s.requester = requester
 	if s.startErr != nil {
 		return nil, s.startErr
 	}
-	return entity.StartChartStatsBatchJobFromAdmin(uuid.NewV4(), requester, chartStatsBatchHandlerStartedAt), nil
+	return entity.StartBatchJobFromAdmin(uuid.NewV4(), requester, batchJobHandlerStartedAt), nil
 }
 
-func (s *chartStatsBatchJobUsecaseStub) List(context.Context) ([]*entity.ChartStatsBatchJob, error) {
+func (s *batchJobUsecaseStub) List(context.Context) ([]*entity.BatchJob, error) {
 	return s.jobs, nil
 }
 
-func (s *chartStatsBatchJobUsecaseStub) Get(_ context.Context, id string) (*entity.ChartStatsBatchJob, error) {
+func (s *batchJobUsecaseStub) Get(_ context.Context, id string) (*entity.BatchJob, error) {
 	s.getID = id
 	if s.getErr != nil {
 		return nil, s.getErr
@@ -50,9 +50,9 @@ func (s *chartStatsBatchJobUsecaseStub) Get(_ context.Context, id string) (*enti
 	return s.jobs[0], nil
 }
 
-var chartStatsBatchHandlerStartedAt = time.Date(2026, 9, 28, 3, 0, 0, 0, time.UTC)
+var batchJobHandlerStartedAt = time.Date(2026, 9, 28, 3, 0, 0, 0, time.UTC)
 
-func newChartStatsBatchHandlerContext(t *testing.T, method, target string) (*echo.Context, *httptest.ResponseRecorder) {
+func newBatchJobHandlerContext(t *testing.T, method, target string) (*echo.Context, *httptest.ResponseRecorder) {
 	t.Helper()
 	e := echo.New()
 	req := httptest.NewRequestWithContext(context.Background(), method, target, nil)
@@ -62,11 +62,11 @@ func newChartStatsBatchHandlerContext(t *testing.T, method, target string) (*ech
 	return c, rec
 }
 
-func TestChartStatsBatchHandler_Start_管理者の実行要求を受け付ける(t *testing.T) {
+func TestBatchJobHandler_Start_管理者の実行要求を受け付ける(t *testing.T) {
 	// Given
-	stub := &chartStatsBatchJobUsecaseStub{}
-	handler := NewChartStatsBatchHandler(stub)
-	c, rec := newChartStatsBatchHandlerContext(t, http.MethodPost, "/internal/admin/chart-stats-batch/jobs")
+	stub := &batchJobUsecaseStub{}
+	handler := NewBatchJobHandler(stub)
+	c, rec := newBatchJobHandlerContext(t, http.MethodPost, "/internal/admin/chart-stats-batch/jobs")
 
 	// When
 	err := handler.Start(c)
@@ -75,9 +75,9 @@ func TestChartStatsBatchHandler_Start_管理者の実行要求を受け付ける
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusAccepted, rec.Code)
 	assert.Equal(t, "no-store", rec.Header().Get(echo.HeaderCacheControl))
-	assert.Equal(t, entity.ChartStatsBatchJobRequester{UserID: 42, Username: usernametest.New(t, "adminuser")}, stub.requester)
+	assert.Equal(t, entity.BatchJobRequester{UserID: 42, Username: usernametest.New(t, "adminuser")}, stub.requester)
 
-	var response internaldto.ChartStatsBatchJobDTO
+	var response internaldto.BatchJobDTO
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &response))
 	assert.Equal(t, "ADMIN", response.Trigger)
 	require.NotNil(t, response.RequestedBy)
@@ -90,7 +90,7 @@ func TestChartStatsBatchHandler_Start_管理者の実行要求を受け付ける
 	assert.NotContains(t, rec.Body.String(), "user_id")
 }
 
-func TestChartStatsBatchHandler_Start_エラー(t *testing.T) {
+func TestBatchJobHandler_Start_エラー(t *testing.T) {
 	tests := []struct {
 		name           string
 		startErr       error
@@ -114,9 +114,9 @@ func TestChartStatsBatchHandler_Start_エラー(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Given
-			stub := &chartStatsBatchJobUsecaseStub{startErr: tt.startErr}
-			handler := NewChartStatsBatchHandler(stub)
-			c, _ := newChartStatsBatchHandlerContext(t, http.MethodPost, "/internal/admin/chart-stats-batch/jobs")
+			stub := &batchJobUsecaseStub{startErr: tt.startErr}
+			handler := NewBatchJobHandler(stub)
+			c, _ := newBatchJobHandlerContext(t, http.MethodPost, "/internal/admin/chart-stats-batch/jobs")
 
 			// When
 			err := handler.Start(c)
@@ -130,12 +130,12 @@ func TestChartStatsBatchHandler_Start_エラー(t *testing.T) {
 	}
 }
 
-func TestChartStatsBatchHandler_List(t *testing.T) {
+func TestBatchJobHandler_List(t *testing.T) {
 	// Given
-	finished := entity.StartChartStatsBatchJobFromCLI(uuid.NewV4(), chartStatsBatchHandlerStartedAt)
-	require.NoError(t, finished.Fail("replace chart stats: deadlock", chartStatsBatchHandlerStartedAt.Add(time.Minute)))
-	handler := NewChartStatsBatchHandler(&chartStatsBatchJobUsecaseStub{jobs: []*entity.ChartStatsBatchJob{finished}})
-	c, rec := newChartStatsBatchHandlerContext(t, http.MethodGet, "/internal/admin/chart-stats-batch/jobs")
+	finished := entity.StartBatchJobFromCLI(uuid.NewV4(), batchJobHandlerStartedAt)
+	require.NoError(t, finished.Fail("replace chart stats: deadlock", batchJobHandlerStartedAt.Add(time.Minute)))
+	handler := NewBatchJobHandler(&batchJobUsecaseStub{jobs: []*entity.BatchJob{finished}})
+	c, rec := newBatchJobHandlerContext(t, http.MethodGet, "/internal/admin/chart-stats-batch/jobs")
 
 	// When
 	err := handler.List(c)
@@ -144,7 +144,7 @@ func TestChartStatsBatchHandler_List(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, rec.Code)
 	assert.Equal(t, "no-store", rec.Header().Get(echo.HeaderCacheControl))
-	var response internaldto.ChartStatsBatchJobListDTO
+	var response internaldto.BatchJobListDTO
 	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &response))
 	require.Len(t, response.Jobs, 1)
 	job := response.Jobs[0]
@@ -157,10 +157,10 @@ func TestChartStatsBatchHandler_List(t *testing.T) {
 	require.NotNil(t, job.FinishedAt)
 }
 
-func TestChartStatsBatchHandler_Get(t *testing.T) {
+func TestBatchJobHandler_Get(t *testing.T) {
 	// ジョブIDは固定値にし、レスポンス全体を文字列リテラルと比較できるようにする。
 	jobID := uuid.MustParse("0199a1b2-c3d4-4e5f-8a9b-0c1d2e3f4a5b")
-	job := entity.StartChartStatsBatchJobFromCLI(jobID, chartStatsBatchHandlerStartedAt)
+	job := entity.StartBatchJobFromCLI(jobID, batchJobHandlerStartedAt)
 
 	tests := []struct {
 		name           string
@@ -176,9 +176,9 @@ func TestChartStatsBatchHandler_Get(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Given
-			stub := &chartStatsBatchJobUsecaseStub{jobs: []*entity.ChartStatsBatchJob{job}, getErr: tt.getErr}
-			handler := NewChartStatsBatchHandler(stub)
-			c, rec := newChartStatsBatchHandlerContext(t, http.MethodGet, "/internal/admin/chart-stats-batch/jobs/"+job.ID().String())
+			stub := &batchJobUsecaseStub{jobs: []*entity.BatchJob{job}, getErr: tt.getErr}
+			handler := NewBatchJobHandler(stub)
+			c, rec := newBatchJobHandlerContext(t, http.MethodGet, "/internal/admin/chart-stats-batch/jobs/"+job.ID().String())
 			c.SetPathValues(echo.PathValues{{Name: "id", Value: job.ID().String()}})
 
 			// When

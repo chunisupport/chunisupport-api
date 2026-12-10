@@ -59,12 +59,15 @@ func sheetProvider(sourceType string) Provider {
 	}
 }
 
+// requireNonEmptyEnv は必須の環境変数を前後の空白を除いて返します。
+// CRLF 改行の .env などで末尾に \r が混ざっても URL や API キーを壊さないよう、空白を除いた値を使います。
 func requireNonEmptyEnv(key string) (string, error) {
 	value, ok := os.LookupEnv(key)
 	if !ok {
 		return "", fmt.Errorf("%s environment variable not set", key)
 	}
-	if strings.TrimSpace(value) == "" {
+	value = strings.TrimSpace(value)
+	if value == "" {
 		return "", fmt.Errorf("%s environment variable must not be empty", key)
 	}
 	return value, nil

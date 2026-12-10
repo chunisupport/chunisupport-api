@@ -65,13 +65,13 @@ func RestoreSongBatchDatasource(sourceType songbatch.DataSourceType, enabled boo
 }
 
 // Update は利用の有無と取得先、変更した管理者・日時を記録します。
-// 未設定の追加楽曲シートを止めるために、無効化時は未設定のまま保存できます。
+// 不要なデータソースを取得先の入力なしで止められるよう、無効化時は未設定のまま保存できます。
 func (d *SongBatchDatasource) Update(enabled bool, location string, updaterUserID int, now time.Time) error {
 	if !enabled && !d.Type.CanBeDisabled() {
 		return ErrSongBatchDatasourceCannotBeDisabled
 	}
-	keepAdditionalSongsLocationUnset := d.Type == songbatch.DataSourceAdditionalSongs && !enabled && d.Location == "" && location == ""
-	if !keepAdditionalSongsLocationUnset {
+	keepLocationUnset := !enabled && d.Location == "" && location == ""
+	if !keepLocationUnset {
 		if err := validateSongBatchDatasourceLocation(d.Type, location); err != nil {
 			return err
 		}

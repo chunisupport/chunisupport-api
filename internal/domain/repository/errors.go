@@ -107,6 +107,9 @@ var (
 	ErrSongBatchScheduleSettingNotFound = errors.New("song batch schedule setting not found")
 	// ErrSongBatchDatasourceNotFound は楽曲バッチのデータソース設定の行が存在しない場合に返されます。
 	ErrSongBatchDatasourceNotFound = errors.New("song batch datasource not found")
+	// ErrSongBatchDatasourceCorrupted は保存済みのデータソース設定を復元できない場合に返されます。
+	// 手動SQLなどによるDB側の異常のため、入力値の検証エラーとは区別します。
+	ErrSongBatchDatasourceCorrupted = errors.New("song batch datasource is corrupted")
 
 	// ErrSongBatchJobNotFound は楽曲バッチジョブが見つからない場合に返されます。
 	ErrSongBatchJobNotFound = errors.New("song batch job not found")

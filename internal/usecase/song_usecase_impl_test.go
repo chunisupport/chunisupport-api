@@ -220,6 +220,10 @@ func (m *MockSongRepository) UpdateSongs(ctx context.Context, exec repository.Ex
 	return args.Error(0)
 }
 
+func (m *MockSongRepository) UpdateLockedSongs(ctx context.Context, exec repository.Executor, lockedSongs []*entity.Song, updates []*repository.SongUpdate) error {
+	return m.Called(ctx, exec, lockedSongs, updates).Error(0)
+}
+
 type MockPlayerFavoriteSongRepository struct {
 	mock.Mock
 }

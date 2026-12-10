@@ -504,26 +504,48 @@ func (r *songRepository) UpdateSongs(ctx context.Context, exec repository.Execut
 	if len(updates) == 0 {
 		return nil
 	}
-
-	songs := make([]*entity.Song, 0, len(updates))
-	for i, update := range updates {
-		if update == nil || update.Song == nil {
-			return fmt.Errorf("updates[%d].song is nil", i)
-		}
-		songs = append(songs, update.Song)
-	}
-
-	// 重複display_idは後続のCASE WHEN構築で先出現側が暗黙適用されるため事前に弾く
-	displayIDs, err := collectUniqueDisplayIDs(songs)
+	songs, displayIDs, err := songUpdateTargets(updates)
 	if err != nil {
 		return err
 	}
-
 	existingSongs, err := r.FindByDisplayIDsForChange(ctx, exec, displayIDs)
 	if err != nil {
 		return fmt.Errorf("failed to find songs by display IDs: %w", err)
 	}
+	return r.updateLockedSongs(ctx, exec, updates, songs, displayIDs, existingSongs)
+}
 
+// UpdateLockedSongs は呼び出し側が FindByDisplayIDsForChange でロック・取得した楽曲を使い、再取得せずに一括更新します。
+func (r *songRepository) UpdateLockedSongs(ctx context.Context, exec repository.Executor, lockedSongs []*entity.Song, updates []*repository.SongUpdate) error {
+	if len(updates) == 0 {
+		return nil
+	}
+	songs, displayIDs, err := songUpdateTargets(updates)
+	if err != nil {
+		return err
+	}
+	return r.updateLockedSongs(ctx, exec, updates, songs, displayIDs, lockedSongs)
+}
+
+// songUpdateTargets は一括更新の対象楽曲と display_id を入力順に返します。
+// 重複display_idは後続のCASE WHEN構築で先出現側が暗黙適用されるため事前に弾きます。
+func songUpdateTargets(updates []*repository.SongUpdate) ([]*entity.Song, []string, error) {
+	songs := make([]*entity.Song, 0, len(updates))
+	for i, update := range updates {
+		if update == nil || update.Song == nil {
+			return nil, nil, fmt.Errorf("updates[%d].song is nil", i)
+		}
+		songs = append(songs, update.Song)
+	}
+	displayIDs, err := collectUniqueDisplayIDs(songs)
+	if err != nil {
+		return nil, nil, err
+	}
+	return songs, displayIDs, nil
+}
+
+// updateLockedSongs はロック済みの既存楽曲を元に、存在確認と楽曲・譜面の一括更新を行います。
+func (r *songRepository) updateLockedSongs(ctx context.Context, exec repository.Executor, updates []*repository.SongUpdate, songs []*entity.Song, displayIDs []string, existingSongs []*entity.Song) error {
 	displayIDToSongID := make(map[string]int, len(existingSongs))
 	for _, song := range existingSongs {
 		displayIDToSongID[song.DisplayID] = song.ID

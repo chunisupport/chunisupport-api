@@ -910,6 +910,47 @@ func TestPrepareBatchSnapshot_非数値の公式IDを持つ楽曲のIDが負数�
 	assert.ErrorContains(t, err, "楽曲IDが負数")
 }
 
+func TestPrepareBatchSnapshot_マスタ不整合のエラーにDBの数値IDを含めない(t *testing.T) {
+	// Given: エラー文はジョブ履歴として管理画面APIに返る
+	tests := []struct {
+		name    string
+		songs   []repository.BatchSong
+		charts  []repository.BatchChart
+		wantErr string
+	}{
+		{
+			name:    "公式IDが数値として重複している",
+			songs:   []repository.BatchSong{{ID: 7101, OfficialIndex: "002"}, {ID: 7102, OfficialIndex: "2"}},
+			wantErr: `official_idxが数値として重複しています: official_idx="2", duplicate_official_idx="002"`,
+		},
+		{
+			name:    "譜面定数が範囲外",
+			songs:   []repository.BatchSong{{ID: 7101, OfficialIndex: "123"}},
+			charts:  []repository.BatchChart{{ID: 8201, SongID: 7101, DifficultyName: "MASTER", ChartConst: 99.9}},
+			wantErr: `譜面定数が不正です: official_idx="123", difficulty=MASTER`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			jst := time.FixedZone("Asia/Tokyo", 9*60*60)
+			snapshot := validBatchSnapshot()
+			snapshot.Songs = tt.songs
+			snapshot.Charts = tt.charts
+
+			// When
+			_, err := prepareBatchSnapshot(snapshot, time.Date(2026, 7, 6, 0, 0, 0, 0, jst), jst)
+
+			// Then
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tt.wantErr)
+			for _, internalID := range []string{"7101", "7102", "8201"} {
+				assert.NotContains(t, err.Error(), internalID)
+			}
+		})
+	}
+}
+
 // 管理画面のジョブが中断を成功と記録しないよう、キャンセルされた実行はエラーで返す。
 func TestPlayerDataRecalculationBatchUsecase_キャンセルされた場合はエラーを返す(t *testing.T) {
 	// Given

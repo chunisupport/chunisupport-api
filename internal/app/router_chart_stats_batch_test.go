@@ -18,16 +18,16 @@ type stubChartStatsBatchJobUsecase struct {
 	startCalls *int
 }
 
-func (s stubChartStatsBatchJobUsecase) StartFromAdmin(context.Context, entity.ChartStatsBatchJobRequester) (*entity.ChartStatsBatchJob, error) {
+func (s stubChartStatsBatchJobUsecase) StartFromAdmin(context.Context, entity.BatchJobRequester) (*entity.BatchJob, error) {
 	*s.startCalls++
 	return nil, context.Canceled
 }
 
-func (stubChartStatsBatchJobUsecase) List(context.Context) ([]*entity.ChartStatsBatchJob, error) {
+func (stubChartStatsBatchJobUsecase) List(context.Context) ([]*entity.BatchJob, error) {
 	return nil, nil
 }
 
-func (stubChartStatsBatchJobUsecase) Get(context.Context, string) (*entity.ChartStatsBatchJob, error) {
+func (stubChartStatsBatchJobUsecase) Get(context.Context, string) (*entity.BatchJob, error) {
 	return nil, context.Canceled
 }
 
@@ -52,7 +52,7 @@ func TestRegisterRoutes_譜面統計バッチはADMINだけが操作できる(t 
 			// Given
 			startCalls := 0
 			handlers := newAuthorizationTestHandlers()
-			handlers.ChartStatsBatch = internalhandler.NewChartStatsBatchHandler(stubChartStatsBatchJobUsecase{startCalls: &startCalls})
+			handlers.ChartStatsBatch = internalhandler.NewBatchJobHandler(stubChartStatsBatchJobUsecase{startCalls: &startCalls})
 			e := echo.New()
 			e.HTTPErrorHandler = appmiddleware.CustomHTTPErrorHandler
 			registerRoutes(e, handlers, stubFirebaseAuthenticator{}, stubFirebaseAuthenticator{}, nil, stubMaintenanceUsecase{}, config.Config{})

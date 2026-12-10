@@ -20,20 +20,20 @@ type fakeChartStatsBatchJobRepository struct {
 	beforeSave          func()
 	lastSaveHasDeadline bool
 	mu                  sync.Mutex
-	jobs                map[uuid.UUID]entity.ChartStatsBatchJob
+	jobs                map[uuid.UUID]entity.BatchJob
 	limit               int
 	saveErr             error
 }
 
-func newFakeChartStatsBatchJobRepository(jobs ...*entity.ChartStatsBatchJob) *fakeChartStatsBatchJobRepository {
-	repo := &fakeChartStatsBatchJobRepository{jobs: make(map[uuid.UUID]entity.ChartStatsBatchJob)}
+func newFakeChartStatsBatchJobRepository(jobs ...*entity.BatchJob) *fakeChartStatsBatchJobRepository {
+	repo := &fakeChartStatsBatchJobRepository{jobs: make(map[uuid.UUID]entity.BatchJob)}
 	for _, job := range jobs {
 		repo.jobs[job.ID()] = *job
 	}
 	return repo
 }
 
-func (r *fakeChartStatsBatchJobRepository) Save(ctx context.Context, job *entity.ChartStatsBatchJob) error {
+func (r *fakeChartStatsBatchJobRepository) Save(ctx context.Context, job *entity.BatchJob) error {
 	if r.beforeSave != nil {
 		r.beforeSave()
 	}
@@ -50,7 +50,7 @@ func (r *fakeChartStatsBatchJobRepository) Save(ctx context.Context, job *entity
 	return nil
 }
 
-func (r *fakeChartStatsBatchJobRepository) FindByID(_ context.Context, id uuid.UUID) (*entity.ChartStatsBatchJob, error) {
+func (r *fakeChartStatsBatchJobRepository) FindByID(_ context.Context, id uuid.UUID) (*entity.BatchJob, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	job, ok := r.jobs[id]
@@ -60,10 +60,10 @@ func (r *fakeChartStatsBatchJobRepository) FindByID(_ context.Context, id uuid.U
 	return &job, nil
 }
 
-func (r *fakeChartStatsBatchJobRepository) FindRunning(context.Context) ([]*entity.ChartStatsBatchJob, error) {
+func (r *fakeChartStatsBatchJobRepository) FindRunning(context.Context) ([]*entity.BatchJob, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	var running []*entity.ChartStatsBatchJob
+	var running []*entity.BatchJob
 	for _, job := range r.jobs {
 		if job.IsRunning() {
 			running = append(running, &job)
@@ -72,18 +72,18 @@ func (r *fakeChartStatsBatchJobRepository) FindRunning(context.Context) ([]*enti
 	return running, nil
 }
 
-func (r *fakeChartStatsBatchJobRepository) ListRecent(_ context.Context, limit int) ([]*entity.ChartStatsBatchJob, error) {
+func (r *fakeChartStatsBatchJobRepository) ListRecent(_ context.Context, limit int) ([]*entity.BatchJob, error) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	r.limit = limit
-	jobs := make([]*entity.ChartStatsBatchJob, 0, len(r.jobs))
+	jobs := make([]*entity.BatchJob, 0, len(r.jobs))
 	for _, job := range r.jobs {
 		jobs = append(jobs, &job)
 	}
 	return jobs, nil
 }
 
-func (r *fakeChartStatsBatchJobRepository) only(t *testing.T) entity.ChartStatsBatchJob {
+func (r *fakeChartStatsBatchJobRepository) only(t *testing.T) entity.BatchJob {
 	t.Helper()
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -91,7 +91,7 @@ func (r *fakeChartStatsBatchJobRepository) only(t *testing.T) entity.ChartStatsB
 	for _, job := range r.jobs {
 		return job
 	}
-	return entity.ChartStatsBatchJob{}
+	return entity.BatchJob{}
 }
 
 type fakeChartStatsBatchRunner struct {
@@ -124,9 +124,9 @@ func (r *fakeChartStatsBatchRunner) Execute(ctx context.Context) (ChartStatsBatc
 
 var chartStatsBatchJobNow = time.Date(2026, 9, 28, 3, 0, 0, 0, time.UTC)
 
-func newChartStatsBatchRequester(t *testing.T) entity.ChartStatsBatchJobRequester {
+func newChartStatsBatchRequester(t *testing.T) entity.BatchJobRequester {
 	t.Helper()
-	return entity.ChartStatsBatchJobRequester{UserID: 10, Username: usernametest.New(t, "adminuser")}
+	return entity.BatchJobRequester{UserID: 10, Username: usernametest.New(t, "adminuser")}
 }
 
 func newTestChartStatsBatchJobUsecase(
@@ -146,19 +146,19 @@ func TestChartStatsBatchJobUsecase_RunFromCLI(t *testing.T) {
 		runner          *fakeChartStatsBatchRunner
 		cancelDuringRun bool
 		wantErr         bool
-		expectedStatus  entity.ChartStatsBatchJobStatus
+		expectedStatus  entity.BatchJobStatus
 		expectedMessage string
 	}{
 		{
 			name:           "成功した場合は成功を記録する",
 			runner:         &fakeChartStatsBatchRunner{},
-			expectedStatus: entity.ChartStatsBatchJobStatusSucceeded,
+			expectedStatus: entity.BatchJobStatusSucceeded,
 		},
 		{
 			name:            "失敗した場合は失敗理由を記録してエラーを返す",
 			runner:          &fakeChartStatsBatchRunner{err: errors.New("replace chart stats: deadlock")},
 			wantErr:         true,
-			expectedStatus:  entity.ChartStatsBatchJobStatusFailed,
+			expectedStatus:  entity.BatchJobStatusFailed,
 			expectedMessage: "replace chart stats: deadlock",
 		},
 		{
@@ -166,7 +166,7 @@ func TestChartStatsBatchJobUsecase_RunFromCLI(t *testing.T) {
 			runner:          &fakeChartStatsBatchRunner{},
 			cancelDuringRun: true,
 			wantErr:         true,
-			expectedStatus:  entity.ChartStatsBatchJobStatusInterrupted,
+			expectedStatus:  entity.BatchJobStatusInterrupted,
 			expectedMessage: context.Canceled.Error(),
 		},
 		{
@@ -174,7 +174,7 @@ func TestChartStatsBatchJobUsecase_RunFromCLI(t *testing.T) {
 			runner:          &fakeChartStatsBatchRunner{err: errors.New("replace chart stats: connection reset")},
 			cancelDuringRun: true,
 			wantErr:         true,
-			expectedStatus:  entity.ChartStatsBatchJobStatusInterrupted,
+			expectedStatus:  entity.BatchJobStatusInterrupted,
 			expectedMessage: "replace chart stats: connection reset",
 		},
 	}
@@ -204,7 +204,7 @@ func TestChartStatsBatchJobUsecase_RunFromCLI(t *testing.T) {
 			assert.Equal(t, []string{info.ChartStatsBatchLockName}, lockProvider.names)
 			assert.True(t, lockProvider.lock.released)
 			job := repo.only(t)
-			assert.Equal(t, entity.ChartStatsBatchJobTriggerCLI, job.Trigger())
+			assert.Equal(t, entity.BatchJobTriggerCLI, job.Trigger())
 			assert.Equal(t, tt.expectedStatus, job.Status())
 			assert.Equal(t, tt.expectedMessage, job.ErrorMessage())
 		})
@@ -255,7 +255,7 @@ func TestChartStatsBatchJobUsecase_RunFromCLI_ロックを取得できない場�
 
 func TestChartStatsBatchJobUsecase_ロック取得後に取り残された実行中ジョブを中断扱いにする(t *testing.T) {
 	// Given
-	orphan := entity.StartChartStatsBatchJobFromCLI(uuid.NewV4(), chartStatsBatchJobNow.Add(-time.Hour))
+	orphan := entity.StartBatchJobFromCLI(uuid.NewV4(), chartStatsBatchJobNow.Add(-time.Hour))
 	repo := newFakeChartStatsBatchJobRepository(orphan)
 	uc := newTestChartStatsBatchJobUsecase(context.Background(), &fakeSongBatchLockProvider{acquired: true}, repo, &fakeChartStatsBatchRunner{})
 
@@ -266,7 +266,7 @@ func TestChartStatsBatchJobUsecase_ロック取得後に取り残された実行
 	require.NoError(t, err)
 	found, err := repo.FindByID(context.Background(), orphan.ID())
 	require.NoError(t, err)
-	assert.Equal(t, entity.ChartStatsBatchJobStatusInterrupted, found.Status())
+	assert.Equal(t, entity.BatchJobStatusInterrupted, found.Status())
 	require.NotNil(t, found.FinishedAt())
 	assert.Equal(t, chartStatsBatchJobNow, *found.FinishedAt())
 }
@@ -303,14 +303,14 @@ func TestChartStatsBatchJobUsecase_StartFromAdmin(t *testing.T) {
 
 	// Then
 	require.NoError(t, err)
-	assert.Equal(t, entity.ChartStatsBatchJobStatusRunning, job.Status())
+	assert.Equal(t, entity.BatchJobStatusRunning, job.Status())
 	assert.Equal(t, &requester, job.Requester())
 	assert.True(t, runner.called)
 	assert.True(t, lockProvider.lock.released)
 	saved, err := repo.FindByID(context.Background(), job.ID())
 	require.NoError(t, err)
-	assert.Equal(t, entity.ChartStatsBatchJobTriggerAdmin, saved.Trigger())
-	assert.Equal(t, entity.ChartStatsBatchJobStatusSucceeded, saved.Status())
+	assert.Equal(t, entity.BatchJobTriggerAdmin, saved.Trigger())
+	assert.Equal(t, entity.BatchJobStatusSucceeded, saved.Status())
 }
 
 func TestChartStatsBatchJobUsecase_StartFromAdmin_実行中の場合は受け付けない(t *testing.T) {
@@ -368,9 +368,9 @@ func TestChartStatsBatchJobUsecase_StartFromAdmin_リクエストがキャンセ
 			uc.Wait()
 			saved, err := repo.FindByID(context.Background(), job.ID())
 			require.NoError(t, err)
-			expected := entity.ChartStatsBatchJobStatusSucceeded
+			expected := entity.BatchJobStatusSucceeded
 			if shutdown {
-				expected = entity.ChartStatsBatchJobStatusInterrupted
+				expected = entity.BatchJobStatusInterrupted
 			}
 			assert.Equal(t, expected, saved.Status())
 			assert.True(t, locks.lock.released, "停止後もロックを解放する")
@@ -413,7 +413,7 @@ func TestChartStatsBatchJobUsecase_StartFromAdmin_停止処理後は受け付け
 
 func TestChartStatsBatchJobUsecase_List(t *testing.T) {
 	// Given
-	job := entity.StartChartStatsBatchJobFromCLI(uuid.NewV4(), chartStatsBatchJobNow)
+	job := entity.StartBatchJobFromCLI(uuid.NewV4(), chartStatsBatchJobNow)
 	repo := newFakeChartStatsBatchJobRepository(job)
 	uc := newTestChartStatsBatchJobUsecase(context.Background(), &fakeSongBatchLockProvider{}, repo, &fakeChartStatsBatchRunner{})
 
@@ -427,7 +427,7 @@ func TestChartStatsBatchJobUsecase_List(t *testing.T) {
 }
 
 func TestChartStatsBatchJobUsecase_Get(t *testing.T) {
-	job := entity.StartChartStatsBatchJobFromCLI(uuid.NewV4(), chartStatsBatchJobNow)
+	job := entity.StartBatchJobFromCLI(uuid.NewV4(), chartStatsBatchJobNow)
 	tests := []struct {
 		name        string
 		id          string

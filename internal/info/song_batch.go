@@ -27,6 +27,9 @@ const (
 	// otoge-db が 2,824,475 バイトで、最大は約 2.7MiB です。
 	// 楽曲と項目が増えて最大ソースが3倍になっても収まるよう、約6倍の 16MiB としています。
 	SongBatchDatasourceResponseMaxBytes = 16 * 1024 * 1024
+	// GoogleAPIKeyHeader は Google API へ API キーを渡すヘッダー名です。
+	// URL に含めるとエラー文やログに残るため、クエリパラメータではなくヘッダーで渡します。
+	GoogleAPIKeyHeader = "X-Goog-Api-Key"
 )
 
 // song-batch が参照する環境変数名です。
