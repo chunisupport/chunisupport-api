@@ -62,7 +62,7 @@ ADMIN は管理画面（`/admin/batch` の楽曲バッチタブ）から、CLI �
   2. `000084` を適用し、新しいバイナリをデプロイする
   3. 管理画面か SQL で、廃止した環境変数の値を取得先に移す（`CHUNISUPPORT_BATCH_OFFICIAL_URL` → official、`_ADDITIONAL_SONGS_SHEET_ID` → additional_songs、`_ST1027_URL` → st1027、`_GOOGLE_SHEET_ID` → mainframe、`_OTOGE_DB_URL` → otoge_db）
   4. 定期実行の停止を解除し、旧環境変数を削除する
-- SQL で設定する場合は上記の形式をアプリが検証しません。形式に合わない値を入れると、一覧取得（500 を返します）と楽曲バッチがその行の復元に失敗するため、できるだけ管理画面から設定してください。誤った値を入れた場合も、管理画面からそのデータソースを正しい値で更新すれば上書きして修復できます。
+- SQL で設定する場合、データソースの種類（小文字のみ）と利用有無（`0`/`1`）は DB の制約で検証しますが、取得先の形式はアプリが検証しません。形式に合わない値を入れると、一覧取得（500 を返します）と楽曲バッチがその行の復元に失敗するため、できるだけ管理画面から設定してください。誤った値を入れた場合も、管理画面からそのデータソースを正しい値で更新すれば上書きして修復できます。
 
 ```sql
 UPDATE song_batch_datasources SET location = 'https://chunithm.sega.jp/storage/json/music.json', updated_at = UTC_TIMESTAMP(6) WHERE source_type = 'official';

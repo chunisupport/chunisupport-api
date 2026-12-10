@@ -163,6 +163,24 @@ func TestBuildChartConstantResearchSubmission(t *testing.T) {
 			},
 		},
 		{
+			name: "枠の範囲外スコアも同じ譜面に範囲内の要素があれば除いてから最後の要素を採用する",
+			payload: PlayerDataPayload{
+				ResearchPlayerID: testResearchPlayerID,
+				Scores: PlayerDataScorePayload{Standard: []PlayerDataScoreEntry{
+					researchScoreEntry("20", "MAS", 1000000, "best", 1),
+					researchScoreEntry("10", "MAS", 1010001, "best_candidate", 1),
+					researchScoreEntry("10", "MAS", 1000000, "best_candidate", 1),
+				}},
+			},
+			expected: &ChartConstantResearchSubmission{
+				PlayerID:       testResearchPlayerID,
+				Best:           []ChartConstantResearchChart{{Idx: 20, Difficulty: "MASTER", Score: 1000000}},
+				New:            []ChartConstantResearchChart{},
+				BestCandidates: []ChartConstantResearchChart{{Idx: 10, Difficulty: "MASTER", Score: 1000000}},
+				NewCandidates:  []ChartConstantResearchChart{},
+			},
+		},
+		{
 			name: "スコアが負なら送らない",
 			payload: PlayerDataPayload{
 				ResearchPlayerID: testResearchPlayerID,

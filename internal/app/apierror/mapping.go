@@ -165,11 +165,11 @@ func FromUsecaseError(err error) *APIError {
 		return ErrSongBatchJobNotFound.WithInternal(err)
 	case errors.Is(err, songbatch.ErrInvalidRunMode):
 		return ErrInvalidSongBatchMode.WithInternal(err)
-	case errors.Is(err, songbatch.ErrInvalidDataSourceType):
-		return ErrSongBatchDatasourceNotFound.WithInternal(err)
 	case errors.Is(err, repository.ErrSongBatchDatasourceCorrupted):
 		// 保存済みの行を復元できないのはDB側の異常のため、原因の検証エラーより優先して500にします。
 		return ErrInternalError.WithInternal(err)
+	case errors.Is(err, songbatch.ErrInvalidDataSourceType):
+		return ErrSongBatchDatasourceNotFound.WithInternal(err)
 	case errors.Is(err, entity.ErrSongBatchDatasourceLocationInvalid):
 		return ErrInvalidSongBatchDatasourceLocation.WithInternal(err)
 	case errors.Is(err, entity.ErrSongBatchDatasourceCannotBeDisabled):

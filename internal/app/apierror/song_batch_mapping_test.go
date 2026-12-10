@@ -69,6 +69,12 @@ func TestFromUsecaseError_楽曲バッチ関連エラー(t *testing.T) {
 			expectedCode:   CodeInternalError,
 		},
 		{
+			name:           "保存済みのデータソース設定を復元できない場合は原因が未定義のデータソースでも500",
+			err:            fmt.Errorf("%w: MAINFRAME: %w", repository.ErrSongBatchDatasourceCorrupted, songbatch.ErrInvalidDataSourceType),
+			expectedStatus: http.StatusInternalServerError,
+			expectedCode:   CodeInternalError,
+		},
+		{
 			name:           "取得先の形式が不正な場合は400",
 			err:            entity.ErrSongBatchDatasourceLocationInvalid,
 			expectedStatus: http.StatusBadRequest,

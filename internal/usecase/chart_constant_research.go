@@ -110,7 +110,7 @@ type researchChartKey struct {
 // buildChartConstantResearchSubmission は入力の枠情報から送信データを組み立てます。
 // 枠は CHUNITHM-NET の表示そのものなので、DBの定数や計算結果には依存しません。
 // 登録本体と同じく、範囲外のスコアを除いてから同じ譜面は最後の要素を採用します。
-// 本体で保存されない不正な枠やスコアを外部へ送らないよう、送る枠の譜面のスコアが範囲外の場合や、
+// 本体で保存されない不正な枠やスコアを外部へ送らないよう、範囲外のスコアを除くと残らない枠の譜面がある場合や、
 // 枠の順位（件数上限を含む）を満たさない場合は送信しません。
 // 調査用IDがない、送る譜面がない、または検証に失敗した場合は false を返します。
 func buildChartConstantResearchSubmission(payload *PlayerDataPayload) (ChartConstantResearchSubmission, bool) {
@@ -120,6 +120,8 @@ func buildChartConstantResearchSubmission(payload *PlayerDataPayload) (ChartCons
 
 	positions := make(map[researchChartKey]int, len(payload.Scores.Standard))
 	entries := make([]researchSlotEntry, 0, len(payload.Scores.Standard))
+	// 範囲外のスコアだった枠の譜面です。同じ譜面の範囲内の要素が残るかは、全要素を見るまで分かりません。
+	outOfRangeSlotCharts := make(map[researchChartKey]struct{})
 	for _, entry := range payload.Scores.Standard {
 		// 調査サイトが受け付ける公式IDは 1〜2,147,483,647 です。
 		idx, err := strconv.Atoi(strings.TrimSpace(entry.Idx))
@@ -137,10 +139,11 @@ func buildChartConstantResearchSubmission(payload *PlayerDataPayload) (ChartCons
 				slot = name
 			}
 		}
+		key := researchChartKey{idx: idx, difficulty: difficulty}
 		if entry.Score < minScoreValue || entry.Score > maxScoreValue {
-			// 本体は枠外の範囲外スコアを読み飛ばすだけなので同じく除き、送る枠の譜面なら送信をやめます。
+			// 本体と同じく範囲外のスコアは除きます。
 			if slot != "" {
-				return ChartConstantResearchSubmission{}, false
+				outOfRangeSlotCharts[key] = struct{}{}
 			}
 			continue
 		}
@@ -149,13 +152,18 @@ func buildChartConstantResearchSubmission(payload *PlayerDataPayload) (ChartCons
 			slot:  slot,
 			order: entry.Order,
 		}
-		key := researchChartKey{idx: idx, difficulty: difficulty}
 		if pos, ok := positions[key]; ok {
 			entries[pos] = researchEntry
 			continue
 		}
 		positions[key] = len(entries)
 		entries = append(entries, researchEntry)
+	}
+	for key := range outOfRangeSlotCharts {
+		// 範囲外のスコアを除くと残らない枠の譜面は、本体で保存されないため送信をやめます。
+		if _, ok := positions[key]; !ok {
+			return ChartConstantResearchSubmission{}, false
+		}
 	}
 
 	slots := make(map[string][]researchSlotEntry, len(researchSlotNames))
