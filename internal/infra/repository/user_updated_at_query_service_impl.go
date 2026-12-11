@@ -51,6 +51,10 @@ latest_record_updates AS (
 		ORDER BY updated_at DESC
 		LIMIT 1
 	) AS updated_at
+	UNION ALL
+	SELECT applied_at AS updated_at
+	FROM chunirec_date_corrections
+	WHERE player_id = (SELECT player_id FROM target_user)
 )
 SELECT
 	u.id, u.username, u.firebase_uid, u.created_at, u.updated_at, u.player_id,

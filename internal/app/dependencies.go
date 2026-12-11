@@ -14,6 +14,7 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/domain/service"
 	"github.com/chunisupport/chunisupport-api/internal/info"
 	"github.com/chunisupport/chunisupport-api/internal/infra/chartconstantresearch"
+	"github.com/chunisupport/chunisupport-api/internal/infra/chunirecimport"
 	"github.com/chunisupport/chunisupport-api/internal/infra/datatransfer"
 	infradb "github.com/chunisupport/chunisupport-api/internal/infra/db"
 	"github.com/chunisupport/chunisupport-api/internal/infra/masterdata"
@@ -46,6 +47,7 @@ type Handlers struct {
 	APIToken                     *api_internal.APITokenHandler
 	Me                           *api_internal.MeHandler
 	DataTransfer                 *api_internal.DataTransferHandler
+	ChunirecDate                 *api_internal.ChunirecDateHandler
 	MasterData                   *api_internal.MasterDataHandler
 	Goal                         *api_internal.GoalHandler
 	GoalGroup                    *api_internal.GoalGroupHandler
@@ -217,6 +219,7 @@ func buildRouterDependencies(startupCtx, ctx context.Context, db *sqlx.DB, cfg c
 	}
 	dataTransferRepo := infra.NewUserDataTransferRepository(db)
 	dataTransferUsecase := usecase.NewUserDataTransferUsecase(dataTransferCodec, dataTransferRepo, goalUsecase)
+	chunirecDateUsecase := usecase.NewChunirecDateUsecase(tm, playerRepo, userRepo, infra.NewChunirecDateRepository(), chunirecimport.NewClient(), cfg.DataTransferHMACSecret)
 	songBatchJobUsecase := usecase.NewSongBatchJobUsecase(
 		ctx,
 		infradb.NewAdvisoryLockProvider(db),
@@ -272,6 +275,7 @@ func buildRouterDependencies(startupCtx, ctx context.Context, db *sqlx.DB, cfg c
 		APIToken:                     api_internal.NewAPITokenHandler(apiTokenUsecase),
 		Me:                           api_internal.NewMeHandler(playerDataUsecase),
 		DataTransfer:                 api_internal.NewDataTransferHandler(dataTransferUsecase),
+		ChunirecDate:                 api_internal.NewChunirecDateHandler(chunirecDateUsecase),
 		MasterData:                   api_internal.NewMasterDataHandler(masterDataUsecase),
 		Goal:                         api_internal.NewGoalHandler(goalUsecase),
 		GoalGroup:                    api_internal.NewGoalGroupHandler(goalGroupUsecase),
