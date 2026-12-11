@@ -214,6 +214,7 @@ func routeRolePolicies() map[string]string {
 		"GET /compat/chunirec/2.0/music/show":                                "",
 		"GET /compat/chunirec/2.0/records/showall":                           "",
 		"GET /compat/chunirec/2.0/records/profile":                           "",
+		"GET /compat/chunirec/2.0/records/rating_data":                       "",
 		"GET /compat/chunirec/2.0/users/show":                                "",
 		"GET /compat/reiwa/1/chunithm_record/original":                       "",
 		"GET /compat/reiwa/1/chunirec_all.json":                              "",

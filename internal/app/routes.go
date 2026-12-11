@@ -145,6 +145,7 @@ func registerChunirecRoutes(
 	chunirecGroup.GET("/music/show", handlers.Chunirec.GetMusicShow)
 	chunirecGroup.GET("/records/showall", handlers.Chunirec.GetRecordsShowAll, heavyReadConcurrencyLimit)
 	chunirecGroup.GET("/records/profile", handlers.Chunirec.GetRecordsProfile)
+	chunirecGroup.GET("/records/rating_data", handlers.Chunirec.GetRecordsRatingData)
 	chunirecGroup.GET("/users/show", handlers.Chunirec.GetUserShow)
 }
 

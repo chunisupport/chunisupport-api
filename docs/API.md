@@ -425,6 +425,7 @@ Content-Type: application/json
 | `/compat/chunirec/2.0/music/show` | GET | APIトークン | chunirec互換：1楽曲情報取得 |
 | `/compat/chunirec/2.0/records/showall` | GET | APIトークン | chunirec互換：通常譜面全レコード取得 |
 | `/compat/chunirec/2.0/records/profile` | GET | APIトークン | chunirec互換：プレイヤープロフィール取得 |
+| `/compat/chunirec/2.0/records/rating_data` | GET | APIトークン | chunirec互換：レーティング枠取得 |
 | `/compat/chunirec/2.0/users/show` | GET | APIトークン | Deprecated：プレイヤープロフィール取得（レーティングは文字列） |
 | `/compat/reiwa/1/chunithm_record/original` | GET | APIトークン | reiwa互換：通常譜面全楽曲一覧取得 |
 | `/compat/reiwa/1/chunirec_all.json` | GET | APIトークン | reiwa互換：通常楽曲・WORLD'S END楽曲一覧取得 |
@@ -6782,6 +6783,70 @@ chunirec互換APIはchunirec APIとの互換性を持つエンドポイントで
 
 プレイヤー未連携ユーザーでは `200 OK` とJSONの `null` を返します。
 
+### GET `/compat/chunirec/2.0/records/rating_data`
+- **認証**: APIトークン必須
+- **概要**: 指定されたユーザーのレーティング枠をchunirec互換形式で取得します。枠は `GET /v1/users/:username/rating` と同じです。
+- **互換元との違い**: 現行の公式レーティングは「BEST枠30件＋新曲枠20件」のため、互換元のキーに `new`・`new_candidate` を追加しています。RECENT枠はないため、`recent` は既存クライアントが落ちないよう `value` を `null`、`entries` を `null` 10件で返します。
+- **クエリパラメータ**:
+  - `user_name` (string, optional): 取得対象のユーザー名。未指定の場合はAPIトークン所有者の枠を返します。
+- **レスポンス**: 200 OK
+
+```json
+{
+  "best": {
+    "value": 17.1234,
+    "entries": [
+      {
+        "id": "6a88218b1a936bd3",
+        "diff": "MAS",
+        "level": 14.5,
+        "title": "楽曲名",
+        "const": 14.7,
+        "score": 1008000,
+        "rating": 16.75,
+        "is_const_unknown": false,
+        "is_clear": true,
+        "is_fullcombo": true,
+        "is_alljustice": false,
+        "is_fullchain": false,
+        "genre": "POPS&ANIME",
+        "updated_at": "2026-10-03T12:04:05+0900",
+        "is_played": true
+      },
+      null
+    ]
+  },
+  "recent": { "value": null, "entries": [null, null, null, null, null, null, null, null, null, null] },
+  "best_candidate": { "entries": [] },
+  "best_candidate_sss": { "entries": [] },
+  "best_outside": { "entries": [] },
+  "new": { "value": 16.5, "entries": [null] },
+  "new_candidate": { "entries": [] }
+}
+```
+
+例の `entries` は省略しています。実際の `best.entries` は30件、`new.entries` は20件で、件数に満たない分は `null` で埋めます。
+
+| フィールド | 型 | 説明 |
+| ---------- | -- | ---- |
+| `best.value` | number\|null | BEST枠の平均RATING（プレイヤー未連携時は`null`） |
+| `best.entries` | array | BEST枠のレコード。常に30件で、足りない分は`null` |
+| `recent.value` | null | 常に`null`（現行の公式レーティングにRECENT枠はない） |
+| `recent.entries` | array | 常に`null` 10件 |
+| `best_candidate.entries` | array | BEST候補枠のレコード |
+| `best_candidate_sss.entries` | array | BEST候補枠のうち、スコアがSSS（1,007,500）未満のレコード |
+| `best_outside.entries` | array | `best_candidate.entries` と同じ内容 |
+| `new.value` | number\|null | 新曲枠の平均RATING（プレイヤー未連携時は`null`） |
+| `new.entries` | array | 新曲枠のレコード。常に20件で、足りない分は`null` |
+| `new_candidate.entries` | array | 新曲候補枠のレコード |
+
+各レコードは `GET /compat/chunirec/2.0/records/showall` の `records[]` と同じ形式です。
+
+プレイヤー未連携ユーザーでは `200 OK` で、各 `value` は `null`、`best`・`new`・`recent` の `entries` は全件 `null`、候補枠は空配列を返します。
+
+- **主なエラー**:
+  - 404 Not Found: ユーザーが見つからない（非公開ユーザーを含む）
+  - 503 Service Unavailable: APIトークン未指定・無効、またはサーバー内部エラー（互換仕様により503へ変換）
 
 ---
 

@@ -26,6 +26,7 @@ func TestChunirecHandler_CancellationLogging(t *testing.T) {
 		{"レコード", (*ChunirecHandler).GetRecordsShowAll},
 		{"プロフィール", (*ChunirecHandler).GetUserShow},
 		{"records/profile", (*ChunirecHandler).GetRecordsProfile},
+		{"records/rating_data", (*ChunirecHandler).GetRecordsRatingData},
 	} {
 		t.Run(endpoint.name, func(t *testing.T) {
 			var output bytes.Buffer
@@ -33,7 +34,7 @@ func TestChunirecHandler_CancellationLogging(t *testing.T) {
 			slog.SetDefault(slog.New(slog.NewTextHandler(&output, nil)))
 			t.Cleanup(func() { slog.SetDefault(original) })
 			query := &stubChunirecUserUsecase{err: errors.Join(errors.New("query failed"), context.Canceled)}
-			h := NewChunirecHandler(nil, query, nil, time.UTC)
+			h := newStubChunirecHandler(query, nil, time.UTC)
 			e := echo.New()
 			rec := httptest.NewRecorder()
 			c := e.NewContext(httptest.NewRequest(http.MethodGet, "/?user_name=tester", nil), rec)

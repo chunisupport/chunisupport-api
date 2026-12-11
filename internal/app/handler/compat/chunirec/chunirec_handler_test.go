@@ -19,12 +19,27 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+// stubChunirecUserUsecase はchunirec互換APIが使う2つのユースケースを1つで差し替えます。
+// 未使用の UserUsecase のメソッドは埋め込んだnilインターフェースに委ねます。
 type stubChunirecUserUsecase struct {
-	profile   *repository.ChunirecProfile
-	records   []*usecase.ChunirecRecordOutput
-	err       error
-	username  string
-	requester *entity.User
+	usecase.UserUsecase
+	profile    *repository.ChunirecProfile
+	records    []*usecase.ChunirecRecordOutput
+	ratingView *usecase.UserProfileRatingViewOutput
+	err        error
+	username   string
+	requester  *entity.User
+}
+
+func (s *stubChunirecUserUsecase) GetUserProfileRatingView(_ context.Context, username string, requester *entity.User) (*usecase.UserProfileRatingViewOutput, error) {
+	s.username, s.requester = username, requester
+	if s.err != nil {
+		return nil, s.err
+	}
+	if s.ratingView == nil {
+		return &usecase.UserProfileRatingViewOutput{}, nil
+	}
+	return s.ratingView, nil
 }
 
 func (s *stubChunirecUserUsecase) GetProfile(_ context.Context, username string, requester *entity.User) (*repository.ChunirecProfile, error) {
@@ -36,12 +51,20 @@ func (s *stubChunirecUserUsecase) GetRecords(_ context.Context, username string,
 	return s.records, s.err
 }
 
-var _ usecase.ChunirecUsecase = (*stubChunirecUserUsecase)(nil)
+var (
+	_ usecase.ChunirecUsecase = (*stubChunirecUserUsecase)(nil)
+	_ usecase.UserUsecase     = (*stubChunirecUserUsecase)(nil)
+)
+
+// newStubChunirecHandler は同じスタブを両方のユースケースに渡したハンドラを返します。
+func newStubChunirecHandler(query *stubChunirecUserUsecase, masterCache *masterdata.Cache, location *time.Location) *ChunirecHandler {
+	return NewChunirecHandler(nil, query, query, masterCache, location)
+}
 
 func TestChunirecHandler_GetUserShow_プレイヤー未連携ではHTTP200とnullを返す(t *testing.T) {
 	// Given
 	e := echo.New()
-	handler := NewChunirecHandler(nil, &stubChunirecUserUsecase{}, nil, time.UTC)
+	handler := newStubChunirecHandler(&stubChunirecUserUsecase{}, nil, time.UTC)
 	e.GET("/compat/chunirec/2.0/users/show", handler.GetUserShow)
 	req := httptest.NewRequest(http.MethodGet, "/compat/chunirec/2.0/users/show?user_name=testuser", nil)
 	rec := httptest.NewRecorder()
@@ -70,7 +93,7 @@ func TestChunirecHandler_互換レスポンス契約(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.path, func(t *testing.T) {
 			e := echo.New()
-			h := NewChunirecHandler(nil, query, nil, time.FixedZone("Asia/Tokyo", 9*60*60))
+			h := newStubChunirecHandler(query, nil, time.FixedZone("Asia/Tokyo", 9*60*60))
 			e.GET("/users/show", h.GetUserShow)
 			e.GET("/records/profile", h.GetRecordsProfile)
 			e.GET("/records/showall", h.GetRecordsShowAll)
@@ -105,10 +128,11 @@ func TestChunirecHandler_対象ユーザーと互換エラー(t *testing.T) {
 				{"/users/show", (*ChunirecHandler).GetUserShow},
 				{"/records/profile", (*ChunirecHandler).GetRecordsProfile},
 				{"/records/showall", (*ChunirecHandler).GetRecordsShowAll},
+				{"/records/rating_data", (*ChunirecHandler).GetRecordsRatingData},
 			} {
 				e := echo.New()
 				query := &stubChunirecUserUsecase{err: tt.err}
-				h := NewChunirecHandler(nil, query, nil, time.UTC)
+				h := newStubChunirecHandler(query, nil, time.UTC)
 				path := endpoint.path
 				fn := func(c *echo.Context) error { return endpoint.handler(h, c) }
 				c := e.NewContext(httptest.NewRequest(http.MethodGet, path, nil), httptest.NewRecorder())
@@ -135,11 +159,12 @@ func TestChunirecHandler_公開ユーザーのみのトークンでは閲覧者�
 	}{
 		{"/records/profile", (*ChunirecHandler).GetRecordsProfile},
 		{"/records/showall", (*ChunirecHandler).GetRecordsShowAll},
+		{"/records/rating_data", (*ChunirecHandler).GetRecordsRatingData},
 	} {
 		t.Run(endpoint.path, func(t *testing.T) {
 			// Given: user_name を省略し、トークン所有者自身を対象にする
 			query := &stubChunirecUserUsecase{}
-			h := NewChunirecHandler(nil, query, nil, time.UTC)
+			h := newStubChunirecHandler(query, nil, time.UTC)
 			c := echo.New().NewContext(httptest.NewRequest(http.MethodGet, endpoint.path, nil), httptest.NewRecorder())
 			c.Set("userEntity", &entity.User{ID: 1, Username: usernametest.New(t, "tester")})
 			c.Set("apiToken", &entity.APIToken{PublicOnly: true})
@@ -163,7 +188,7 @@ func TestChunirecHandler_GetMusicShow_公開APIでは削除曲権限を渡さな
 			actualRequester = requester
 			return &entity.Song{DisplayID: displayID}, nil
 		},
-	}, nil, &masterdata.Cache{}, time.UTC)
+	}, nil, nil, &masterdata.Cache{}, time.UTC)
 	c := echo.New().NewContext(httptest.NewRequest(http.MethodGet, "/music/show?id="+id, nil), httptest.NewRecorder())
 	c.Set("userEntity", &entity.User{AccountTypeID: 2})
 
@@ -177,7 +202,7 @@ func TestChunirecHandler_GetMusicShow_公開APIでは削除曲権限を渡さな
 
 func TestChunirecHandler_GetRecordsShowAll_未連携では空配列を返す(t *testing.T) {
 	e := echo.New()
-	h := NewChunirecHandler(nil, &stubChunirecUserUsecase{}, nil, time.UTC)
+	h := newStubChunirecHandler(&stubChunirecUserUsecase{}, nil, time.UTC)
 	e.GET("/records/showall", h.GetRecordsShowAll)
 	rec := httptest.NewRecorder()
 	e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/records/showall?user_name=testuser", nil))
@@ -200,7 +225,7 @@ func TestChunirecHandler_GetRecordsProfile_未連携とレーティング未設�
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			e := echo.New()
-			h := NewChunirecHandler(nil, &stubChunirecUserUsecase{profile: tt.profile}, nil, time.UTC)
+			h := newStubChunirecHandler(&stubChunirecUserUsecase{profile: tt.profile}, nil, time.UTC)
 			e.GET("/records/profile", h.GetRecordsProfile)
 			rec := httptest.NewRecorder()
 			e.ServeHTTP(rec, httptest.NewRequest(http.MethodGet, "/records/profile?user_name=testuser", nil))

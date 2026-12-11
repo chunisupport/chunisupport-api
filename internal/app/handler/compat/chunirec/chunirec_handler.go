@@ -18,18 +18,20 @@ import (
 // ChunirecHandler はchunirec互換APIのハンドラです
 type ChunirecHandler struct {
 	songUsecase     usecase.SongUsecase
+	userUsecase     usecase.UserUsecase
 	chunirecUsecase usecase.ChunirecUsecase
 	masterCache     *masterdata.Cache
 	location        *time.Location
 }
 
 // NewChunirecHandler はChunirecHandlerの新しいインスタンスを返します
-func NewChunirecHandler(songUsecase usecase.SongUsecase, chunirecUsecase usecase.ChunirecUsecase, masterCache *masterdata.Cache, location *time.Location) *ChunirecHandler {
+func NewChunirecHandler(songUsecase usecase.SongUsecase, userUsecase usecase.UserUsecase, chunirecUsecase usecase.ChunirecUsecase, masterCache *masterdata.Cache, location *time.Location) *ChunirecHandler {
 	if location == nil {
 		location = time.UTC
 	}
 	return &ChunirecHandler{
 		songUsecase:     songUsecase,
+		userUsecase:     userUsecase,
 		chunirecUsecase: chunirecUsecase,
 		masterCache:     masterCache,
 		location:        location,
@@ -97,22 +99,31 @@ func (h *ChunirecHandler) GetRecordsShowAll(c *echo.Context) error {
 
 	result, err := h.chunirecUsecase.GetRecords(ctx, username, viewer)
 	if err != nil {
-		switch {
-		case errors.Is(err, usecase.ErrUserNotFound):
-			return apierror.ErrUserNotFound
-		case errors.Is(err, usecase.ErrUserPrivate):
-			return apierror.ErrUserNotFound
-		default:
-			if !errors.Is(err, context.Canceled) {
-				slog.ErrorContext(ctx, "failed to get user records", "username", username, "error", err)
-			}
-			return apierror.ErrInternalError.WithInternal(err)
-		}
+		return toUserLookupError(ctx, err, "failed to get user records", username)
 	}
 
 	response := ToChunirecRecordsResponse(result, h.location)
 
 	return c.JSON(http.StatusOK, response)
+}
+
+// GetRecordsRatingData は指定ユーザーのレーティング枠をchunirec互換形式で返します。
+// 枠の選出は /v1/users/:username/rating と同じ保存済みの枠を使います。
+// GET /compat/chunirec/2.0/records/rating_data
+func (h *ChunirecHandler) GetRecordsRatingData(c *echo.Context) error {
+	ctx := c.Request().Context()
+
+	username, apiErr := h.resolveTargetUsername(c)
+	if apiErr != nil {
+		return apiErr
+	}
+
+	result, err := h.userUsecase.GetUserProfileRatingView(ctx, username, handler.Viewer(c))
+	if err != nil {
+		return toUserLookupError(ctx, err, "failed to get user rating data", username)
+	}
+
+	return c.JSON(http.StatusOK, ToRatingDataResponse(result, h.masterCache.SongMasters(), h.location))
 }
 
 // Deprecated: 既存利用者の文字列型レーティングを維持します。新規利用にはGetRecordsProfileを使用してください。
@@ -145,21 +156,24 @@ func (h *ChunirecHandler) getProfile(c *echo.Context) (*repository.ChunirecProfi
 
 	result, err := h.chunirecUsecase.GetProfile(ctx, validUsername, viewer)
 	if err != nil {
-		switch {
-		case errors.Is(err, usecase.ErrUserNotFound):
-			return nil, apierror.ErrUserNotFound
-		case errors.Is(err, usecase.ErrUserPrivate):
-			// セキュリティ: 非公開と未発見を区別しない
-			return nil, apierror.ErrUserNotFound
-		default:
-			if !errors.Is(err, context.Canceled) {
-				slog.ErrorContext(ctx, "failed to get user profile", "username", validUsername, "error", err)
-			}
-			return nil, apierror.ErrInternalError.WithInternal(err)
-		}
+		return nil, toUserLookupError(ctx, err, "failed to get user profile", validUsername)
 	}
 
 	return result, nil
+}
+
+// toUserLookupError はユーザー対象の取得エラーを互換APIのエラーへ変換します。
+func toUserLookupError(ctx context.Context, err error, message, username string) error {
+	switch {
+	case errors.Is(err, usecase.ErrUserNotFound), errors.Is(err, usecase.ErrUserPrivate):
+		// セキュリティ: 非公開と未発見を区別しない
+		return apierror.ErrUserNotFound
+	default:
+		if !errors.Is(err, context.Canceled) {
+			slog.ErrorContext(ctx, message, "username", username, "error", err)
+		}
+		return apierror.ErrInternalError.WithInternal(err)
+	}
 }
 
 func (h *ChunirecHandler) resolveTargetUsername(c *echo.Context) (string, *apierror.APIError) {
