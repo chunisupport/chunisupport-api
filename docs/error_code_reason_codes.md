@@ -108,6 +108,9 @@
 | `chart_stats_batch_already_running` | 譜面統計バッチが実行中（CLI・管理画面のどちらから起動したものも含む） |
 | `chart_stats_batch_job_not_found` | 譜面統計バッチジョブ未検出 |
 | `invalid_chart_stats_batch_job_id` | 譜面統計バッチジョブID不正 |
+| `player_data_batch_already_running` | プレイヤーデータ再計算バッチが実行中（CLI・管理画面のどちらから起動したものも含む） |
+| `player_data_batch_job_not_found` | プレイヤーデータ再計算バッチジョブ未検出 |
+| `invalid_player_data_batch_job_id` | プレイヤーデータ再計算バッチジョブID不正 |
 
 `maintenance_mode` は、互換API以外でメンテナンスゲートまたはログイン時のロール制御が利用を遮断した場合にHTTP 503で返します。レスポンス本文にはメンテナンスコメントを含めません。状態とコメントは `GET /internal/system/status` から取得してください。`/compat/chunirec/2.0` と `/compat/reiwa/1` は既存の互換形式を維持するため、本文のコードは数値の `503` になります。
 

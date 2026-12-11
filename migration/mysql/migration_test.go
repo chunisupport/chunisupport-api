@@ -996,6 +996,8 @@ func TestSchemaMySQL_楽曲バッチのデータソース設定テーブルを�
 	assert.Contains(t, schemaSQL, "CREATE TABLE `song_batch_datasources`")
 	assert.Contains(t, schemaSQL, "PRIMARY KEY (`source_type`)")
 	assert.Contains(t, schemaSQL, "CONSTRAINT `fk_song_batch_datasources_updated_by_user` FOREIGN KEY (`updated_by_user_id`) REFERENCES `users` (`id`) ON DELETE SET NULL")
+	assert.Contains(t, schemaSQL, "CONSTRAINT `chk_song_batch_datasources_enabled` CHECK ((`enabled` in (0,1)))")
+	assert.Contains(t, schemaSQL, "CONSTRAINT `chk_song_batch_datasources_source_type` CHECK (((`source_type` collate utf8mb4_0900_bin) in (_utf8mb4'official',_utf8mb4'additional_songs',_utf8mb4'st1027',_utf8mb4'mainframe',_utf8mb4'otoge_db')))")
 }
 
 func TestAddScheduledStartToSystemMaintenanceUp_開始予約日時を追加する(t *testing.T) {
@@ -1032,4 +1034,111 @@ func TestSchemaMySQL_メンテナンスの開始予約日時を含む(t *testing
 
 	// Then
 	assert.Contains(t, schemaSQL, "`comment` varchar(1000) COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT '', `scheduled_start_at` datetime(6) DEFAULT NULL, `updated_by_user_id` int unsigned DEFAULT NULL")
+}
+
+func TestCreatePlayerDataBatchJobsUp_実行履歴テーブルを作成する(t *testing.T) {
+	// Given
+	upSQL := readNormalizedMigrationSQL(t, "000082_create_player_data_batch_jobs.up.sql")
+
+	// Then
+	assert.Contains(t, upSQL, "CREATE TABLE player_data_batch_jobs")
+	assert.Contains(t, upSQL, "id BINARY(16) NOT NULL")
+	assert.Contains(t, upSQL, "error_message VARCHAR(1000) NULL")
+	assert.Contains(t, upSQL, "FOREIGN KEY (requested_by_user_id) REFERENCES users (id) ON DELETE SET NULL")
+	assert.Contains(t, upSQL, "INDEX idx_player_data_batch_jobs_started_at (started_at)")
+	assert.Contains(t, upSQL, "INDEX idx_player_data_batch_jobs_status (status)")
+}
+
+func TestCreatePlayerDataBatchJobsDown_実行履歴テーブルを削除する(t *testing.T) {
+	// Given
+	downSQL := readNormalizedMigrationSQL(t, "000082_create_player_data_batch_jobs.down.sql")
+
+	// Then
+	assert.Equal(t, "DROP TABLE IF EXISTS player_data_batch_jobs;", downSQL)
+}
+
+func TestAllowDisablingAdditionalSongsUp_公式データだけを止められなくする(t *testing.T) {
+	// Given
+	upSQL := readNormalizedMigrationSQL(t, "000085_allow_disabling_additional_songs.up.sql")
+
+	// Then
+	assert.Contains(t, upSQL, "DROP CHECK chk_song_batch_datasources_required_enabled")
+	assert.Contains(t, upSQL, "ADD CONSTRAINT chk_song_batch_datasources_official_enabled CHECK (enabled OR source_type <> 'official')")
+}
+
+func TestAllowDisablingAdditionalSongsDown_止めた追加楽曲を有効へ戻してから旧制約を付け直す(t *testing.T) {
+	// Given: 旧制約は止めた追加楽曲を許さないため、先に有効へ戻さないと制約の追加に失敗する
+	downSQL := readNormalizedMigrationSQL(t, "000085_allow_disabling_additional_songs.down.sql")
+	updateStatement := "UPDATE song_batch_datasources SET enabled = TRUE WHERE source_type = 'additional_songs' AND NOT enabled;"
+	addConstraint := "ADD CONSTRAINT chk_song_batch_datasources_required_enabled CHECK (enabled OR source_type NOT IN ('official', 'additional_songs'))"
+
+	// When
+	updateIndex := strings.Index(downSQL, updateStatement)
+	addIndex := strings.Index(downSQL, addConstraint)
+
+	// Then
+	assert.NotEqual(t, -1, updateIndex)
+	assert.NotEqual(t, -1, addIndex)
+	assert.Less(t, updateIndex, addIndex)
+	assert.Contains(t, downSQL, "DROP CHECK chk_song_batch_datasources_official_enabled")
+}
+
+func TestRestrictSongBatchDatasourceValuesUp_既存値を正規化してから厳密な制約を付ける(t *testing.T) {
+	// Given: 旧制約は大文字・小文字や末尾の空白、全角文字の違いを区別しない照合順序で比較するため、
+	// MAINFRAME や 'mainframe ' などアプリが復元できない値を許していた。
+	// 旧制約と同じ照合順序で正規値と比較すれば、旧制約を通ったどの値も正規値へ写せる。
+	upSQL := readNormalizedMigrationSQL(t, "000088_restrict_song_batch_datasource_values.up.sql")
+	normalizeSourceType := "UPDATE song_batch_datasources SET source_type = CASE source_type WHEN 'official' THEN 'official' WHEN 'additional_songs' THEN 'additional_songs' WHEN 'st1027' THEN 'st1027' WHEN 'mainframe' THEN 'mainframe' WHEN 'otoge_db' THEN 'otoge_db' END WHERE source_type COLLATE utf8mb4_0900_bin NOT IN ('official', 'additional_songs', 'st1027', 'mainframe', 'otoge_db');"
+	normalizeEnabled := "UPDATE song_batch_datasources SET enabled = TRUE WHERE enabled NOT IN (0, 1);"
+	alterTable := "ALTER TABLE song_batch_datasources"
+
+	// When
+	sourceTypeIndex := strings.Index(upSQL, normalizeSourceType)
+	enabledIndex := strings.Index(upSQL, normalizeEnabled)
+	alterIndex := strings.Index(upSQL, alterTable)
+
+	// Then
+	assert.NotEqual(t, -1, sourceTypeIndex)
+	assert.NotEqual(t, -1, enabledIndex)
+	assert.Less(t, sourceTypeIndex, alterIndex)
+	assert.Less(t, enabledIndex, alterIndex)
+	assert.Contains(t, upSQL, "DROP CHECK chk_song_batch_datasources_source_type")
+	assert.Contains(t, upSQL, "ADD CONSTRAINT chk_song_batch_datasources_source_type CHECK (source_type COLLATE utf8mb4_0900_bin IN ('official', 'additional_songs', 'st1027', 'mainframe', 'otoge_db'))")
+	assert.Contains(t, upSQL, "ADD CONSTRAINT chk_song_batch_datasources_enabled CHECK (enabled IN (0, 1))")
+}
+
+func TestRestrictSongBatchDatasourceValuesDown_元の制約へ戻す(t *testing.T) {
+	// Given
+	downSQL := readNormalizedMigrationSQL(t, "000088_restrict_song_batch_datasource_values.down.sql")
+
+	// Then
+	assert.Contains(t, downSQL, "DROP CHECK chk_song_batch_datasources_enabled")
+	assert.Contains(t, downSQL, "DROP CHECK chk_song_batch_datasources_source_type")
+	assert.Contains(t, downSQL, "ADD CONSTRAINT chk_song_batch_datasources_source_type CHECK (source_type IN ('official', 'additional_songs', 'st1027', 'mainframe', 'otoge_db'))")
+}
+
+func TestAddKiwamiPossessionUp_固定IDの極ポゼッションを追加する(t *testing.T) {
+	// Given
+	upSQL := readNormalizedMigrationSQL(t, "000087_add_kiwami_possession.up.sql")
+
+	// Then
+	assert.Equal(t, "INSERT INTO possessions (id, name) VALUES (6, 'kiwami');", upSQL)
+}
+
+func TestAddKiwamiPossessionDown_極のプレイヤーを虹へ戻してからポゼッションを削除する(t *testing.T) {
+	// Given: 外部キーで参照されている間は削除できないため、先にプレイヤーを虹へ戻す
+	downSQL := readNormalizedMigrationSQL(t, "000087_add_kiwami_possession.down.sql")
+	updateStatement := "UPDATE players SET possession_id = 5 WHERE possession_id = 6;"
+	deleteStatement := "DELETE FROM possessions WHERE id = 6 AND name = 'kiwami';"
+
+	// When
+	updateIndex := strings.Index(downSQL, updateStatement)
+	deleteIndex := strings.Index(downSQL, deleteStatement)
+
+	// Then
+	assert.NotEqual(t, -1, updateIndex)
+	assert.NotEqual(t, -1, deleteIndex)
+	assert.Less(t, updateIndex, deleteIndex)
+	assert.True(t, strings.HasPrefix(downSQL, "START TRANSACTION;"))
+	assert.True(t, strings.HasSuffix(downSQL, "COMMIT;"))
 }

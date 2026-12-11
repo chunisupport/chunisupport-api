@@ -116,7 +116,27 @@ func TestBuildChartConstantResearchSubmission(t *testing.T) {
 			},
 		},
 		{
-			name: "同じ順位の譜面は入力の順を保つ",
+			name: "同じ譜面が複数あれば登録と同じく最後の要素を採用し、最後が枠外なら送らない",
+			payload: PlayerDataPayload{
+				ResearchPlayerID: testResearchPlayerID,
+				Scores: PlayerDataScorePayload{Standard: []PlayerDataScoreEntry{
+					researchScoreEntry("10", "MAS", 1000000, "best", 1),
+					researchScoreEntry("20", "MAS", 1001000, "best", 2),
+					researchScoreEntry("10", "MAS", 1002000, "best_candidate", 1),
+					researchScoreEntry("20", "MAS", 1003000, "none", 0),
+					researchScoreEntry("30", "EXP", 1004000, "best", 1),
+				}},
+			},
+			expected: &ChartConstantResearchSubmission{
+				PlayerID:       testResearchPlayerID,
+				Best:           []ChartConstantResearchChart{{Idx: 30, Difficulty: "EXPERT", Score: 1004000}},
+				New:            []ChartConstantResearchChart{},
+				BestCandidates: []ChartConstantResearchChart{{Idx: 10, Difficulty: "MASTER", Score: 1002000}},
+				NewCandidates:  []ChartConstantResearchChart{},
+			},
+		},
+		{
+			name: "同じ枠で順位が重複していたら送らない",
 			payload: PlayerDataPayload{
 				ResearchPlayerID: testResearchPlayerID,
 				Scores: PlayerDataScorePayload{Standard: []PlayerDataScoreEntry{
@@ -124,15 +144,86 @@ func TestBuildChartConstantResearchSubmission(t *testing.T) {
 					researchScoreEntry("10", "MAS", 1000000, "best", 1),
 				}},
 			},
+		},
+		{
+			name: "枠外の範囲外スコアは登録と同じく除いてから最後の要素を採用する",
+			payload: PlayerDataPayload{
+				ResearchPlayerID: testResearchPlayerID,
+				Scores: PlayerDataScorePayload{Standard: []PlayerDataScoreEntry{
+					researchScoreEntry("10", "MAS", 1000000, "best", 1),
+					researchScoreEntry("10", "MAS", 1010001, "none", 0),
+				}},
+			},
 			expected: &ChartConstantResearchSubmission{
-				PlayerID: testResearchPlayerID,
-				Best: []ChartConstantResearchChart{
-					{Idx: 20, Difficulty: "MASTER", Score: 1000000},
-					{Idx: 10, Difficulty: "MASTER", Score: 1000000},
-				},
+				PlayerID:       testResearchPlayerID,
+				Best:           []ChartConstantResearchChart{{Idx: 10, Difficulty: "MASTER", Score: 1000000}},
 				New:            []ChartConstantResearchChart{},
 				BestCandidates: []ChartConstantResearchChart{},
 				NewCandidates:  []ChartConstantResearchChart{},
+			},
+		},
+		{
+			name: "枠の範囲外スコアも同じ譜面に範囲内の要素があれば除いてから最後の要素を採用する",
+			payload: PlayerDataPayload{
+				ResearchPlayerID: testResearchPlayerID,
+				Scores: PlayerDataScorePayload{Standard: []PlayerDataScoreEntry{
+					researchScoreEntry("20", "MAS", 1000000, "best", 1),
+					researchScoreEntry("10", "MAS", 1010001, "best_candidate", 1),
+					researchScoreEntry("10", "MAS", 1000000, "best_candidate", 1),
+				}},
+			},
+			expected: &ChartConstantResearchSubmission{
+				PlayerID:       testResearchPlayerID,
+				Best:           []ChartConstantResearchChart{{Idx: 20, Difficulty: "MASTER", Score: 1000000}},
+				New:            []ChartConstantResearchChart{},
+				BestCandidates: []ChartConstantResearchChart{{Idx: 10, Difficulty: "MASTER", Score: 1000000}},
+				NewCandidates:  []ChartConstantResearchChart{},
+			},
+		},
+		{
+			name: "範囲外のスコアを除くと残らない枠の譜面があれば他の枠の譜面も送らない",
+			payload: PlayerDataPayload{
+				ResearchPlayerID: testResearchPlayerID,
+				Scores: PlayerDataScorePayload{Standard: []PlayerDataScoreEntry{
+					researchScoreEntry("20", "MAS", 1000000, "best", 1),
+					researchScoreEntry("10", "MAS", 1010001, "best_candidate", 1),
+				}},
+			},
+		},
+		{
+			name: "スコアが負なら送らない",
+			payload: PlayerDataPayload{
+				ResearchPlayerID: testResearchPlayerID,
+				Scores: PlayerDataScorePayload{Standard: []PlayerDataScoreEntry{
+					researchScoreEntry("10", "MAS", -1, "best_candidate", 1),
+				}},
+			},
+		},
+		{
+			name: "スコアが上限を超えていたら送らない",
+			payload: PlayerDataPayload{
+				ResearchPlayerID: testResearchPlayerID,
+				Scores: PlayerDataScorePayload{Standard: []PlayerDataScoreEntry{
+					researchScoreEntry("10", "MAS", 1010001, "best", 1),
+				}},
+			},
+		},
+		{
+			name: "順位が枠の上限を超えていたら送らない",
+			payload: PlayerDataPayload{
+				ResearchPlayerID: testResearchPlayerID,
+				Scores: PlayerDataScorePayload{Standard: []PlayerDataScoreEntry{
+					researchScoreEntry("10", "MAS", 1000000, "new_candidate", 11),
+				}},
+			},
+		},
+		{
+			name: "順位がなければ送らない",
+			payload: PlayerDataPayload{
+				ResearchPlayerID: testResearchPlayerID,
+				Scores: PlayerDataScorePayload{Standard: []PlayerDataScoreEntry{
+					{Idx: "10", Diff: "MAS", Score: 1000000, Slot: new("new")},
+				}},
 			},
 		},
 	}

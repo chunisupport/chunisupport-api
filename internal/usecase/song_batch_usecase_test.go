@@ -120,6 +120,10 @@ func (r *stubSongBatchDatasourceRepository) FindAll(context.Context) ([]*entity.
 	return r.datasources, r.err
 }
 
+func (r *stubSongBatchDatasourceRepository) FindByType(context.Context, songbatch.DataSourceType) (*entity.SongBatchDatasource, error) {
+	return nil, errors.New("not used")
+}
+
 func (r *stubSongBatchDatasourceRepository) Save(context.Context, *entity.SongBatchDatasource) error {
 	return errors.New("not used")
 }

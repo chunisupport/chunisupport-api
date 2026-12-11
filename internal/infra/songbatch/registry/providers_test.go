@@ -48,6 +48,17 @@ func TestRequireNonEmptyEnv(t *testing.T) {
 			t.Fatalf("expected %q, got %q", expected, value)
 		}
 	})
+
+	// CRLF 改行の .env などで前後に空白や \r が混ざるケース
+	t.Run("environment variable with surrounding whitespace", func(t *testing.T) {
+		const key = "TEST_REQUIRE_NON_EMPTY_ENV_TRIM"
+		t.Setenv(key, " https://sheets.example.com/v4/spreadsheets\r\n")
+
+		value, err := requireNonEmptyEnv(key)
+
+		require.NoError(t, err)
+		assert.Equal(t, "https://sheets.example.com/v4/spreadsheets", value)
+	})
 }
 
 func TestResolve_管理画面の取得先から定義を組み立てる(t *testing.T) {

@@ -192,6 +192,10 @@ func (s *stubSongRepoForFavAdd) UpdateSongs(ctx context.Context, exec repository
 	return errors.New("not implemented")
 }
 
+func (s *stubSongRepoForFavAdd) UpdateLockedSongs(context.Context, repository.Executor, []*entity.Song, []*repository.SongUpdate) error {
+	return errors.New("not implemented")
+}
+
 func (s *stubSongRepoForFavAdd) Create(ctx context.Context, exec repository.Executor, song *entity.Song) (*entity.Song, error) {
 	return nil, errors.New("not implemented")
 }

@@ -71,8 +71,8 @@ type Handlers struct {
 	SongBatch                    *api_internal.SongBatchHandler
 	SongBatchScheduleSetting     *api_internal.SongBatchScheduleSettingHandler
 	SongBatchDatasource          *api_internal.SongBatchDatasourceHandler
-	ChartStatsBatch              *api_internal.ChartStatsBatchHandler
-	PlayerDataBatch              *api_internal.PlayerDataBatchHandler
+	ChartStatsBatch              *api_internal.BatchJobHandler
+	PlayerDataBatch              *api_internal.BatchJobHandler
 	// 外部API v1 用ハンドラ
 	V1Song        *api_v1.V1SongHandler
 	V1Worldsend   *api_v1.V1WorldsendHandler
@@ -297,8 +297,8 @@ func buildRouterDependencies(startupCtx, ctx context.Context, db *sqlx.DB, cfg c
 		SongBatch:                    api_internal.NewSongBatchHandler(songBatchJobUsecase),
 		SongBatchScheduleSetting:     api_internal.NewSongBatchScheduleSettingHandler(usecase.NewSongBatchScheduleSettingUsecase(infra.NewSongBatchScheduleSettingRepository(db))),
 		SongBatchDatasource:          api_internal.NewSongBatchDatasourceHandler(usecase.NewSongBatchDatasourceUsecase(infra.NewSongBatchDatasourceRepository(db))),
-		ChartStatsBatch:              api_internal.NewChartStatsBatchHandler(chartStatsBatchJobUsecase),
-		PlayerDataBatch:              api_internal.NewPlayerDataBatchHandler(playerDataBatchJobUsecase),
+		ChartStatsBatch:              api_internal.NewBatchJobHandler(chartStatsBatchJobUsecase),
+		PlayerDataBatch:              api_internal.NewBatchJobHandler(playerDataBatchJobUsecase),
 		V1Song:                       api_v1.NewV1SongHandler(songUsecase, chartStatsUsecase, masterCache, staticMasterCache),
 		V1Worldsend:                  api_v1.NewV1WorldsendHandler(worldsendUsecase, masterCache),
 		V1User:                       api_v1.NewV1UserHandler(v1UserUsecase),

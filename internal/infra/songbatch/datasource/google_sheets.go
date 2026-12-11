@@ -47,14 +47,15 @@ func (c googleSheetsClient) batchGet(ctx context.Context, sheetNames []string) (
 }
 
 // getJSON はスプレッドシート配下の path へ API キー付きで GET し、上限付きで読んだ JSON を out へ復元します。
+// URL の解析・通信エラーはジョブのエラー文や管理画面 API に残るため、API キーは URL に含めずヘッダーで渡します。
 func (c googleSheetsClient) getJSON(ctx context.Context, path string, params url.Values, out any) error {
-	params.Set("key", c.apiKey)
 	reqURL := fmt.Sprintf("%s/%s%s?%s", c.baseURL, c.sheetID, path, params.Encode())
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, reqURL, nil)
 	if err != nil {
 		return fmt.Errorf("failed to create request: %w", err)
 	}
+	req.Header.Set(info.GoogleAPIKeyHeader, c.apiKey)
 	resp, err := c.httpClient.Do(req)
 	if err != nil {
 		return wrapRequestError(err)

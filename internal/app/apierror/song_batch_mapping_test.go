@@ -1,6 +1,7 @@
 package apierror
 
 import (
+	"fmt"
 	"net/http"
 	"testing"
 
@@ -58,6 +59,18 @@ func TestFromUsecaseError_楽曲バッチ関連エラー(t *testing.T) {
 		{
 			name:           "データソース設定の行がない場合はサーバー側の異常として500",
 			err:            repository.ErrSongBatchDatasourceNotFound,
+			expectedStatus: http.StatusInternalServerError,
+			expectedCode:   CodeInternalError,
+		},
+		{
+			name:           "保存済みのデータソース設定を復元できない場合は原因が検証エラーでも500",
+			err:            fmt.Errorf("%w: mainframe: %w", repository.ErrSongBatchDatasourceCorrupted, entity.ErrSongBatchDatasourceLocationInvalid),
+			expectedStatus: http.StatusInternalServerError,
+			expectedCode:   CodeInternalError,
+		},
+		{
+			name:           "保存済みのデータソース設定を復元できない場合は原因が未定義のデータソースでも500",
+			err:            fmt.Errorf("%w: MAINFRAME: %w", repository.ErrSongBatchDatasourceCorrupted, songbatch.ErrInvalidDataSourceType),
 			expectedStatus: http.StatusInternalServerError,
 			expectedCode:   CodeInternalError,
 		},

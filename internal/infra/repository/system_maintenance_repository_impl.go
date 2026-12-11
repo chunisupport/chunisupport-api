@@ -38,35 +38,12 @@ func (r *systemMaintenanceRepository) Find(ctx context.Context) (*entity.SystemM
 // Save はメンテナンス状態の集約全体を既存のsingleton行へ保存します。
 func (r *systemMaintenanceRepository) Save(ctx context.Context, maintenance *entity.SystemMaintenance) error {
 	model := models.FromSystemMaintenanceEntity(maintenance)
-	result, err := r.db.ExecContext(ctx, `
+	return updateExistingRow(ctx, r.db, `
 UPDATE system_maintenance
 SET enabled = ?, comment = ?, scheduled_start_at = ?, updated_by_user_id = ?, updated_at = ?
 WHERE id = ?
-`, model.Enabled, model.Comment, model.ScheduledStartAt, model.UpdatedByUserID, model.UpdatedAt, model.ID)
-	if err != nil {
-		return err
-	}
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if affected > 0 {
-		return nil
-	}
-
-	var exists int
-	if err := r.db.GetContext(
-		ctx,
-		&exists,
-		`SELECT COUNT(*) FROM system_maintenance WHERE id = ?`,
-		model.ID,
-	); err != nil {
-		return err
-	}
-	if exists == 0 {
-		return domainrepo.ErrSystemMaintenanceNotFound
-	}
-	return nil
+`, []any{model.Enabled, model.Comment, model.ScheduledStartAt, model.UpdatedByUserID, model.UpdatedAt, model.ID},
+		"system_maintenance", "id", model.ID, domainrepo.ErrSystemMaintenanceNotFound)
 }
 
 var _ domainrepo.SystemMaintenanceRepository = (*systemMaintenanceRepository)(nil)

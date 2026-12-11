@@ -39,30 +39,12 @@ func (r *songBatchScheduleSettingRepository) Find(ctx context.Context) (*entity.
 // 値が変わらない更新では影響行数が0になるため、行の存在を確かめてから不在を判定します。
 func (r *songBatchScheduleSettingRepository) Save(ctx context.Context, setting *entity.SongBatchScheduleSetting) error {
 	model := models.FromSongBatchScheduleSettingEntity(setting)
-	result, err := r.db.ExecContext(ctx, `
+	return updateExistingRow(ctx, r.db, `
 UPDATE song_batch_schedule_setting
 SET paused = ?, updated_by_user_id = ?, updated_at = ?
 WHERE id = ?
-`, model.Paused, model.UpdatedByUserID, model.UpdatedAt, model.ID)
-	if err != nil {
-		return err
-	}
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return err
-	}
-	if affected > 0 {
-		return nil
-	}
-
-	var exists int
-	if err := r.db.GetContext(ctx, &exists, `SELECT COUNT(*) FROM song_batch_schedule_setting WHERE id = ?`, model.ID); err != nil {
-		return err
-	}
-	if exists == 0 {
-		return domainrepo.ErrSongBatchScheduleSettingNotFound
-	}
-	return nil
+`, []any{model.Paused, model.UpdatedByUserID, model.UpdatedAt, model.ID},
+		"song_batch_schedule_setting", "id", model.ID, domainrepo.ErrSongBatchScheduleSettingNotFound)
 }
 
 var _ domainrepo.SongBatchScheduleSettingRepository = (*songBatchScheduleSettingRepository)(nil)

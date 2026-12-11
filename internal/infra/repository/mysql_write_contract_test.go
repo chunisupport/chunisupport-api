@@ -92,7 +92,7 @@ func TestChartStatsBatchJobMySQL_同値の保存も既存行として扱う(t *t
 	repo := NewChartStatsBatchJobRepository(db)
 	ctx := context.Background()
 	startedAt := time.Date(2026, 11, 12, 0, 0, 0, 0, time.UTC)
-	job := entity.StartChartStatsBatchJobFromCLI(uuid.NewV4(), startedAt)
+	job := entity.StartBatchJobFromCLI(uuid.NewV4(), startedAt)
 	require.NoError(t, repo.Save(ctx, job))
 
 	// clientFoundRowsが無効なら、同値UPDATEを0件と誤認して主キー重複になる。
@@ -115,7 +115,7 @@ func TestPlayerDataBatchJobMySQL_同値の保存も既存行として扱う(t *t
 	repo := NewPlayerDataBatchJobRepository(db)
 	ctx := context.Background()
 	startedAt := time.Date(2026, 11, 12, 0, 0, 0, 0, time.UTC)
-	job := entity.StartPlayerDataBatchJobFromCLI(uuid.NewV4(), startedAt)
+	job := entity.StartBatchJobFromCLI(uuid.NewV4(), startedAt)
 	require.NoError(t, repo.Save(ctx, job))
 
 	// clientFoundRowsが無効なら、同値UPDATEを0件と誤認して主キー重複になる。
