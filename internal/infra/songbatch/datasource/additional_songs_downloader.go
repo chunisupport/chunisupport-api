@@ -10,7 +10,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // AdditionalSongsDownloader はGoogleスプレッドシートから追加楽曲データをダウンロードします
@@ -88,13 +87,11 @@ type additionalWEChartRow struct {
 // NewAdditionalSongsDownloader は新しいAdditionalSongsDownloaderのインスタンスを生成します
 func NewAdditionalSongsDownloader(outputDir, apiKey, sheetID, baseURL string) *AdditionalSongsDownloader {
 	return &AdditionalSongsDownloader{
-		httpClient: &http.Client{
-			Timeout: 60 * time.Second,
-		},
-		outputDir: outputDir,
-		apiKey:    apiKey,
-		sheetID:   sheetID,
-		baseURL:   baseURL,
+		httpClient: newSheetsHTTPClient(),
+		outputDir:  outputDir,
+		apiKey:     apiKey,
+		sheetID:    sheetID,
+		baseURL:    baseURL,
 	}
 }
 

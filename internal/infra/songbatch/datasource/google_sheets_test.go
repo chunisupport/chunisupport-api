@@ -78,3 +78,63 @@ func TestGoogleSheetsClient_失敗時のエラーにAPIキーを含めない(t *
 		})
 	}
 }
+
+func TestGoogleSheetsClient_別オリジンへのリダイレクトでAPIキーを送らない(t *testing.T) {
+	tests := []struct {
+		name string
+		// Given: 最初のサーバーがリダイレクトする先
+		redirectToOther bool
+		// Then: 期待する結果
+		wantErr        bool
+		wantOtherCalls int
+	}{
+		{
+			name:            "別オリジンへのリダイレクトは追わずエラーにする",
+			redirectToOther: true,
+			wantErr:         true,
+			wantOtherCalls:  0,
+		},
+		{
+			name:            "同じオリジン内のリダイレクトは追う",
+			redirectToOther: false,
+			wantErr:         false,
+			wantOtherCalls:  0,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Given
+			otherCalls := 0
+			other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				otherCalls++
+				_, _ = w.Write([]byte(`{"sheets":[]}`))
+			}))
+			defer other.Close()
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				switch {
+				case r.URL.Path == "/moved":
+					_, _ = w.Write([]byte(`{"sheets":[{"properties":{"title":"Sheet1"}}]}`))
+				case tt.redirectToOther:
+					http.Redirect(w, r, other.URL+"/moved", http.StatusFound)
+				default:
+					http.Redirect(w, r, "/moved", http.StatusFound)
+				}
+			}))
+			defer server.Close()
+			client := googleSheetsClient{httpClient: newSheetsHTTPClient(), baseURL: server.URL, sheetID: "sheet-id", apiKey: testGoogleSheetsAPIKey}
+
+			// When
+			_, err := client.sheetNames(context.Background())
+
+			// Then
+			if tt.wantErr {
+				require.Error(t, err)
+				assert.NotContains(t, err.Error(), testGoogleSheetsAPIKey)
+			} else {
+				require.NoError(t, err)
+			}
+			assert.Equal(t, tt.wantOtherCalls, otherCalls)
+		})
+	}
+}
