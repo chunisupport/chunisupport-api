@@ -344,15 +344,15 @@ func HasRole(accountTypeID, requiredRoleID int) bool {
 	return ok
 }
 
-// OverpowerBadgePossessionColors はポゼッションマスタの固定IDに対応する既存のレート色です。
+// OverpowerBadgePossessionColors はポゼッションマスタの固定IDに対応するバッジ色です。
 var OverpowerBadgePossessionColors = map[int]string{
 	1: "lightgrey",
 	2: RatingBadgeSilverColor,
 	3: RatingBadgeGoldColor,
 	4: RatingBadgePlatinumColor,
 	5: RatingBadgeRainbowColor,
-	// 極は虹より上位のため、虹より上のレート色を割り当てます。
-	6: RatingBadgeRainbowExColor,
+	// 極はレート色の帯と区別できるよう、専用の色を割り当てます。
+	6: "#ff4fa8",
 }
 
 // HardLampAbbrevToName はAPI略称→マスタ名（clear_lamp_types.name）への変換テーブルです。

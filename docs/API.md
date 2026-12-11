@@ -454,7 +454,7 @@ Content-Type: application/json
 
 OVER POWERの絶対値・割合にはCHUNITHM-NETから取得した公式値を使い、最新マスタによる再計算は行いません。
 
-RATINGの `color` はそれぞれ表示対象の値に応じたレート色、OVER POWERはポゼッションに応じた色を返します。色定義にないポゼッションの場合、OVER POWERの値は維持し、`color` は既定色の `lightgrey` を返します。
+RATINGの `color` はそれぞれ表示対象の値に応じたレート色、OVER POWERはポゼッションに応じた色を返します。極（`kiwami`）の色は `#ff4fa8` です。色定義にないポゼッションの場合、OVER POWERの値は維持し、`color` は既定色の `lightgrey` を返します。
 
 ```json
 {

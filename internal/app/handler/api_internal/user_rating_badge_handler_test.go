@@ -271,10 +271,10 @@ func TestUserHandler_GetOfficialOverpowerBadge(t *testing.T) {
 			wantColor:   "#fcd200",
 		},
 		{
-			name:        "極ポゼッションは虹より上のレート色を返す",
+			name:        "極ポゼッションは極の色を返す",
 			player:      &entity.Player{OfficialOverpower: 12345.6, PossessionID: 6},
 			wantMessage: "12345.60",
-			wantColor:   "#3597ed",
+			wantColor:   "#ff4fa8",
 		},
 		{
 			name:        "未知のポゼッションでも絶対値を維持し既定色を返す",
