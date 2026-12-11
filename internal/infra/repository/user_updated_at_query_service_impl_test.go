@@ -132,3 +132,18 @@ func setupUserUpdatedAtQueryServiceDB(t *testing.T) *sqlx.DB {
 
 	return db
 }
+
+func TestUserUpdatedAtQueryService_ChunirecDateCorrectionInvalidatesRecords(t *testing.T) {
+	db := setupUserUpdatedAtQueryServiceDB(t)
+	_, err := db.Exec(`
+		INSERT INTO chunirec_date_corrections (player_id, initial_sync_at, applied_at)
+		VALUES (10, '2026-07-01 11:00:00', '2026-07-02 12:00:00')
+	`)
+	require.NoError(t, err)
+
+	result, err := NewUserUpdatedAtQueryService().FindByUsername(context.Background(), db, "tester")
+
+	require.NoError(t, err)
+	require.NotNil(t, result.RecordsUpdatedAt)
+	assert.Equal(t, time.Date(2026, 7, 2, 12, 0, 0, 0, time.UTC), result.RecordsUpdatedAt.UTC())
+}

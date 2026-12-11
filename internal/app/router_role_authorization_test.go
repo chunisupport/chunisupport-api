@@ -53,6 +53,8 @@ func routeRolePolicies() map[string]string {
 		"POST /internal/me/data-transfer/export":                             "",
 		"POST /internal/me/data-transfer/validate":                           "",
 		"POST /internal/me/data-transfer/import":                             "",
+		"POST /internal/me/chunirec-date-correction/preview":                 "",
+		"POST /internal/me/chunirec-date-correction/apply":                   "",
 		"PUT /internal/me/privacy":                                           "",
 		"PUT /internal/me/username":                                          "",
 		"PUT /internal/me/comment":                                           "",

@@ -296,6 +296,8 @@ Content-Type: application/json
 | `/internal/me/data-transfer/export` | POST | Firebase Bearer | ユーザーデータを移行ファイルとしてエクスポート |
 | `/internal/me/data-transfer/validate` | POST | Firebase Bearer | 移行ファイルを検証 |
 | `/internal/me/data-transfer/import` | POST | Firebase Bearer | 移行ファイルをインポート |
+| `/internal/me/chunirec-date-correction/preview` | POST | Firebase Bearer | chunirecの記録日時補正をプレビュー |
+| `/internal/me/chunirec-date-correction/apply` | POST | Firebase Bearer | プレビューした記録日時補正を確定 |
 | `/internal/me/locked-songs` | POST | Firebase Bearer | 自分の未解禁曲を登録 |
 | `/internal/me/locked-songs/batch` | POST | Firebase Bearer | 自分の未解禁曲をまとめて登録・解除 |
 | `/internal/me/locked-songs/:id` | DELETE | Firebase Bearer | 自分の未解禁曲を解除 |
@@ -7403,6 +7405,22 @@ interface SkippedRecord {
 - エラーコードと内部理由コードの最新一覧は `docs/error_code_reason_codes.md` を参照してください。
 - CORSの許可オリジンは環境ごとに設定ファイルで管理します。
 - ユーザーを物理削除すると、ログインはできなくなり、関連データも削除されます。
+
+## chunirecからの記録日時補正
+
+- `POST /internal/me/chunirec-date-correction/preview` と `POST /internal/me/chunirec-date-correction/apply` は Firebase Bearer 認証が必要です。
+- chunirec APIの本人トークンで国内版（`jp2`）の通常譜面とWORLD’S ENDを確認します。トークンはリクエスト本文に渡し、データベースには保存しません。
+- 現行レコードとスコア履歴を秒単位で確認し、異なる譜面が10件以上集まった最古の秒を初回同期の候補とします。その秒にある行のうち、譜面と成績を照合でき、chunirecの記録更新日時がより古い行の日時だけを補正します。日時不明を表すUnix時刻0の行は除外します。
+
+### POST `/internal/me/chunirec-date-correction/preview`
+
+JSON本文の `token` にchunirec APIトークンを指定します。成功レスポンスの `initial_sync_at` は判定した日時（該当なしの場合は `null`）、`preview_id` は確定用の識別子、`unknown_date_count` はchunirec側の日時不明件数です。`changes` の各要素は `id`（楽曲ID）、`title`、`difficulty`、`score`、`before`、`after` を持ちます。WORLD’S ENDでは存在する場合に `attribute` も返します。各日時はRFC3339です。
+
+### POST `/internal/me/chunirec-date-correction/apply`
+
+JSON本文に `token` とプレビューで返された `preview_id` を指定します。chunirecから再取得して対象レコードを照合し、プレビューと一致した場合に1トランザクションで補正します。成功時は `updated` に補正件数を返します。初回確定時に判定した秒を保存し、以後のプレビューでも同じ秒を使います。すでに補正した行は再適用対象外です。
+
+無効なトークンは400、プレイヤーデータ未連携は404、対象が変わったプレビューや適用対象がない場合は409、chunirecとの通信に失敗した場合は502を返します。両操作はユーザーデータ移行APIとレート制限および同時実行上限を共有します。
 
 ## ユーザーデータ移行API
 
