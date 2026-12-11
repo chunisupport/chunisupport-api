@@ -6,11 +6,18 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/chunisupport/chunisupport-api/internal/usecase"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
+
+func TestNewSender_Timeout(t *testing.T) {
+	s, ok := NewSender("https://example.com", "token").(*sender)
+	require.True(t, ok)
+	assert.Equal(t, 15*time.Second, s.client.Timeout)
+}
 
 func TestSender_Send(t *testing.T) {
 	submission := usecase.ChartConstantResearchSubmission{
