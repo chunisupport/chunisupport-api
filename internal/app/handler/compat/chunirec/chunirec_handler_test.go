@@ -87,7 +87,7 @@ func TestChunirecHandler_互換レスポンス契約(t *testing.T) {
 	}
 	tests := []struct{ path, expected string }{
 		{"records/profile", `{"user_id":0,"player_name":"プレイヤー","title":"称号","title_rarity":"platinum","level":100,"rating":17.23,"rating_max":17.23,"classemblem":null,"classemblem_base":null,"is_joined_team":null,"updated_at":"2026-10-03T12:04:05+09:00"}`},
-		{"users/show", `{"user_id":0,"player_name":"プレイヤー","title":"称号","title_rarity":"platinum","level":100,"rating":"17.23","rating_max":"17.23","classemblem":null,"classemblem_base":null,"is_joined_team":null,"updated_at":"2026-10-03T12:04:05+09:00"}`},
+		{"users/show", `{"user_id":0,"user_name":"testuser","lang":null,"is_protected":null,"user_description":null,"default_region":null,"player_name":"プレイヤー","title":"称号","title_rarity":"platinum","level":100,"rating":"17.23","rating_max":"17.23","classemblem":null,"classemblem_base":null,"is_joined_team":null,"updated_at":"2026-10-03T12:04:05+09:00"}`},
 		{"records/showall", `{"records":[{"id":"6a88218b1a936bd3","diff":"ULT","level":10.5,"title":"楽曲","const":10.7,"score":0,"rating":0,"is_const_unknown":false,"is_clear":false,"is_fullcombo":true,"is_alljustice":true,"is_fullchain":true,"genre":"POPS&ANIME","updated_at":"2026-10-03T12:04:05+0900","is_played":true}]}`},
 	}
 	for _, tt := range tests {
@@ -114,7 +114,7 @@ func TestChunirecHandler_対象ユーザーと互換エラー(t *testing.T) {
 		status        int
 	}{
 		{name: "トークン所有者", authenticated: true, status: 200},
-		{name: "未認証", status: 503},
+		{name: "未認証", status: 403},
 		{name: "非公開", err: usecase.ErrUserPrivate, authenticated: true, status: 404},
 		{name: "不存在", err: usecase.ErrUserNotFound, authenticated: true, status: 404},
 		{name: "切断", err: context.Canceled, authenticated: true, status: 499},

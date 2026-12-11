@@ -128,27 +128,28 @@ func (h *ChunirecHandler) GetRecordsRatingData(c *echo.Context) error {
 
 // Deprecated: 既存利用者の文字列型レーティングを維持します。新規利用にはGetRecordsProfileを使用してください。
 func (h *ChunirecHandler) GetUserShow(c *echo.Context) error {
-	profile, err := h.getProfile(c)
+	profile, username, err := h.getProfile(c)
 	if err != nil {
 		return err
 	}
-	return c.JSON(http.StatusOK, ToChunirecProfileDTO(profile, h.masterCache, h.location))
+	return c.JSON(http.StatusOK, ToChunirecUserShowDTO(profile, username, h.masterCache, h.location))
 }
 
 func (h *ChunirecHandler) GetRecordsProfile(c *echo.Context) error {
-	profile, err := h.getProfile(c)
+	profile, _, err := h.getProfile(c)
 	if err != nil {
 		return err
 	}
 	return c.JSON(http.StatusOK, ToChunirecRecordsProfileDTO(profile, h.masterCache, h.location))
 }
 
-func (h *ChunirecHandler) getProfile(c *echo.Context) (*repository.ChunirecProfile, error) {
+// getProfile は対象ユーザーのプロフィールと、解決した対象ユーザー名を返します。
+func (h *ChunirecHandler) getProfile(c *echo.Context) (*repository.ChunirecProfile, string, error) {
 	ctx := c.Request().Context()
 
 	validUsername, apiErr := h.resolveTargetUsername(c)
 	if apiErr != nil {
-		return nil, apiErr
+		return nil, "", apiErr
 	}
 
 	// viewer は非公開ユーザーの閲覧判定に使う閲覧者（公開ユーザーのみのトークンでは nil）
@@ -156,10 +157,10 @@ func (h *ChunirecHandler) getProfile(c *echo.Context) (*repository.ChunirecProfi
 
 	result, err := h.chunirecUsecase.GetProfile(ctx, validUsername, viewer)
 	if err != nil {
-		return nil, toUserLookupError(ctx, err, "failed to get user profile", validUsername)
+		return nil, "", toUserLookupError(ctx, err, "failed to get user profile", validUsername)
 	}
 
-	return result, nil
+	return result, validUsername, nil
 }
 
 // toUserLookupError はユーザー対象の取得エラーを互換APIのエラーへ変換します。

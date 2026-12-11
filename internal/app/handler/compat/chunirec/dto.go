@@ -458,3 +458,25 @@ func ToChunirecRecordsProfileDTO(profile *repository.ChunirecProfile, masterCach
 		RatingMax:       rating,
 	}
 }
+
+// ChunirecUserShowDTO は users/show の応答です。
+// 既存利用者向けのプロフィール項目はそのまま残し、互換元 users/show のアカウント情報を足しています。
+// ChuniSupport に対応するデータがない項目は null で返します。
+type ChunirecUserShowDTO struct {
+	*ChunirecUserDTO
+	UserName        string  `json:"user_name"`
+	Lang            *string `json:"lang"`
+	IsProtected     *bool   `json:"is_protected"`
+	UserDescription *string `json:"user_description"`
+	DefaultRegion   *string `json:"default_region"`
+}
+
+func ToChunirecUserShowDTO(profile *repository.ChunirecProfile, username string, masterCache *masterdata.Cache, location *time.Location) *ChunirecUserShowDTO {
+	if profile == nil {
+		return nil
+	}
+	return &ChunirecUserShowDTO{
+		ChunirecUserDTO: ToChunirecProfileDTO(profile, masterCache, location),
+		UserName:        username,
+	}
+}

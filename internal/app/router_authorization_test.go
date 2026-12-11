@@ -1137,7 +1137,7 @@ func TestRegisterRoutes_ReiwaChunirecAll_トークン認証(t *testing.T) {
 	for _, tt := range []struct {
 		name, token string
 		status      int
-	}{{name: "未認証", status: http.StatusServiceUnavailable}, {name: "認証済み", token: "player-token", status: http.StatusOK}} {
+	}{{name: "未認証", status: http.StatusForbidden}, {name: "認証済み", token: "player-token", status: http.StatusOK}} {
 		t.Run(tt.name, func(t *testing.T) {
 			e := echo.New()
 			e.HTTPErrorHandler = appmiddleware.CustomHTTPErrorHandler

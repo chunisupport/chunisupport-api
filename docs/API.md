@@ -217,12 +217,13 @@ Content-Type: application/json
 | HTTPステータス | `message` | 主な発生条件 |
 | ---- | ---- | ---- |
 | 400 | `bad request.` | 互換元仕様との対応のため定義（入力検証エラーは422扱いで503になるため、現行では通常発生しない） |
+| 403 | `invalid token.` | APIトークン未指定・無効 |
 | 404 | `not found.` | 対象の楽曲・ユーザーが存在しない、未登録パス、登録済みパスへのメソッド不一致 |
 | 405 | `the requested method is not allowed.` | 互換元仕様との対応のため定義（現行ルーティングではメソッド不一致も404） |
 | 429 | `too many requests.` | レートリミット超過、または同時実行数の上限超過 |
 | 503 | `service unavailable.` | メンテナンス中、および上記以外のすべてのエラー |
 
-互換元の仕様は上記5種類のステータスだけを定義しているため、APIトークン未指定・無効（標準APIの401）、クエリパラメータの入力検証エラー（422）、サーバー内部エラー（500）などは `503 service unavailable.` に変換します。chunirec API 2.0は更新が終了しており、この対応表は変更しません。
+互換元の仕様は上記6種類のステータスだけを定義しています。APIトークン未指定・無効（標準APIの401）は、互換元と同じ `403 invalid token.` で返します。クエリパラメータの入力検証エラー（422）、サーバー内部エラー（500）など、それ以外は `503 service unavailable.` に変換します。
 
 未登録パスとメソッド不一致は、APIトークン認証・メンテナンス判定より前に `404 not found.` を返します。クライアント切断時は応答が届かないため、互換形式へ変換せずHTTP 499として記録します。
 
@@ -6627,7 +6628,8 @@ chunirec互換APIはchunirec APIとの互換性を持つエンドポイントで
 | `data.*.is_const_unknown` | boolean | 定数が推定値の場合true |
 
 - **主なエラー**:
-  - 503 Service Unavailable: APIトークン未指定・無効、またはサーバー内部エラー（互換仕様により503へ変換）
+  - 403 Forbidden: APIトークン未指定・無効
+  - 503 Service Unavailable: サーバー内部エラー（互換仕様により503へ変換）
 
 ### GET `/compat/chunirec/2.0/music/show`
 - **認証**: APIトークン必須
@@ -6683,7 +6685,8 @@ chunirec互換APIはchunirec APIとの互換性を持つエンドポイントで
 
 - **主なエラー**:
   - 404 Not Found: 指定されたIDの楽曲が見つからない
-  - 503 Service Unavailable: クエリパラメータ`id`が未指定・形式不正、APIトークン未指定・無効、またはサーバー内部エラー（互換仕様により503へ変換）
+  - 403 Forbidden: APIトークン未指定・無効
+  - 503 Service Unavailable: クエリパラメータ`id`が未指定・形式不正、またはサーバー内部エラー（互換仕様により503へ変換）
 
 ### GET `/compat/chunirec/2.0/records/showall`
 - **認証**: APIトークン必須
@@ -6738,7 +6741,8 @@ chunirec互換APIはchunirec APIとの互換性を持つエンドポイントで
 - **主なエラー**:
   - 404 Not Found: ユーザーが見つからない（非公開ユーザー含む）
   - 429 Too Many Requests: レート制限超過、または重い参照処理の同時実行数の上限超過
-  - 503 Service Unavailable: APIトークン未指定・無効、またはサーバー内部エラー（互換仕様により503へ変換）
+  - 403 Forbidden: APIトークン未指定・無効
+  - 503 Service Unavailable: サーバー内部エラー（互換仕様により503へ変換）
 
 ### GET `/compat/chunirec/2.0/records/profile`
 - **認証**: APIトークン必須
@@ -6779,7 +6783,8 @@ chunirec互換APIはchunirec APIとの互換性を持つエンドポイントで
 
 - **主なエラー**:
   - 404 Not Found: ユーザーが見つからない（非公開ユーザーを含む）
-  - 503 Service Unavailable: APIトークン未指定・無効、またはサーバー内部エラー（互換仕様により503へ変換）
+  - 403 Forbidden: APIトークン未指定・無効
+  - 503 Service Unavailable: サーバー内部エラー（互換仕様により503へ変換）
 
 プレイヤー未連携ユーザーでは `200 OK` とJSONの `null` を返します。
 
@@ -6846,13 +6851,16 @@ chunirec互換APIはchunirec APIとの互換性を持つエンドポイントで
 
 - **主なエラー**:
   - 404 Not Found: ユーザーが見つからない（非公開ユーザーを含む）
-  - 503 Service Unavailable: APIトークン未指定・無効、またはサーバー内部エラー（互換仕様により503へ変換）
+  - 403 Forbidden: APIトークン未指定・無効
+  - 503 Service Unavailable: サーバー内部エラー（互換仕様により503へ変換）
 
 ---
 
 ### GET `/compat/chunirec/2.0/users/show`
 
-Deprecatedです。新規利用には `GET /compat/chunirec/2.0/records/profile` を使用してください。このエンドポイントは既存利用者向けに `rating`・`rating_max` を文字列で返します。それ以外のレスポンス項目とアクセス制御は `records/profile` と同じです。
+Deprecatedです。新規利用には `GET /compat/chunirec/2.0/records/profile` を使用してください。このエンドポイントは既存利用者向けに `rating`・`rating_max` を文字列で返します。それ以外のプロフィール項目とアクセス制御は `records/profile` と同じです。
+
+chunirec の `users/show` はアカウント情報を返すため、互換元のアカウント情報の項目（`user_name`・`lang`・`is_protected`・`user_description`・`default_region`）も追加で返します。ChuniSupport に対応するデータがない項目は `null` です。
 
 - **認証**: APIトークン必須
 - **概要**: 指定されたユーザーのプロフィールをchunirec互換形式で取得します。
@@ -6872,13 +6880,23 @@ Deprecatedです。新規利用には `GET /compat/chunirec/2.0/records/profile`
   "classemblem": "inf",
   "classemblem_base": null,
   "is_joined_team": null,
-  "updated_at": "2026-01-24T18:39:52+09:00"
+  "updated_at": "2026-01-24T18:39:52+09:00",
+  "user_name": "testuser",
+  "lang": null,
+  "is_protected": null,
+  "user_description": null,
+  "default_region": null
 }
 ```
 
 | フィールド | 型 | 説明 |
 | ---------- | -- | ---- |
 | `user_id` | number | 内部ユーザーIDを公開しないため常に `0` |
+| `user_name` | string | 対象のユーザー名 |
+| `lang` | null | 言語設定（ChuniSupportでは保持しないため常にnull） |
+| `is_protected` | null | 非公開設定（現在は常にnull） |
+| `user_description` | null | 自己紹介（ChuniSupportでは保持しないため常にnull） |
+| `default_region` | null | 既定のリージョン（ChuniSupportでは保持しないため常にnull） |
 | `player_name` | string | プレイヤー名 |
 | `title` | string\|null | 1番目の称号（スロット1） |
 | `title_rarity` | string\|null | 1番目の称号のレアリティ（normal, copper, silver, gold, platinum, rainbow等）。ChuniSupport内部では"platina"を"platinum"に変換 |
@@ -6892,7 +6910,8 @@ Deprecatedです。新規利用には `GET /compat/chunirec/2.0/records/profile`
 
 - **主なエラー**:
   - 404 Not Found: ユーザーが見つからない（非公開ユーザーを含む）
-  - 503 Service Unavailable: APIトークン未指定・無効、またはサーバー内部エラー（互換仕様により503へ変換）
+  - 403 Forbidden: APIトークン未指定・無効
+  - 503 Service Unavailable: サーバー内部エラー（互換仕様により503へ変換）
 
 プレイヤー未連携ユーザーでは `200 OK` とJSONの `null` を返します。
 
@@ -7030,7 +7049,7 @@ WORLD'S END楽曲は楽曲識別子の昇順で並べます。
 
 - **ソート順**: リリース日昇順
 - **主なエラー**:
-  - 503 Service Unavailable: APIトークン未指定・無効（互換仕様により503へ変換）
+  - 403 Forbidden: APIトークン未指定・無効
 
 ---
 
@@ -7080,7 +7099,8 @@ WORLD'S END楽曲は楽曲識別子の昇順で並べます。
 
 - **ソート順**: `idx` を数値として昇順 → 難易度順（BAS → ADV → EXP → MAS → ULT）
 - **主なエラー**:
-  - 503 Service Unavailable: APIトークン未指定・無効、またはサーバー内部エラー（互換仕様により503へ変換）
+  - 403 Forbidden: APIトークン未指定・無効
+  - 503 Service Unavailable: サーバー内部エラー（互換仕様により503へ変換）
 
 ---
 
