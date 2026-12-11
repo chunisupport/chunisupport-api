@@ -334,6 +334,12 @@ APIサーバーの起動にはこれらの環境変数は不要です。開発�
 
 出力するオブジェクトキー、`Cache-Control`、実行方法は [静的データのオブジェクトストレージエクスポート](static_data_export.md) を参照してください。
 
+## ジャケット画像バッチ
+
+`cmd/image-batch` を実行する場合に限り、`IMAGE_BASE_URL`・`R2_ENDPOINT`・`R2_BUCKET`・`R2_ACCESS_KEY`・`R2_SECRET_KEY`（任意で `R2_PREFIX`・`R2_CACHE_CONTROL`）が必要です。`--backfill-cache-control` では `IMAGE_BASE_URL` は不要です。
+
+APIサーバーの起動にはこれらの環境変数は不要です。R2 の認証情報は API サーバーと共有せず、画像バッチ専用の EnvironmentFile などに保存してください。各変数の内容は [ジャケット画像バッチ](image_batch.md#設定) を参照してください。
+
 ## 楽曲データ収集バッチ
 
 `cmd/song-batch` と、管理画面から楽曲バッチを実行する API サーバーの両方で、以下の環境変数を使います。データソースの取得先（URL・スプレッドシート ID）は環境変数ではなく DB で管理します（[データソース設定](song_batch.md#データソース設定)）。

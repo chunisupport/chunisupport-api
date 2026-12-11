@@ -122,7 +122,9 @@ cmd/
 │   └── main.go
 ├── song-batch/   # 楽曲データ収集バッチ
 │   └── main.go
-└── chart-stats-batch/ # 譜面統計バッチ
+├── chart-stats-batch/ # 譜面統計バッチ
+│   └── main.go
+└── image-batch/  # ジャケット画像バッチ
     └── main.go
 internal/         # 共通のドメインロジック・ユースケース・インフラ
 └── ...
@@ -138,6 +140,7 @@ APIサーバーとバッチジョブは `internal/` 配下のドメイン層・�
 | 静的データ出力バッチ | `go build -o _chunisupport-export-static-data ./cmd/export-static-data` | `go run ./cmd/export-static-data` |
 | 楽曲データ収集バッチ | `GOOS=linux GOARCH=amd64 go build -o _chunisupport-song-batch-linux-amd64 ./cmd/song-batch` | `go run ./cmd/song-batch` |
 | 譜面統計バッチ | `GOOS=linux GOARCH=amd64 go build -o _chunisupport-chart-stats-batch-linux-amd64 ./cmd/chart-stats-batch` | `go run ./cmd/chart-stats-batch` |
+| ジャケット画像バッチ | `GOOS=linux GOARCH=amd64 go build -o _chunisupport-image-batch-linux-amd64 ./cmd/image-batch` | `go run ./cmd/image-batch` |
 
 ## バッチ起動コマンド
 
@@ -152,6 +155,7 @@ APIサーバーとバッチジョブは `internal/` 配下のドメイン層・�
 | プレイヤーデータ再計算バッチ | `go run ./cmd/recalculate-player-data` | `task run-recalculate-player-data` |
 | 静的データ出力バッチ（楽曲などの静的データ） | `go run ./cmd/export-static-data` | - |
 | 静的データ出力バッチ（難易度別譜面統計JSON） | `go run ./cmd/export-static-data --chart-stats` | - |
+| ジャケット画像バッチ（不足画像の追加） | `go run ./cmd/image-batch` | `task run-image-batch` |
 
 デプロイ先ではビルド済みバイナリを起動します。引数は `go run` の場合と同じです。
 
@@ -191,6 +195,12 @@ cd /home/ubuntu/apps/chunisupport/api && ./chunisupport-song-batch-linux-amd64
 - 実行結果は `chart_stats_batch_jobs` テーブルに記録され、管理画面で確認できます。保持するのは最新50件までです。
 
 旧 stat-batch からの切り替え手順と実行履歴の状態は [譜面統計バッチ](docs/chart_stats_batch.md)、集計規則は [譜面統計バッチの集計仕様](docs/chart_statistics_aggregation.md) を参照してください。
+
+## ジャケット画像バッチ
+
+`go run ./cmd/image-batch` は削除済みを除く通常曲と WORLD'S END の楽曲を DB から読み、R2 に存在しないジャケット画像を取得して WebP に変換し、アップロードします。既存の画像は上書きしません。`--dry-run`・`--refetch-existing`・`--backfill-cache-control` を指定できます。R2 の接続設定と画像の取得先は画像バッチ専用の環境変数で渡し、API サーバーには設定しません。
+
+実行モード、環境変数、旧 chunisupport-image-batch からの切り替え手順は [ジャケット画像バッチ](docs/image_batch.md) を参照してください。
 
 ## プレイヤーデータ再計算バッチ
 
