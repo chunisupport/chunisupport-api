@@ -53,7 +53,7 @@ func TestPreparedBatchSnapshot_旧版の新曲とベストを排他的に再構�
 		{ID: 2, SongID: 2, DifficultyName: "MASTER", ChartConst: 15},
 		{ID: 3, SongID: 3, DifficultyName: "MASTER", ChartConst: 15},
 	}
-	prepared, err := prepareBatchSnapshot(snapshot, time.Date(2026, 7, 6, 0, 0, 0, 0, jst), jst)
+	prepared, err := prepareBatchSnapshot(context.Background(), snapshot, time.Date(2026, 7, 6, 0, 0, 0, 0, jst), jst)
 	require.NoError(t, err)
 
 	update, _, err := prepared.buildUpdate(repository.PlayerBatchData{
@@ -235,7 +235,7 @@ func TestPreparedBatchSnapshot_現行の壊れた本枠をリリース日で再�
 	snapshot := batchSnapshotForSlotTest(2)
 	currentDate := time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC)
 	snapshot.Songs[1].ReleasedAt = &currentDate
-	prepared, err := prepareBatchSnapshot(snapshot, time.Date(2026, 7, 6, 0, 0, 0, 0, jst), jst)
+	prepared, err := prepareBatchSnapshot(context.Background(), snapshot, time.Date(2026, 7, 6, 0, 0, 0, 0, jst), jst)
 	require.NoError(t, err)
 	data := repository.PlayerBatchData{ID: 1, Records: []repository.PlayerBatchRecord{
 		{ChartID: 1, Score: 1_009_000, SlotName: "best", SlotOrder: new(1)},
@@ -525,7 +525,7 @@ func TestPrepareBatchSnapshot_officialIdxを数値へ変換する(t *testing.T) 
 		{ID: 2, OfficialIndex: "002"},
 	}
 
-	prepared, err := prepareBatchSnapshot(snapshot, time.Date(2026, 7, 6, 0, 0, 0, 0, jst), jst)
+	prepared, err := prepareBatchSnapshot(context.Background(), snapshot, time.Date(2026, 7, 6, 0, 0, 0, 0, jst), jst)
 
 	require.NoError(t, err)
 	assert.Equal(t, uint64(10), prepared.officialIndex[1])
@@ -865,7 +865,7 @@ func preparedBatchSnapshotForSlotTest(t *testing.T, recordCount int) preparedBat
 func preparedBatchSnapshotForCustomSnapshot(t *testing.T, snapshot repository.PlayerDataMasterSnapshot) preparedBatchSnapshot {
 	t.Helper()
 	jst := time.FixedZone("Asia/Tokyo", 9*60*60)
-	prepared, err := prepareBatchSnapshot(snapshot, time.Date(2026, 7, 6, 0, 0, 0, 0, jst), jst)
+	prepared, err := prepareBatchSnapshot(context.Background(), snapshot, time.Date(2026, 7, 6, 0, 0, 0, 0, jst), jst)
 	require.NoError(t, err)
 	return prepared
 }
@@ -889,7 +889,7 @@ func TestPrepareBatchSnapshot_非数値の公式IDがあっても再計算を継
 		{ID: 3, OfficialIndex: "OFF-2"},
 	}
 
-	prepared, err := prepareBatchSnapshot(snapshot, time.Date(2026, 7, 6, 0, 0, 0, 0, jst), jst)
+	prepared, err := prepareBatchSnapshot(context.Background(), snapshot, time.Date(2026, 7, 6, 0, 0, 0, 0, jst), jst)
 
 	require.NoError(t, err)
 	assert.Equal(t, uint64(9_999_999_999), prepared.officialIndex[1])
@@ -904,10 +904,51 @@ func TestPrepareBatchSnapshot_非数値の公式IDを持つ楽曲のIDが負数�
 	snapshot.Songs = []repository.BatchSong{{ID: -1, OfficialIndex: "OFF-1"}}
 
 	// When
-	_, err := prepareBatchSnapshot(snapshot, time.Date(2026, 7, 6, 0, 0, 0, 0, jst), jst)
+	_, err := prepareBatchSnapshot(context.Background(), snapshot, time.Date(2026, 7, 6, 0, 0, 0, 0, jst), jst)
 
 	// Then: 符号なしへの変換前にエラーで止める
 	assert.ErrorContains(t, err, "楽曲IDが負数")
+}
+
+func TestPrepareBatchSnapshot_マスタ不整合のエラーにDBの数値IDを含めない(t *testing.T) {
+	// Given: エラー文はジョブ履歴として管理画面APIに返る
+	tests := []struct {
+		name    string
+		songs   []repository.BatchSong
+		charts  []repository.BatchChart
+		wantErr string
+	}{
+		{
+			name:    "公式IDが数値として重複している",
+			songs:   []repository.BatchSong{{ID: 7101, OfficialIndex: "002"}, {ID: 7102, OfficialIndex: "2"}},
+			wantErr: `official_idxが数値として重複しています: official_idx="2", duplicate_official_idx="002"`,
+		},
+		{
+			name:    "譜面定数が範囲外",
+			songs:   []repository.BatchSong{{ID: 7101, OfficialIndex: "123"}},
+			charts:  []repository.BatchChart{{ID: 8201, SongID: 7101, DifficultyName: "MASTER", ChartConst: 99.9}},
+			wantErr: `譜面定数が不正です: official_idx="123", difficulty=MASTER`,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			jst := time.FixedZone("Asia/Tokyo", 9*60*60)
+			snapshot := validBatchSnapshot()
+			snapshot.Songs = tt.songs
+			snapshot.Charts = tt.charts
+
+			// When
+			_, err := prepareBatchSnapshot(context.Background(), snapshot, time.Date(2026, 7, 6, 0, 0, 0, 0, jst), jst)
+
+			// Then
+			require.Error(t, err)
+			assert.Contains(t, err.Error(), tt.wantErr)
+			for _, internalID := range []string{"7101", "7102", "8201"} {
+				assert.NotContains(t, err.Error(), internalID)
+			}
+		})
+	}
 }
 
 // 管理画面のジョブが中断を成功と記録しないよう、キャンセルされた実行はエラーで返す。

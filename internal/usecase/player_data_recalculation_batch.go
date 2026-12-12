@@ -72,7 +72,7 @@ func (u *PlayerDataRecalculationBatchUsecase) Execute(ctx context.Context) (Play
 	if err != nil {
 		return PlayerDataBatchResult{}, fmt.Errorf("マスタスナップショットの取得に失敗しました: %w", err)
 	}
-	prepared, err := prepareBatchSnapshot(snapshot, operationalDate, gamedate.Location())
+	prepared, err := prepareBatchSnapshot(ctx, snapshot, operationalDate, gamedate.Location())
 	if err != nil {
 		return PlayerDataBatchResult{}, err
 	}
@@ -164,7 +164,7 @@ type preparedBatchSnapshot struct {
 	fingerprint      masterfingerprint.Fingerprint
 }
 
-func prepareBatchSnapshot(snapshot repository.PlayerDataMasterSnapshot, operationalDate time.Time, jst *time.Location) (preparedBatchSnapshot, error) {
+func prepareBatchSnapshot(ctx context.Context, snapshot repository.PlayerDataMasterSnapshot, operationalDate time.Time, jst *time.Location) (preparedBatchSnapshot, error) {
 	requiredSlots := []string{"none", "best", "best_candidate", "new", "new_candidate"}
 	for _, name := range requiredSlots {
 		if snapshot.SlotIDs[name] == 0 {
@@ -179,7 +179,8 @@ func prepareBatchSnapshot(snapshot repository.PlayerDataMasterSnapshot, operatio
 		officialIndex:    make(map[int]uint64, len(snapshot.Songs)),
 		operationalDate:  operationalDate,
 	}
-	usedIndexes := make(map[uint64]int)
+	// 返すエラーはジョブ履歴として管理画面 API に返るため、DB の数値IDはログにだけ残し、エラーには公式IDを使います。
+	usedIndexes := make(map[uint64]repository.BatchSong)
 	for _, song := range snapshot.Songs {
 		prepared.songsByID[song.ID] = song
 		if song.IsDeleted || song.IsWorldsend || !isSongReleasedOn(song.ReleasedAt, operationalDate, jst) {
@@ -189,21 +190,24 @@ func prepareBatchSnapshot(snapshot repository.PlayerDataMasterSnapshot, operatio
 		if err != nil {
 			songID := song.ID
 			if songID < 0 {
-				return preparedBatchSnapshot{}, fmt.Errorf("楽曲IDが負数です: %d", songID)
+				slog.ErrorContext(ctx, "楽曲IDが負数です", "song_id", songID, "official_idx", song.OfficialIndex)
+				return preparedBatchSnapshot{}, fmt.Errorf("楽曲IDが負数です: official_idx=%q", song.OfficialIndex)
 			}
-			slog.Warn("数値化できない公式IDをレーティング枠の同順位判定では末尾として扱います", "song_id", song.ID)
+			slog.WarnContext(ctx, "数値化できない公式IDをレーティング枠の同順位判定では末尾として扱います", "song_id", song.ID)
 			prepared.officialIndex[songID] = fallbackOfficialIndexBase + uint64(songID)
 			continue
 		}
-		if duplicateSongID, exists := usedIndexes[index]; exists {
-			return preparedBatchSnapshot{}, fmt.Errorf("official_idxが数値として重複しています: song_id=%d, duplicate_song_id=%d", song.ID, duplicateSongID)
+		if duplicate, exists := usedIndexes[index]; exists {
+			slog.ErrorContext(ctx, "official_idxが数値として重複しています", "song_id", song.ID, "duplicate_song_id", duplicate.ID)
+			return preparedBatchSnapshot{}, fmt.Errorf("official_idxが数値として重複しています: official_idx=%q, duplicate_official_idx=%q", song.OfficialIndex, duplicate.OfficialIndex)
 		}
-		usedIndexes[index] = song.ID
+		usedIndexes[index] = song
 		prepared.officialIndex[song.ID] = index
 	}
 	for _, chart := range snapshot.Charts {
 		if _, err := chartconstant.NewChartConstant(chart.ChartConst); err != nil {
-			return preparedBatchSnapshot{}, fmt.Errorf("譜面定数が不正です: chart_id=%d: %w", chart.ID, err)
+			slog.ErrorContext(ctx, "譜面定数が不正です", "chart_id", chart.ID, "error", err)
+			return preparedBatchSnapshot{}, fmt.Errorf("譜面定数が不正です: official_idx=%q, difficulty=%s: %w", prepared.songsByID[chart.SongID].OfficialIndex, chart.DifficultyName, err)
 		}
 		prepared.chartsByID[chart.ID] = chart
 	}

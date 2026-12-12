@@ -3,7 +3,7 @@
 楽曲のカテゴリ、譜面の難易度、解禁条件、マップ、WORLD'S END、クラス認定（コースモード）についてまとめます。
 用語の短い定義は [README.md の用語集](README.md#用語集) を参照してください。
 
-> 記載内容は2026年10月時点（CHUNITHM Mate稼働中）の情報です。
+> 記載内容は2026年12月時点（CHUNITHM Mate PLUS稼働中）の情報です。
 
 ---
 
@@ -60,6 +60,7 @@
 - WORLD'S END専用の楽曲（通常譜面を持たない）があります。同じ曲名の通常楽曲とは別の楽曲として扱います。
 - コースモードでしか遊べないWORLD'S END譜面もあります。
 - DAMAGEノーツ（触れるとMISS）は、原則としてWORLD'S ENDにしか出てきません。
+- 通常楽曲と同じように、WORLD'S END譜面も削除されることがあります（Mate PLUSでも一部の譜面が遊べなくなりました）。
 
 ---
 
@@ -97,3 +98,4 @@
 - [チュウニズム - Wikipedia](https://ja.wikipedia.org/wiki/チュウニズム)（「楽曲」「CHUNITHM-NET」「歴代稼働シリーズ」の節、2026年10月14日に参照）
 - [7/16(水) CHUNITHM X-VERSEの新要素まとめ！](https://info-chunithm.sega.jp/10024/)（マップの進み方）
 - [CHUNITHM-NET | CHUNITHM](https://chunithm.sega.jp/play/function/)（スタンダードコースとチーム機能）
+- [12/10(木) CHUNITHMのバージョンアップにともなうお知らせ](https://info-chunithm.sega.jp/13218/)（Mate PLUSで遊べなくなる楽曲・WORLD'S END譜面、2026年12月10日に参照）

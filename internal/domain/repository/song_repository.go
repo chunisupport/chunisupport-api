@@ -61,6 +61,10 @@ type SongRepository interface {
 	// display_id が重複している場合は ErrDuplicateDisplayID を返します。
 	UpdateSongs(ctx context.Context, exec Executor, updates []*SongUpdate) error
 
+	// UpdateLockedSongs は UpdateSongs と同じ更新を、呼び出し側が FindByDisplayIDsForChange でロック・取得した楽曲を使って行います。
+	// 追加譜面の検証のためにロック取得した集約を、更新時に再取得せず共有するために使います。
+	UpdateLockedSongs(ctx context.Context, exec Executor, lockedSongs []*entity.Song, updates []*SongUpdate) error
+
 	// DeleteUltimaChart は呼び出し側でロック済みの ULTIMA 譜面を、参照がない場合だけ物理削除します。
 	DeleteUltimaChart(ctx context.Context, exec Executor, chartID int) error
 

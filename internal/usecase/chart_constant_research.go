@@ -96,28 +96,35 @@ func (u *chartConstantResearchPlayerDataUsecase) Register(ctx context.Context, u
 
 type researchSlotEntry struct {
 	chart ChartConstantResearchChart
-	order int
+	// slot は researchSlotNames のいずれか、枠外なら空文字です。
+	slot  string
+	order *int
+}
+
+// researchChartKey は同じ譜面の重複を見分けるキーです。
+type researchChartKey struct {
+	idx        int
+	difficulty string
 }
 
 // buildChartConstantResearchSubmission は入力の枠情報から送信データを組み立てます。
 // 枠は CHUNITHM-NET の表示そのものなので、DBの定数や計算結果には依存しません。
-// 調査用IDがない、または送る譜面がない場合は false を返します。
+// 登録本体と同じく、範囲外のスコアを除いてから同じ譜面は最後の要素を採用します。
+// 本体で保存されない不正な枠やスコアを外部へ送らないよう、範囲外のスコアを除くと残らない枠の譜面がある場合や、
+// 枠の順位（件数上限を含む）を満たさない場合は送信しません。
+// 調査用IDがない、送る譜面がない、または検証に失敗した場合は false を返します。
 func buildChartConstantResearchSubmission(payload *PlayerDataPayload) (ChartConstantResearchSubmission, bool) {
 	if !researchPlayerIDPattern.MatchString(payload.ResearchPlayerID) {
 		return ChartConstantResearchSubmission{}, false
 	}
 
-	slots := make(map[string][]researchSlotEntry, len(researchSlotNames))
+	positions := make(map[researchChartKey]int, len(payload.Scores.Standard))
+	entries := make([]researchSlotEntry, 0, len(payload.Scores.Standard))
+	// 範囲外のスコアだった枠の譜面です。同じ譜面の範囲内の要素が残るかは、全要素を見るまで分かりません。
+	outOfRangeSlotCharts := make(map[researchChartKey]struct{})
 	for _, entry := range payload.Scores.Standard {
-		if entry.Slot == nil || entry.Order == nil {
-			continue
-		}
-		slot := strings.ToLower(strings.TrimSpace(*entry.Slot))
-		if !slices.Contains(researchSlotNames, slot) {
-			continue
-		}
 		// 調査サイトが受け付ける公式IDは 1〜2,147,483,647 です。
-		idx, err := strconv.Atoi(entry.Idx)
+		idx, err := strconv.Atoi(strings.TrimSpace(entry.Idx))
 		if err != nil || idx < 1 || idx > math.MaxInt32 {
 			continue
 		}
@@ -126,10 +133,60 @@ func buildChartConstantResearchSubmission(payload *PlayerDataPayload) (ChartCons
 		if !ok {
 			continue
 		}
-		slots[slot] = append(slots[slot], researchSlotEntry{
+		slot := ""
+		if entry.Slot != nil {
+			if name := strings.ToLower(strings.TrimSpace(*entry.Slot)); slices.Contains(researchSlotNames, name) {
+				slot = name
+			}
+		}
+		key := researchChartKey{idx: idx, difficulty: difficulty}
+		if entry.Score < minScoreValue || entry.Score > maxScoreValue {
+			// 本体と同じく範囲外のスコアは除きます。
+			if slot != "" {
+				outOfRangeSlotCharts[key] = struct{}{}
+			}
+			continue
+		}
+		researchEntry := researchSlotEntry{
 			chart: ChartConstantResearchChart{Idx: idx, Difficulty: difficulty, Score: entry.Score},
-			order: *entry.Order,
-		})
+			slot:  slot,
+			order: entry.Order,
+		}
+		if pos, ok := positions[key]; ok {
+			entries[pos] = researchEntry
+			continue
+		}
+		positions[key] = len(entries)
+		entries = append(entries, researchEntry)
+	}
+	for key := range outOfRangeSlotCharts {
+		// 範囲外のスコアを除くと残らない枠の譜面は、本体で保存されないため送信をやめます。
+		if _, ok := positions[key]; !ok {
+			return ChartConstantResearchSubmission{}, false
+		}
+	}
+
+	slots := make(map[string][]researchSlotEntry, len(researchSlotNames))
+	seenOrders := make(map[string]map[int]struct{}, len(researchSlotNames))
+	for _, entry := range entries {
+		if entry.slot == "" {
+			continue
+		}
+		// 順位を 1〜上限で重複なしに限るため、枠の件数も上限を超えません。
+		limit, _ := playerDataSlotLimit(entry.slot)
+		if entry.order == nil || *entry.order < 1 || *entry.order > limit {
+			return ChartConstantResearchSubmission{}, false
+		}
+		orders := seenOrders[entry.slot]
+		if orders == nil {
+			orders = make(map[int]struct{}, limit)
+			seenOrders[entry.slot] = orders
+		}
+		if _, exists := orders[*entry.order]; exists {
+			return ChartConstantResearchSubmission{}, false
+		}
+		orders[*entry.order] = struct{}{}
+		slots[entry.slot] = append(slots[entry.slot], entry)
 	}
 	if len(slots) == 0 {
 		return ChartConstantResearchSubmission{}, false
@@ -145,10 +202,10 @@ func buildChartConstantResearchSubmission(payload *PlayerDataPayload) (ChartCons
 }
 
 // sortedResearchCharts は CHUNITHM-NET の表示順（順位の昇順）に並べます。
-// 調査サイトは順位を定数推定に使うため、同じ順位の譜面も入力の順を保ちます。
+// 枠内の順位は重複しないことを検証済みです。
 func sortedResearchCharts(entries []researchSlotEntry) []ChartConstantResearchChart {
-	slices.SortStableFunc(entries, func(a, b researchSlotEntry) int {
-		return cmp.Compare(a.order, b.order)
+	slices.SortFunc(entries, func(a, b researchSlotEntry) int {
+		return cmp.Compare(*a.order, *b.order)
 	})
 	charts := make([]ChartConstantResearchChart, len(entries))
 	for i, entry := range entries {

@@ -2,7 +2,7 @@ package usecase
 
 import (
 	"context"
-	"fmt"
+	"errors"
 	"log/slog"
 	"time"
 
@@ -31,27 +31,25 @@ func (u *SongBatchDatasourceUsecase) List(ctx context.Context) ([]*entity.SongBa
 
 // Update はADMINが指定したデータソースの利用有無と取得先を保存します。
 // 内容が変わらない場合は、最後に変更した管理者・日時を残すため保存しません。
+// 手動SQLなどで保存済みの行が壊れていても管理画面から直せるよう、対象の行だけを読み、
+// 復元できない場合は初期状態から検証し直した値で上書きします。
 func (u *SongBatchDatasourceUsecase) Update(ctx context.Context, actorUserID int, sourceType songbatch.DataSourceType, enabled bool, location string) (*entity.SongBatchDatasource, error) {
-	datasources, err := u.repo.FindAll(ctx)
+	// DBのDATETIME(6)と応答の日時を一致させるため、UTCのマイクロ秒精度へ揃えます。
+	now := u.clock.Now().UTC().Truncate(time.Microsecond)
+	target, err := u.repo.FindByType(ctx, sourceType)
+	corrupted := errors.Is(err, repository.ErrSongBatchDatasourceCorrupted)
+	if corrupted {
+		u.logger.WarnContext(ctx, "復元できない楽曲バッチのデータソース設定を上書きします", "source", sourceType, "error", err)
+		target, err = entity.RestoreSongBatchDatasource(sourceType, true, "", nil, now)
+	}
 	if err != nil {
 		return nil, err
 	}
-	var target *entity.SongBatchDatasource
-	for _, ds := range datasources {
-		if ds.Type == sourceType {
-			target = ds
-		}
-	}
-	if target == nil {
-		return nil, fmt.Errorf("%w: %s", repository.ErrSongBatchDatasourceNotFound, sourceType)
-	}
-	// DBのDATETIME(6)と応答の日時を一致させるため、UTCのマイクロ秒精度へ揃えます。
-	now := u.clock.Now().UTC().Truncate(time.Microsecond)
 	updated := *target
 	if err := updated.Update(enabled, location, actorUserID, now); err != nil {
 		return nil, err
 	}
-	if target.Enabled == updated.Enabled && target.Location == updated.Location {
+	if !corrupted && target.Enabled == updated.Enabled && target.Location == updated.Location {
 		return target, nil
 	}
 	if err := u.repo.Save(ctx, &updated); err != nil {

@@ -271,8 +271,14 @@ func TestUserHandler_GetOfficialOverpowerBadge(t *testing.T) {
 			wantColor:   "#fcd200",
 		},
 		{
-			name:        "未知のポゼッションでも絶対値を維持し既定色を返す",
+			name:        "極ポゼッションは極の色を返す",
 			player:      &entity.Player{OfficialOverpower: 12345.6, PossessionID: 6},
+			wantMessage: "12345.60",
+			wantColor:   "#ff4fa8",
+		},
+		{
+			name:        "未知のポゼッションでも絶対値を維持し既定色を返す",
+			player:      &entity.Player{OfficialOverpower: 12345.6, PossessionID: 99},
 			wantMessage: "12345.60",
 			wantColor:   "lightgrey",
 		},
@@ -344,7 +350,7 @@ func TestUserHandler_GetOfficialOverpowerPercentBadge(t *testing.T) {
 		},
 		{
 			name:        "未知のポゼッションでも割合を維持し既定色を返す",
-			player:      &entity.Player{OfficialOverpowerPercent: new(76.25), PossessionID: 6},
+			player:      &entity.Player{OfficialOverpowerPercent: new(76.25), PossessionID: 99},
 			wantMessage: "76.25%",
 			wantColor:   "lightgrey",
 		},

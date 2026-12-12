@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"testing"
@@ -26,6 +27,19 @@ func (r *songBatchDatasourceRepositoryStub) FindAll(context.Context) ([]*entity.
 	return r.found, r.findErr
 }
 
+func (r *songBatchDatasourceRepositoryStub) FindByType(_ context.Context, sourceType songbatch.DataSourceType) (*entity.SongBatchDatasource, error) {
+	if r.findErr != nil {
+		return nil, r.findErr
+	}
+	for _, ds := range r.found {
+		if ds.Type == sourceType {
+			copied := *ds
+			return &copied, nil
+		}
+	}
+	return nil, repository.ErrSongBatchDatasourceNotFound
+}
+
 func (r *songBatchDatasourceRepositoryStub) Save(_ context.Context, datasource *entity.SongBatchDatasource) error {
 	r.saved = append(r.saved, *datasource)
 	return r.saveErr
@@ -36,6 +50,7 @@ func TestSongBatchDatasourceUsecase_Update(t *testing.T) {
 	now := time.Date(2026, 12, 7, 1, 2, 3, 456789123, time.FixedZone("JST", 9*60*60))
 	nowUTC := now.UTC().Truncate(time.Microsecond)
 	findErr := errors.New("find failed")
+	corruptedErr := fmt.Errorf("%w: mainframe: %w", repository.ErrSongBatchDatasourceCorrupted, entity.ErrSongBatchDatasourceLocationInvalid)
 	saveErr := errors.New("save failed")
 	tests := []struct {
 		name string
@@ -71,6 +86,20 @@ func TestSongBatchDatasourceUsecase_Update(t *testing.T) {
 		{
 			name: "設定の行がないデータソースはエラー", sourceType: songbatch.DataSourceOtogeDb, enabled: true, location: "https://example.com/a.json",
 			wantErr: repository.ErrSongBatchDatasourceNotFound,
+		},
+		{
+			name: "保存済みの行が壊れていても正しい値で上書きできる", findErr: corruptedErr, sourceType: songbatch.DataSourceMainframe, enabled: true, location: "new-sheet",
+			want:      &entity.SongBatchDatasource{Type: songbatch.DataSourceMainframe, Enabled: true, Location: "new-sheet", UpdatedByUserID: new(10), UpdatedAt: nowUTC},
+			wantSaves: 1,
+		},
+		{
+			name: "保存済みの行が壊れていても取得先を未設定のまま止められる", findErr: corruptedErr, sourceType: songbatch.DataSourceMainframe, enabled: false, location: "",
+			want:      &entity.SongBatchDatasource{Type: songbatch.DataSourceMainframe, Enabled: false, UpdatedByUserID: new(10), UpdatedAt: nowUTC},
+			wantSaves: 1,
+		},
+		{
+			name: "保存済みの行が壊れていても不正な値では上書きしない", findErr: corruptedErr, sourceType: songbatch.DataSourceMainframe, enabled: true, location: "a/b",
+			wantErr: entity.ErrSongBatchDatasourceLocationInvalid,
 		},
 		{name: "読み込みに失敗したらエラーを返す", findErr: findErr, sourceType: songbatch.DataSourceMainframe, enabled: true, location: "new-sheet", wantErr: findErr},
 		{name: "保存に失敗したらエラーを返す", saveErr: saveErr, sourceType: songbatch.DataSourceMainframe, enabled: true, location: "new-sheet", wantErr: saveErr, wantSaves: 1},

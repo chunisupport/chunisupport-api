@@ -242,7 +242,7 @@ const (
 	// 判定できない間はコメントを保存しないため、利用者を待たせすぎない長さにします。
 	OpenAIModerationRequestTimeout = 5 * time.Second
 	// ChartConstantResearchRequestTimeout は譜面定数調査サイトへの送信1回あたりの上限時間です。
-	// データ登録の応答前に送るため、登録を待たせすぎない長さにします。
+	// バックグラウンド送信のゴルーチンが滞留しないよう上限を設けます。
 	ChartConstantResearchRequestTimeout = 15 * time.Second
 	// XAccountSyncRateLimitRequests は X アカウント情報の取得し直しを許す回数です。
 	// ログインや連携の直後にだけ呼ばれるため、X 側の回数制限に触れない程度に絞ります。
@@ -254,7 +254,7 @@ const (
 	ProfileCommentUpdateRateLimitWindow   = time.Minute
 
 	// バッチの排他ロックが専用接続を保持しても、SQLを実行する接続を1本残します。
-	MinAPIDBOpenConns   = 3 // 楽曲バッチと譜面統計バッチを同時実行できます。
+	MinAPIDBOpenConns   = 4 // 楽曲・譜面統計・プレイヤーデータ再計算の3バッチを同時実行できます。
 	MinBatchDBOpenConns = 2
 
 	DefaultDBStartupMaxWaitSec  = 120
@@ -344,13 +344,15 @@ func HasRole(accountTypeID, requiredRoleID int) bool {
 	return ok
 }
 
-// OverpowerBadgePossessionColors はポゼッションマスタの固定IDに対応する既存のレート色です。
+// OverpowerBadgePossessionColors はポゼッションマスタの固定IDに対応するバッジ色です。
 var OverpowerBadgePossessionColors = map[int]string{
 	1: "lightgrey",
 	2: RatingBadgeSilverColor,
 	3: RatingBadgeGoldColor,
 	4: RatingBadgePlatinumColor,
 	5: RatingBadgeRainbowColor,
+	// 極はレート色の帯と区別できるよう、専用の色を割り当てます。
+	6: "#ff4fa8",
 }
 
 // HardLampAbbrevToName はAPI略称→マスタ名（clear_lamp_types.name）への変換テーブルです。

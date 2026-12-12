@@ -11,7 +11,6 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-	"time"
 )
 
 // MainframeDownloader はGoogleスプレッドシートからmainframeデータをダウンロードします
@@ -51,13 +50,11 @@ var chunithmDifficultiesShort = []string{"BAS", "ADV", "EXP", "MAS", "ULT"}
 // NewMainframeDownloader は新しいMainframeDownloaderのインスタンスを生成します
 func NewMainframeDownloader(outputDir, apiKey, sheetID, baseURL string) *MainframeDownloader {
 	return &MainframeDownloader{
-		httpClient: &http.Client{
-			Timeout: 60 * time.Second,
-		},
-		outputDir: outputDir,
-		apiKey:    apiKey,
-		sheetID:   sheetID,
-		baseURL:   baseURL,
+		httpClient: newSheetsHTTPClient(),
+		outputDir:  outputDir,
+		apiKey:     apiKey,
+		sheetID:    sheetID,
+		baseURL:    baseURL,
 	}
 }
 

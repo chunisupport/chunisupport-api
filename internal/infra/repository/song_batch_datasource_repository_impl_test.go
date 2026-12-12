@@ -102,3 +102,32 @@ func TestSongBatchDatasourceRepository_Save_行が存在しない場合は専用
 	// Then
 	assert.ErrorIs(t, err, domainrepo.ErrSongBatchDatasourceNotFound)
 }
+
+func TestSongBatchDatasourceRepository_FindByType(t *testing.T) {
+	// Given: 手動SQLで mainframe の取得先に末尾空白つきURLを入れてしまった
+	db := mysqltest.NewDatabase(t, "")
+	_, err := db.Exec(`UPDATE song_batch_datasources SET location = 'https://example.com/a.json ' WHERE source_type = 'mainframe'`)
+	require.NoError(t, err)
+	_, err = db.Exec(`DELETE FROM song_batch_datasources WHERE source_type = 'otoge_db'`)
+	require.NoError(t, err)
+	repo := NewSongBatchDatasourceRepository(db)
+	ctx := context.Background()
+
+	t.Run("他の行が壊れていても対象の行を返す", func(t *testing.T) {
+		datasource, err := repo.FindByType(ctx, songbatch.DataSourceSt1027)
+
+		require.NoError(t, err)
+		assert.Equal(t, songbatch.DataSourceSt1027, datasource.Type)
+		assert.True(t, datasource.Enabled)
+	})
+	t.Run("対象の行が壊れていれば入力の検証エラーと区別できる専用エラーを返す", func(t *testing.T) {
+		_, err := repo.FindByType(ctx, songbatch.DataSourceMainframe)
+
+		assert.ErrorIs(t, err, domainrepo.ErrSongBatchDatasourceCorrupted)
+	})
+	t.Run("行がなければ専用エラーを返す", func(t *testing.T) {
+		_, err := repo.FindByType(ctx, songbatch.DataSourceOtogeDb)
+
+		assert.ErrorIs(t, err, domainrepo.ErrSongBatchDatasourceNotFound)
+	})
+}

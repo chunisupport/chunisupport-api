@@ -64,6 +64,7 @@ func TestSongBatchDatasource_Update(t *testing.T) {
 		{name: "HTTP以外のスキームは拒否する", sourceType: songbatch.DataSourceOfficial, enabled: true, location: "file:///etc/passwd", updater: 10, now: now, wantErr: ErrSongBatchDatasourceLocationInvalid},
 		{name: "ホストのないURLは拒否する", sourceType: songbatch.DataSourceOfficial, enabled: true, location: "https:///a.json", updater: 10, now: now, wantErr: ErrSongBatchDatasourceLocationInvalid},
 		{name: "シートIDが未設定でも追加楽曲を止められる", sourceType: songbatch.DataSourceAdditionalSongs, enabled: false, updater: 10, now: now},
+		{name: "取得先が未設定でも追加楽曲以外の止められるデータソースを止められる", sourceType: songbatch.DataSourceMainframe, enabled: false, updater: 10, now: now},
 		{name: "追加楽曲を有効にするにはシートIDが必要", sourceType: songbatch.DataSourceAdditionalSongs, enabled: true, updater: 10, now: now, wantErr: ErrSongBatchDatasourceLocationInvalid},
 		{name: "スプレッドシートIDに区切り文字は使えない", sourceType: songbatch.DataSourceAdditionalSongs, enabled: true, location: "abc/def", updater: 10, now: now, wantErr: ErrSongBatchDatasourceLocationInvalid},
 		{name: "最大文字数ちょうどの取得先は受け付ける", sourceType: songbatch.DataSourceMainframe, enabled: true, location: strings.Repeat("a", SongBatchDatasourceLocationMaxLength), updater: 10, now: now},

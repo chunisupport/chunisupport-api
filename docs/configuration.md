@@ -53,7 +53,7 @@ API サーバーは、新規登録ユーザー名の禁止語を `.config/userna
 
 `database.pool.*` はすべて必須です。いずれかが欠けている場合、アプリケーションは起動時にエラーで終了します。
 `0` を明示した場合は `sql.DB` と同様に「無制限/無効」として扱います。
-`max_open_conns` は `0`（無制限）か、API では `3` 以上、CLI バッチでは `2` 以上を指定します。バッチの排他ロックが専用接続を保持しても、SQL を実行する接続を1本残すためです。有限の上限より `max_idle_conns` が大きい場合は、`max_open_conns` へ丸められます。
+`max_open_conns` は `0`（無制限）か、API では `4` 以上、CLI バッチでは `2` 以上を指定します。バッチの排他ロックが専用接続を保持しても、SQL を実行する接続を1本残すためです。有限の上限より `max_idle_conns` が大きい場合は、`max_open_conns` へ丸められます。
 
 API は DB 接続後のマスターデータ読み込みと依存サービスの初期化に、接続再試行とは別に30秒の期限を設けています。
 
@@ -333,6 +333,12 @@ Firebase を使ったログイン・連携エンドポイントは常に有効�
 APIサーバーの起動にはこれらの環境変数は不要です。開発、ステージング、本番では、エンドポイント、バケット、Zone ID、公開URLをその環境のSecretへ置き、環境間で共有しません。コードはこれらを固定しません。`Cache-Control` の値は3環境で同じです。秘密情報はAPIサーバーと共有せず、バッチ専用のsystemd EnvironmentFileやコンテナ基盤のSecretへ保存してください。EnvironmentFileはバッチ実行ユーザーだけが読める`0600`とし、共有`.env`の使用はローカル開発に限定します。
 
 出力するオブジェクトキー、`Cache-Control`、実行方法は [静的データのオブジェクトストレージエクスポート](static_data_export.md) を参照してください。
+
+## ジャケット画像バッチ
+
+`cmd/image-batch` を実行する場合に限り、`IMAGE_BASE_URL`・`R2_ENDPOINT`・`R2_BUCKET`・`R2_ACCESS_KEY`・`R2_SECRET_KEY`（任意で `R2_PREFIX`・`R2_CACHE_CONTROL`）が必要です。`--backfill-cache-control` では `IMAGE_BASE_URL` は不要です。
+
+APIサーバーの起動にはこれらの環境変数は不要です。R2 の認証情報は API サーバーと共有せず、画像バッチ専用の EnvironmentFile などに保存してください。各変数の内容は [ジャケット画像バッチ](image_batch.md#設定) を参照してください。
 
 ## 楽曲データ収集バッチ
 

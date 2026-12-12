@@ -68,10 +68,10 @@ func TestLoadBatchConfig_HTTPサーバー固有設定を要求しない(t *testi
 	assert.Empty(t, cfg.Firebase.CredentialsFile)
 	assert.Empty(t, cfg.Turnstile.SecretKey)
 
-	// APIは同時にロックを2つ保持できるため、バッチで使える2接続でも足りません。
+	// APIは同時にロックを3つ保持できるため、バッチで使える2接続でも足りません。
 	require.NoError(t, os.WriteFile(filepath.Join(info.ConfigDir, info.UsernameForbiddenWordsFile), []byte(`{"exact":[],"contains":[]}`), 0o600))
 	_, err = LoadConfig()
-	require.ErrorContains(t, err, "database.pool.max_open_conns must be 0 or at least 3")
+	require.ErrorContains(t, err, "database.pool.max_open_conns must be 0 or at least 4")
 
 	// ロック用とバッチ本体用を合わせて最低2接続が必要です。
 	settings = []byte(strings.Replace(string(settings), `"max_open_conns": 2`, `"max_open_conns": 1`, 1))

@@ -9,9 +9,10 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/username"
 )
 
-// PlayerDataBatchJobModel はプレイヤーデータ再計算バッチジョブのデータベースモデルです。
+// BatchJobModel は実行条件を取らないバッチジョブのデータベースモデルです。
+// 譜面統計バッチとプレイヤーデータ再計算バッチのジョブテーブルは同じ列を持つため共有します。
 // RequestedByUsername は users との JOIN で取得する読み取り専用の値です。
-type PlayerDataBatchJobModel struct {
+type BatchJobModel struct {
 	ID                  []byte     `db:"id"`
 	TriggerType         string     `db:"trigger_type"`
 	Status              string     `db:"status"`
@@ -23,37 +24,37 @@ type PlayerDataBatchJobModel struct {
 }
 
 // ToEntity は永続化モデルを不変条件が検証されたジョブへ変換します。
-func (m *PlayerDataBatchJobModel) ToEntity() (*entity.PlayerDataBatchJob, error) {
+func (m *BatchJobModel) ToEntity() (*entity.BatchJob, error) {
 	if len(m.ID) != len(uuid.UUID{}) {
-		return nil, fmt.Errorf("invalid player data batch job id length: %d", len(m.ID))
+		return nil, fmt.Errorf("invalid batch job id length: %d", len(m.ID))
 	}
-	var requester *entity.PlayerDataBatchJobRequester
+	var requester *entity.BatchJobRequester
 	if m.RequestedByUserID != nil && m.RequestedByUsername != nil {
 		name, err := username.NewUserName(*m.RequestedByUsername)
 		if err != nil {
 			return nil, err
 		}
-		requester = &entity.PlayerDataBatchJobRequester{UserID: *m.RequestedByUserID, Username: name}
+		requester = &entity.BatchJobRequester{UserID: *m.RequestedByUserID, Username: name}
 	}
 	var errorMessage string
 	if m.ErrorMessage != nil {
 		errorMessage = *m.ErrorMessage
 	}
-	return entity.ReconstructPlayerDataBatchJob(
+	return entity.ReconstructBatchJob(
 		uuid.UUID(m.ID),
-		entity.PlayerDataBatchJobTrigger(m.TriggerType),
+		entity.BatchJobTrigger(m.TriggerType),
 		requester,
-		entity.PlayerDataBatchJobStatus(m.Status),
+		entity.BatchJobStatus(m.Status),
 		m.StartedAt,
 		m.FinishedAt,
 		errorMessage,
 	)
 }
 
-// FromPlayerDataBatchJobEntity はジョブをデータベースモデルへ変換します。
-func FromPlayerDataBatchJobEntity(job *entity.PlayerDataBatchJob) *PlayerDataBatchJobModel {
+// FromBatchJobEntity はジョブをデータベースモデルへ変換します。
+func FromBatchJobEntity(job *entity.BatchJob) *BatchJobModel {
 	id := job.ID()
-	model := &PlayerDataBatchJobModel{
+	model := &BatchJobModel{
 		ID:          id[:],
 		TriggerType: string(job.Trigger()),
 		Status:      string(job.Status()),
