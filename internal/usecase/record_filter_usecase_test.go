@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 	"uuid"
@@ -193,13 +194,34 @@ func TestRecordFilterUsecase_CreateListUpdateDelete(t *testing.T) {
 	assert.ErrorIs(t, err, ErrRecordFilterNotFound)
 }
 
+func TestRecordFilterUsecase_Create_圧縮前の保存サイズは8192バイトまで許可する(t *testing.T) {
+	// & は保存時に6バイトの Unicode エスケープになる。外側のキーも含めて境界を作る。
+	const emptyPayload = `{"schema_version":12,"filter":{"title":""}}`
+	title := "&" + strings.Repeat("x", 8192-len(emptyPayload)-6)
+	for _, tt := range []struct {
+		name    string
+		title   string
+		wantErr error
+	}{
+		{"8192バイト", title, nil},
+		{"8193バイト", title + "x", ErrInvalidRecordFilterInput},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			uc := newRecordFilterUsecaseForTest(newStubRecordFilterRepository())
+			_, err := uc.Create(context.Background(), 10, &RecordFilterInput{
+				Name:          "条件",
+				FilterType:    RecordFilterTypeStandard,
+				SchemaVersion: 12,
+				Filter:        []byte(`{"title":"` + tt.title + `"}`),
+			})
+			require.ErrorIs(t, err, tt.wantErr)
+		})
+	}
+}
+
 func TestRecordFilterUsecase_CreateRejectsInvalidInput(t *testing.T) {
 	ctx := context.Background()
 	uc := newRecordFilterUsecaseForTest(newStubRecordFilterRepository())
-	largeValue := make([]byte, info.RecordFilterMaxPayloadBytes+1)
-	for i := range largeValue {
-		largeValue[i] = 'a'
-	}
 
 	tests := []struct {
 		name  string
@@ -239,15 +261,6 @@ func TestRecordFilterUsecase_CreateRejectsInvalidInput(t *testing.T) {
 				FilterType:    RecordFilterTypeStandard,
 				SchemaVersion: 3,
 				Filter:        []byte(`[]`),
-			},
-		},
-		{
-			name: "フィルタが8KBを超える",
-			input: &RecordFilterInput{
-				Name:          "条件",
-				FilterType:    RecordFilterTypeStandard,
-				SchemaVersion: 3,
-				Filter:        append(append([]byte(`{"memo":"`), largeValue...), []byte(`"}`)...),
 			},
 		},
 	}

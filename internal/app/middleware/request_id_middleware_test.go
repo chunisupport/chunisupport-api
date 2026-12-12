@@ -13,7 +13,6 @@ import (
 
 	"github.com/chunisupport/chunisupport-api/internal/app/apierror"
 	"github.com/chunisupport/chunisupport-api/internal/config"
-	"github.com/chunisupport/chunisupport-api/internal/info"
 	"github.com/chunisupport/chunisupport-api/internal/infra/logger"
 	"github.com/labstack/echo/v5"
 	echoMiddleware "github.com/labstack/echo/v5/middleware"
@@ -22,8 +21,8 @@ import (
 )
 
 func TestRequestIDMiddleware_外部IDの受理と置換(t *testing.T) {
-	valid128 := "a" + strings.Repeat("b", info.RequestIDMaxLength-1)
-	tooLong := strings.Repeat("a", info.RequestIDMaxLength+1)
+	valid128 := strings.Repeat("a", 128)
+	tooLong := valid128 + "a"
 
 	tests := []struct {
 		name         string

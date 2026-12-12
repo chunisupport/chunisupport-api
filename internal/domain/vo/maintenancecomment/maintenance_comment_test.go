@@ -32,12 +32,12 @@ func TestNewMaintenanceComment(t *testing.T) {
 		},
 		{
 			name:     "Unicodeコードポイントで1000文字を許可する",
-			value:    strings.Repeat("保", MaxLength),
-			expected: strings.Repeat("保", MaxLength),
+			value:    strings.Repeat("😀", 1000),
+			expected: strings.Repeat("😀", 1000),
 		},
 		{
 			name:    "Unicodeコードポイントで1001文字を拒否する",
-			value:   strings.Repeat("保", MaxLength+1),
+			value:   strings.Repeat("保", 1001),
 			wantErr: ErrTooLong,
 		},
 		{
@@ -88,7 +88,7 @@ func TestRestoreMaintenanceComment(t *testing.T) {
 		},
 		{
 			name:    "長すぎる永続化値を拒否する",
-			value:   strings.Repeat("保", MaxLength+1),
+			value:   strings.Repeat("保", 1001),
 			wantErr: ErrTooLong,
 		},
 		{

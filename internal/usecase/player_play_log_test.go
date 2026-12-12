@@ -8,7 +8,6 @@ import (
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
-	"github.com/chunisupport/chunisupport-api/internal/info"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -147,14 +146,14 @@ func TestRegister_PlayLog(t *testing.T) {
 		fx := newRegistrationFixture(t)
 		repo := &playLogRegistrationRepository{registrationDataRepository: fx.data}
 		fx.uc.playerDataRepo = repo
-		fx.payload.ScoreHistory = make([]PlayerDataPlayLogEntry, info.MaxPlayerPlayLogs)
+		fx.payload.ScoreHistory = make([]PlayerDataPlayLogEntry, 50)
 		for i := range fx.payload.ScoreHistory {
 			fx.payload.ScoreHistory[i] = validPlayLogEntry()
 		}
 
 		_, err := fx.uc.Register(context.Background(), fx.user, fx.payload, "play-log-50")
 		require.NoError(t, err)
-		assert.Len(t, repo.saved, info.MaxPlayerPlayLogs)
+		assert.Len(t, repo.saved, 50)
 	})
 
 	badDate := validPlayLogEntry()

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"math"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -255,7 +256,7 @@ func TestGoalUsecase_CreateRejectsTitleOver30Runes(t *testing.T) {
 	repo := &stubGoalRepo{}
 	u := NewGoalUsecase(nil, &stubTM{}, repo, &stubGoalMasterProvider{}, &stubGoalGroupRepo{})
 	_, err := u.Create(context.Background(), 1, &GoalInput{
-		Title:             "1234567890123456789012345678901",
+		Title:             strings.Repeat("🎯", 31),
 		AchievementType:   "score_count",
 		AchievementParams: []byte(`{"score":1000000,"count":1}`),
 		Attributes:        []byte(`{}`),
@@ -267,7 +268,7 @@ func TestGoalUsecase_CreateAcceptsTitleAt30Runes(t *testing.T) {
 	repo := &stubGoalRepo{}
 	u := NewGoalUsecase(nil, &stubTM{}, repo, &stubGoalMasterProvider{}, &stubGoalGroupRepo{})
 	_, err := u.Create(context.Background(), 1, &GoalInput{
-		Title:             "123456789012345678901234567890",
+		Title:             strings.Repeat("🎯", 25) + "（コピー）",
 		AchievementType:   "score_count",
 		AchievementParams: []byte(`{"score":1000000,"count":1}`),
 		Attributes:        []byte(`{}`),
