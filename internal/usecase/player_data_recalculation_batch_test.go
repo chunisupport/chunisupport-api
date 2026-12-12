@@ -120,8 +120,8 @@ func TestPreparedBatchSnapshot_両本枠欠落の修復(t *testing.T) {
 					{ChartID: 1, SlotID: snapshot.SlotIDs["best"], Position: 1},
 					{ChartID: 2, SlotID: snapshot.SlotIDs["new"], Position: 1},
 				}, update.Assignments)
-				assert.Equal(t, 17.15, update.BestAverage)
-				assert.Equal(t, 17.05, update.NewAverage)
+				assert.Equal(t, 0.5716, update.BestAverage)
+				assert.Equal(t, 0.8525, update.NewAverage)
 				assert.Equal(t, 0.684, update.PlayerRating)
 			} else {
 				assert.Empty(t, update.Assignments)
@@ -302,7 +302,7 @@ func TestPreparedBatchSnapshot_現行の本枠に削除済み楽曲があれば�
 				{ChartID: 2, SlotID: bestSlotID, Position: 1},
 				{ChartID: 3, SlotID: bestSlotID, Position: 2},
 			},
-			wantBestAverage: 17.1,
+			wantBestAverage: 1.14,
 			wantRating:      0.684,
 		},
 		{
@@ -314,7 +314,7 @@ func TestPreparedBatchSnapshot_現行の本枠に削除済み楽曲があれば�
 			wantAssignments: []repository.PlayerBatchSlotAssignment{
 				{ChartID: 2, SlotID: bestSlotID, Position: 1},
 			},
-			wantBestAverage: 17.15,
+			wantBestAverage: 0.5716,
 			wantRating:      0.343,
 		},
 	}
@@ -714,7 +714,7 @@ func TestPlayerDataRecalculationBatchUsecase_配信日をまたぐときだけ�
 	require.NoError(t, err)
 	assert.NotEqual(t, day2Result.MasterFingerprint, day3Result.MasterFingerprint)
 	assert.Equal(t, 1, day3Result.Processed)
-	assert.Equal(t, 17.05, repo.updates[1].NewAverage)
+	assert.Equal(t, 0.8525, repo.updates[1].NewAverage)
 
 	// When: 配信翌日（配信済みのまま変わらないため再計算が省略される）
 	usecase.now = func() time.Time { return time.Date(2026, 7, 9, 12, 0, 0, 0, jst) }

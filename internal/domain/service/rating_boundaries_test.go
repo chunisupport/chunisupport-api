@@ -37,5 +37,5 @@ func TestAggregateOfficialRating_本枠平均を小数第4位で切り捨てる(
 		[]RatingSlotRecord{{Score: 1_009_000, ChartConst: 15}, {Score: 1_009_000, ChartConst: 15}, {Score: 1_009_000, ChartConst: 15.1}},
 		[]RatingSlotRecord{{Score: 1_009_000, ChartConst: 14}, {Score: 1_009_000, ChartConst: 14.1}, {Score: 1_009_000, ChartConst: 14.1}},
 	)
-	assert.Equal(t, RatingStats{BestAverage: 17.1833, NewAverage: 16.2166, PlayerRating: 2.004}, got)
+	assert.Equal(t, RatingStats{BestAverage: 1.7183, NewAverage: 2.4325, PlayerRating: 2.004}, got)
 }

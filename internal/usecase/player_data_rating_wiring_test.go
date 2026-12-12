@@ -36,8 +36,8 @@ func TestRegister_本枠だけをbestとnewへ振り分けて保存する(t *tes
 	require.NotNil(t, result)
 	assert.Equal(t, new(0.666), result.Profile.Rating)
 	assert.Equal(t, new(0.666), fixture.player.player.CalculatedRating)
-	assert.Equal(t, new(17.15), fixture.player.player.BestAverageRating)
-	assert.Equal(t, new(16.15), fixture.player.player.NewAverageRating)
+	assert.Equal(t, new(0.5716), fixture.player.player.BestAverageRating)
+	assert.Equal(t, new(0.8075), fixture.player.player.NewAverageRating)
 	// 既存プレイヤーの集約は登録処理の最後に1回だけ保存する
 	assert.Equal(t, 1, fixture.player.saveCalls)
 	// 通常譜面レコードの全件取得は登録前の1回だけにまとめる
