@@ -103,7 +103,7 @@ func calcSlotSortRatingHundredths(score uint32, chartConst float64) int64 {
 	}
 }
 
-// AggregateOfficialRating は公式本枠だけを使ってRating三値を集計します。
+// AggregateOfficialRating は公式本枠の空きを0として、総合50枠・ベスト30枠・新曲20枠で平均します。
 func AggregateOfficialRating(best, newRecords []RatingSlotRecord) RatingStats {
 	bestRatings := make([]int64, 0, len(best))
 	for _, record := range best {
@@ -117,8 +117,8 @@ func AggregateOfficialRating(best, newRecords []RatingSlotRecord) RatingStats {
 	newSum := sumRatings(newRatings)
 	return RatingStats{
 		PlayerRating: scaledAverage(bestSum+newSum, playerRatingSlotCount),
-		BestAverage:  scaledAverage(bestSum, len(bestRatings)),
-		NewAverage:   scaledAverage(newSum, len(newRatings)),
+		BestAverage:  scaledAverage(bestSum, constants.BestSlotMaxCount),
+		NewAverage:   scaledAverage(newSum, constants.NewSlotMaxCount),
 	}
 }
 

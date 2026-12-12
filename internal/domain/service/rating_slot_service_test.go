@@ -111,15 +111,15 @@ func TestBuildRatingSlots_SSSPlus仮定レートが本枠下限を上回れば�
 	assert.Equal(t, 31, result.Candidates[0].ChartID)
 }
 
-func TestAggregateOfficialRating_候補を含めず公式本枠だけを集計する(t *testing.T) {
+func TestAggregateOfficialRating_公式本枠が各1件でも規定枠数で平均する(t *testing.T) {
 	stats := AggregateOfficialRating(
 		[]RatingSlotRecord{{Score: 1_009_000, ChartConst: 15}},
 		[]RatingSlotRecord{{Score: 1_009_000, ChartConst: 14}},
 	)
 
 	assert.Equal(t, 0.666, stats.PlayerRating)
-	assert.Equal(t, 17.15, stats.BestAverage)
-	assert.Equal(t, 16.15, stats.NewAverage)
+	assert.Equal(t, 0.5716, stats.BestAverage)
+	assert.Equal(t, 0.8075, stats.NewAverage)
 }
 
 func TestBuildRatingSlots_レート定数スコアが同じ時は公式IDを数値昇順で並べる(t *testing.T) {
