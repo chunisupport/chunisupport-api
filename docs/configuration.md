@@ -25,6 +25,7 @@ API サーバーは、新規登録ユーザー名の禁止語を `.config/userna
 - `CHART_CONSTANT_RESEARCH_URL` (任意。譜面定数調査サイトのベスト枠提出APIのURL。`https` の絶対URL（`http` は localhost だけ）。未設定の環境では送信しません。送信するかどうかは管理画面で切り替えます)
 - `CHART_CONSTANT_RESEARCH_TOKEN` (`CHART_CONSTANT_RESEARCH_URL` を設定した環境では必須。譜面定数調査サイトの管理者が発行する Bearer トークン)
 - `DATA_TRANSFER_HMAC_SECRET` (必須。Base64で表現した32バイト以上のデータ移行用共有秘密鍵)
+- `CHUNIREC_API_TOKEN` (任意。chunirecからの記録日時補正で使う運営者のchunirec APIトークン。未設定の環境では補正APIが503を返します。chunirecは非公開ユーザーでもフレンドには記録を返すため、トークンを発行した運営者アカウントではフレンドを作らないでください)
 
 `APP_ENV` は読み込む設定ファイル名を決める値で、`.config/<APP_ENV>.settings.json` が参照されます。
 

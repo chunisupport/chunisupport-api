@@ -7461,18 +7461,34 @@ interface SkippedRecord {
 ## chunirecからの記録日時補正
 
 - `POST /internal/me/chunirec-date-correction/preview` と `POST /internal/me/chunirec-date-correction/apply` は Firebase Bearer 認証が必要です。
-- chunirec APIの本人トークンで国内版（`jp2`）の通常譜面とWORLD’S ENDを確認します。トークンはリクエスト本文に渡し、データベースには保存しません。
+- 運営者のchunirec APIトークン（環境変数 `CHUNIREC_API_TOKEN`）で、指定したchunirecユーザーの国内版（`jp2`）の通常譜面とWORLD’S ENDを確認します。利用者はトークンを渡しません。chunirecで非公開に設定しているユーザーは取得できないため、一時的に公開してもらいます（運営者アカウントのフレンドは非公開でも取得できてしまうため、運営者アカウントではフレンドを作りません）。
+- 本人確認はしません。補正するのはchunirecと成績が一致する自分の行の日時だけで、確定前にプレビューで対象を確認できるためです。
+- chunirec APIの上限（15分あたり120回）は全利用者で共有します。楽曲一覧は6時間、ユーザーごとの記録は最初の取得から15分間サーバーで使い回し、その間のプレビューのやり直しや確定ではchunirecを呼びません。上限に達した場合は、chunirecが示すリセット時刻（最長15分）まで呼び出しを止めます。
+- 1人で共有の上限を使い切れないよう、両操作は利用者ごとに15分あたり合計6回までです（超えると429）。同時実行上限はユーザーデータ移行APIと共有します。
 - 現行レコードとスコア履歴を秒単位で確認し、異なる譜面が10件以上集まった最古の秒を初回同期の候補とします。その秒にある行のうち、譜面と成績を照合でき、chunirecの記録更新日時がより古い行の日時だけを補正します。日時不明を表すUnix時刻0の行は除外します。
 
 ### POST `/internal/me/chunirec-date-correction/preview`
 
-JSON本文の `token` にchunirec APIトークンを指定します。成功レスポンスの `initial_sync_at` は判定した日時（該当なしの場合は `null`）、`preview_id` は確定用の識別子、`unknown_date_count` はchunirec側の日時不明件数です。`changes` の各要素は `id`（楽曲ID）、`title`、`difficulty`、`score`、`before`、`after` を持ちます。WORLD’S ENDでは存在する場合に `attribute` も返します。各日時はRFC3339です。
+JSON本文の `user_name` にchunirecのユーザー名（前後の空白を除いて1〜64文字）を指定します。成功レスポンスの `initial_sync_at` は判定した日時（該当なしの場合は `null`）、`preview_id` は確定用の識別子、`unknown_date_count` はchunirec側の日時不明件数です。`changes` の各要素は `id`（楽曲ID）、`title`、`difficulty`、`score`、`before`、`after` を持ちます。WORLD’S ENDでは存在する場合に `attribute` も返します。各日時はRFC3339です。
 
 ### POST `/internal/me/chunirec-date-correction/apply`
 
-JSON本文に `token` とプレビューで返された `preview_id` を指定します。chunirecから再取得して対象レコードを照合し、プレビューと一致した場合に1トランザクションで補正します。成功時は `updated` に補正件数を返します。初回確定時に判定した秒を保存し、以後のプレビューでも同じ秒を使います。すでに補正した行は再適用対象外です。
+JSON本文に `user_name` とプレビューで返された `preview_id` を指定します。chunirecの記録（15分以内に取得したものは再利用）で対象レコードを照合し、プレビューと一致した場合に1トランザクションで補正します。成功時は `updated` に補正件数を返します。初回確定時に判定した秒を保存し、以後のプレビューでも同じ秒を使います。すでに補正した行は再適用対象外です。
 
-無効なトークンは400、プレイヤーデータ未連携は404、対象が変わったプレビューや適用対象がない場合は409、chunirecとの通信に失敗した場合は502を返します。両操作はユーザーデータ移行APIとレート制限および同時実行上限を共有します。
+主なエラーは次のとおりです。
+
+| ステータス | コード | 条件 |
+| --- | --- | --- |
+| 400 | `bad_request` | `user_name` が空、または64文字を超える |
+| 403 | `chunirec_user_protected` | chunirecのユーザーが非公開 |
+| 404 | `player_not_linked` | プレイヤーデータ未連携 |
+| 404 | `chunirec_user_not_found` | chunirecにユーザーが存在しない |
+| 409 | `conflict` | 対象が変わったプレビュー、または適用対象がない |
+| 429 | `too_many_requests` | 利用者ごとの上限、またはchunirec APIの上限に達した。chunirec APIの上限では `Retry-After` に再試行できるまでの秒数を返す |
+| 502 | `internal_error` | chunirecとの通信に失敗した |
+| 503 | `service_unavailable` | `CHUNIREC_API_TOKEN` が未設定 |
+
+
 
 ## ユーザーデータ移行API
 
