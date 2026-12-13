@@ -52,6 +52,7 @@ func resolveTemporaryProfilePossession(raw string, masters *masterdata.PlayerDat
 // resolveTemporaryProfileHonors は登録時に保存対象となる称号だけを、スロット順に返します。
 // 表記違いで同じスロットが来た場合は登録時と同じくキーの昇順で先勝ちにし、
 // 「お気に入りからランダム」は既存の称号を維持する指定のため表示せず、登録時と同じくそのスロットを使用済みにします。
+// 列長を超えて登録時に除外される称号も、表示せずスロットも使用済みにしません。
 func resolveTemporaryProfileHonors(honors map[string]PlayerDataHonorPayload, masters *masterdata.PlayerDataMasters) []TemporaryPlayerDataHonor {
 	result := make([]TemporaryPlayerDataHonor, 0, info.HonorSlotMax)
 	assignedSlots := make(map[int]struct{}, info.HonorSlotMax)
@@ -72,6 +73,7 @@ func resolveTemporaryProfileHonors(honors map[string]PlayerDataHonorPayload, mas
 			continue
 		}
 		var imageURL *string
+		storedTitle := honor.Title
 		if typeName == info.HonorTypeSP {
 			// SP称号は画像でしか表せないため、登録時と同じく画像のないものは扱いません。
 			if honor.Img != nil {
@@ -80,6 +82,11 @@ func resolveTemporaryProfileHonors(honors map[string]PlayerDataHonorPayload, mas
 			if imageURL == nil {
 				continue
 			}
+			// 登録時はSP称号の名前を画像のファイル名として保存するため、長さもその値で判定する。
+			storedTitle = honorImageFilename(*honor.Img)
+		}
+		if honorExceedsStorageLimit(storedTitle, imageURL) {
+			continue
 		}
 		assignedSlots[slot] = struct{}{}
 		result = append(result, TemporaryPlayerDataHonor{Slot: slot, Name: honor.Title, TypeName: typeName, ImageURL: imageURL})

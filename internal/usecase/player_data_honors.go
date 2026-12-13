@@ -117,8 +117,7 @@ func (us *playerDataUsecase) applyHonors(ctx context.Context, tx repository.Exec
 
 		// DBが拒否する入力はここでスキップする。DBエラーをスキップ扱いにすると、
 		// デッドロックでトランザクションが巻き戻った後も処理を続け、後半の書き込みだけがコミットされるため。
-		if utf8.RuneCountInString(strings.TrimSpace(honorTitle)) > info.HonorNameMaxLength ||
-			(imageURL != nil && utf8.RuneCountInString(strings.TrimSpace(*imageURL)) > info.HonorImageURLMaxLength) {
+		if honorExceedsStorageLimit(honorTitle, imageURL) {
 			skipped = append(skipped, api_internal.SkippedRecord{
 				RecordType: "honor",
 				Reason:     "honor too long",
@@ -171,6 +170,13 @@ func honorImageFilename(imageURL string) string {
 		return strings.TrimSpace(imageURL)
 	}
 	return path.Base(parsedURL.EscapedPath())
+}
+
+// honorExceedsStorageLimit は称号名または画像URLが honors テーブルの列長を超えるかを返します。
+// 登録時はDBが拒否する入力を事前に除外し、確認用プロフィールも同じ条件で表示対象を絞るために共有します。
+func honorExceedsStorageLimit(title string, imageURL *string) bool {
+	return utf8.RuneCountInString(strings.TrimSpace(title)) > info.HonorNameMaxLength ||
+		(imageURL != nil && utf8.RuneCountInString(strings.TrimSpace(*imageURL)) > info.HonorImageURLMaxLength)
 }
 
 // randomFavoriteHonorSlots はCHUNITHM-NET側で毎回ランダム選択される称号のスロットを返します。
