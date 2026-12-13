@@ -29,14 +29,8 @@ func TestMapChunirecDateError_chunirecの状態を利用者が対処できるエ
 		{name: "運営者トークン未設定は503", err: entity.ErrChunirecDateUnavailable, wantCode: apierror.CodeServiceUnavailable, wantStatus: http.StatusServiceUnavailable},
 		{name: "取得失敗は502", err: entity.ErrChunirecDateSource, wantCode: apierror.CodeInternalError, wantStatus: http.StatusBadGateway},
 		{
-			name:           "chunirecのレート制限は429とリセットまでの秒数",
-			err:            &entity.ChunirecDateRateLimitError{RetryAt: time.Now().Add(90*time.Second + 900*time.Millisecond)},
-			wantCode:       apierror.CodeTooManyRequests,
-			wantStatus:     http.StatusTooManyRequests,
-			wantRetryAfter: "91",
-		},
-		{
-			name:           "リセット時刻を過ぎていても1秒待たせる",
+			// 秒数の計算は TestRetryAfterSeconds で固定時刻を使って確かめる。
+			name:           "chunirecのレート制限は429とRetry-After",
 			err:            &entity.ChunirecDateRateLimitError{RetryAt: time.Now().Add(-time.Minute)},
 			wantCode:       apierror.CodeTooManyRequests,
 			wantStatus:     http.StatusTooManyRequests,
@@ -58,6 +52,25 @@ func TestMapChunirecDateError_chunirecの状態を利用者が対処できるエ
 			assert.Equal(t, tt.wantStatus, apiErr.HTTPStatus)
 			assert.ErrorIs(t, err, tt.err)
 			assert.Equal(t, tt.wantRetryAfter, c.Response().Header().Get(echo.HeaderRetryAfter))
+		})
+	}
+}
+
+func TestRetryAfterSeconds_リセットまでの秒数を切り上げ最小1秒にする(t *testing.T) {
+	now := time.Date(2026, time.December, 14, 12, 0, 0, 0, time.UTC)
+	tests := []struct {
+		name    string
+		retryAt time.Time
+		want    int
+	}{
+		{name: "端数は切り上げる", retryAt: now.Add(90*time.Second + 500*time.Millisecond), want: 91},
+		{name: "ちょうどの秒数はそのまま", retryAt: now.Add(90 * time.Second), want: 90},
+		{name: "リセット時刻を過ぎていても1秒待たせる", retryAt: now.Add(-time.Minute), want: 1},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, retryAfterSeconds(tt.retryAt, now))
 		})
 	}
 }
