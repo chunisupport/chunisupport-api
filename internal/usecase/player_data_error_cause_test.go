@@ -60,7 +60,7 @@ func TestPreparePlayer_古い取得日時は原因エラーを保持する(t *te
 
 func TestTemporaryPlayerDataUsecase_Create_生成失敗は原因エラーを保持する(t *testing.T) {
 	// Given: 有効期限が作成日時より後にならない保持期間
-	uc := NewTemporaryPlayerDataUsecase(nil, &stubTemporaryPlayerDataRepository{}, &stubPlayerDataUsecase{}, 0, decodeTestTemporaryPayload)
+	uc := NewTemporaryPlayerDataUsecase(nil, &stubTemporaryPlayerDataRepository{}, &stubPlayerDataUsecase{}, nil, 0, decodeTestTemporaryPayload)
 
 	// When
 	_, err := uc.Create(context.Background(), CreateTemporaryPlayerDataInput{

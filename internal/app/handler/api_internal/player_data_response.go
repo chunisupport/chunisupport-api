@@ -1,7 +1,12 @@
 package api_internal
 
 import (
+	"net/http"
+
+	"github.com/chunisupport/chunisupport-api/internal/app/apierror"
+	dtoroot "github.com/chunisupport/chunisupport-api/internal/dto"
 	dto "github.com/chunisupport/chunisupport-api/internal/dto/api_internal"
+	"github.com/chunisupport/chunisupport-api/internal/usecase"
 	playerdataresult "github.com/chunisupport/chunisupport-api/internal/usecase/playerdataresult"
 )
 
@@ -87,4 +92,33 @@ func toPlayerDataRecordStatePointer(state *playerdataresult.RecordState) *dto.Pl
 	}
 	converted := toPlayerDataRecordState(*state)
 	return &converted
+}
+
+// toTemporaryPlayerDataConfirmationResponse は本人確認を求める 409 応答を作ります。
+// 称号の画像URLは他のプロフィール応答と同じく、ない場合は空文字で返します。
+func toTemporaryPlayerDataConfirmationResponse(profile *usecase.TemporaryPlayerDataProfile) *dto.TemporaryPlayerDataConfirmationResponse {
+	honors := make([]*dtoroot.HonorDTO, 0, len(profile.Honors))
+	for _, honor := range profile.Honors {
+		imageURL := ""
+		if honor.ImageURL != nil {
+			imageURL = *honor.ImageURL
+		}
+		honors = append(honors, &dtoroot.HonorDTO{Slot: honor.Slot, Name: honor.Name, TypeName: honor.TypeName, ImageURL: imageURL})
+	}
+	return &dto.TemporaryPlayerDataConfirmationResponse{
+		Error: dto.TemporaryPlayerDataConfirmationError{Status: http.StatusConflict, Code: apierror.CodeConfirmationRequired},
+		Profile: dto.TemporaryPlayerDataConfirmationProfile{
+			Name:             profile.Name,
+			Level:            profile.Level,
+			Rating:           profile.Rating,
+			OverpowerValue:   profile.OverpowerValue,
+			OverpowerPercent: profile.OverpowerPercent,
+			ClassEmblem:      profile.ClassEmblem,
+			ClassEmblemBase:  profile.ClassEmblemBase,
+			Possession:       profile.Possession,
+			TeamName:         profile.TeamName,
+			Honors:           honors,
+			LastPlayed:       profile.LastPlayed,
+		},
+	}
 }

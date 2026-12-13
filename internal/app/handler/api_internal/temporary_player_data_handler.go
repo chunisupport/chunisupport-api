@@ -38,6 +38,8 @@ type createTemporaryPlayerDataResponse struct {
 
 type commitTemporaryPlayerDataRequest struct {
 	UploadToken string `json:"uploadToken" validate:"required,uuid4"`
+	// Confirmed は本人確認の画面で、利用者が自分のデータとして登録すると確認したかを表します。
+	Confirmed bool `json:"confirmed"`
 }
 
 // CreateTemporaryData は未ログインユーザーの一時アップロードを受け付けます。
@@ -145,6 +147,8 @@ func readAllWithMaxBytes(r io.Reader, maxBytes int) ([]byte, bool, error) {
 }
 
 // CommitTemporaryData は一時データを認証済みユーザーに紐づけて確定保存します。
+// 一時登録時と送信元が異なり本人確認も済んでいない場合は、公式プロフィールを添えた 409 を返します。
+// この応答は登録の回数に数えず、確認した利用者がすぐに確定し直せるようにします。
 func (h *TemporaryPlayerDataHandler) CommitTemporaryData(c *echo.Context) error {
 	user, err := getUser(c)
 	if err != nil {
@@ -162,8 +166,15 @@ func (h *TemporaryPlayerDataHandler) CommitTemporaryData(c *echo.Context) error 
 	result, err := h.temporaryPlayerDataUsecase.Commit(c.Request().Context(), usecase.CommitTemporaryPlayerDataInput{
 		User:        user,
 		UploadToken: req.UploadToken,
+		IPAddress:   middleware.ClientIPKey(c),
+		Confirmed:   req.Confirmed,
 	})
 	if err != nil {
+		var confirmationErr *usecase.TemporaryPlayerDataConfirmationRequiredError
+		if errors.As(err, &confirmationErr) {
+			middleware.MarkRateLimitRefund(c)
+			return c.JSON(http.StatusConflict, toTemporaryPlayerDataConfirmationResponse(confirmationErr.Profile))
+		}
 		switch {
 		case errors.Is(err, usecase.ErrTemporaryPlayerDataNotFound):
 			return apierror.ErrNotFound.WithInternal(err)

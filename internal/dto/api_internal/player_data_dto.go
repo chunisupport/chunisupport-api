@@ -1,6 +1,10 @@
 package api_internal
 
-import "time"
+import (
+	"time"
+
+	dtoroot "github.com/chunisupport/chunisupport-api/internal/dto"
+)
 
 type PlayerDataSummary struct {
 	Name             string     `json:"name"`
@@ -34,6 +38,36 @@ type PlayerDataProfile struct {
 	OverpowerValue   *float64   `json:"overpower_value"`
 	OverpowerPercent *float64   `json:"overpower_percent"`
 }
+
+// TemporaryPlayerDataConfirmationResponse は一時データの確定前に本人確認を求める応答です。
+// 通常のエラー応答と同じ error に加え、利用者が自分のデータか見分けるための公式プロフィールを返します。
+type TemporaryPlayerDataConfirmationResponse struct {
+	Error   TemporaryPlayerDataConfirmationError   `json:"error"`
+	Profile TemporaryPlayerDataConfirmationProfile `json:"profile"`
+}
+
+// TemporaryPlayerDataConfirmationError は本人確認を求める応答のエラー情報です。
+type TemporaryPlayerDataConfirmationError struct {
+	Status int    `json:"status"`
+	Code   string `json:"code"`
+}
+
+// TemporaryPlayerDataConfirmationProfile は一時データに含まれる公式プロフィールです。
+// CHUNITHM-NET の表示と見比べられるよう、計算値ではなく公式値を返します。
+type TemporaryPlayerDataConfirmationProfile struct {
+	Name             string              `json:"name"`
+	Level            int                 `json:"level"`
+	Rating           *float64            `json:"rating"`
+	OverpowerValue   *float64            `json:"overpower_value"`
+	OverpowerPercent *float64            `json:"overpower_percent"`
+	ClassEmblem      *string             `json:"class_emblem"`
+	ClassEmblemBase  *string             `json:"class_emblem_base"`
+	Possession       string              `json:"possession"`
+	TeamName         *string             `json:"team_name"`
+	Honors           []*dtoroot.HonorDTO `json:"honors"`
+	LastPlayed       *string             `json:"last_played"`
+}
+
 type PlayerDataInt64Diff struct {
 	Before int64 `json:"before"`
 	After  int64 `json:"after"`

@@ -62,6 +62,9 @@ const (
 	RandomFavoriteHonorTitle                    = "お気に入りからランダム"
 	HonorNameMaxLength                          = 500 // honors.name の varchar 長。超える入力はDBが拒否するため登録前にスキップする
 	HonorImageURLMaxLength                      = 255 // honors.image_url の varchar 長
+	HonorSlotMin                                = 1   // 称号の最上段スロット
+	HonorSlotMax                                = 3   // 称号の最下段スロット
+	HonorTypeSP                                 = "sp"
 	UnknownSPHonorRegisteredEvent               = "unknown_sp_honor_registered"
 	PlayerDataBatchLockName                     = "chunisupport:recalculate-player-data"
 	PlayerRecalculationLogicVersion             = 8 // 再計算ロジックのバージョン。フィンガープリントに含めるため、Rating・OVER POWER・枠構築の計算結果が変わる修正では必ず値を上げる（次回バッチで全プレイヤーを再計算する）
@@ -173,6 +176,11 @@ const (
 	RegisterDataRateLimitWindow     = 30 * time.Second
 	RecentSignInMaxAge              = 5 * time.Minute
 	RecentSignInFutureAllowance     = 1 * time.Minute
+	// TempDataCommitAttemptRateLimitRequests は一時データ確定の試行回数の上限です。
+	// 本人確認を求めた応答は RegisterDataRateLimitRequests に数えないため、
+	// 確認要求の応答だけを繰り返し発生させる送信をこちらで抑えます。
+	TempDataCommitAttemptRateLimitRequests = 10
+	TempDataCommitAttemptRateLimitWindow   = 30 * time.Second
 	// TurnstileActionLogin と TurnstileActionSignup はログインと新規登録のウィジェット action です。
 	// フロントの Turnstile ウィジェットと同じ値で照合し、別フォームで発行されたトークンの流用を防ぎます。
 	TurnstileActionLogin  = "login"

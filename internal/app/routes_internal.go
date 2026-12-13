@@ -202,10 +202,19 @@ func registerInternalTemporaryPlayerDataRoutes(internal *echo.Group, handlers *H
 		Requests: info.TempDataRateLimitPerMin,
 		Window:   info.TempDataRateLimitWindow,
 	}))
-	temporaryPlayerDataGroup.POST("/commit", handlers.TemporaryPlayerData.CommitTemporaryData, mw.firebaseAuthStrict, middleware.UserRateLimitMiddleware(middleware.RateLimitConfig{
-		Requests: info.RegisterDataRateLimitRequests,
-		Window:   info.RegisterDataRateLimitWindow,
-	}))
+	// 本人確認を求めただけの応答は登録の回数に数えず、確認後すぐに確定できるようにする。
+	// その代わり、確認要求も含めた試行回数を別の上限で抑える。
+	temporaryPlayerDataGroup.POST("/commit", handlers.TemporaryPlayerData.CommitTemporaryData, mw.firebaseAuthStrict,
+		middleware.UserRateLimitMiddleware(middleware.RateLimitConfig{
+			Requests: info.TempDataCommitAttemptRateLimitRequests,
+			Window:   info.TempDataCommitAttemptRateLimitWindow,
+		}),
+		middleware.UserRateLimitMiddleware(middleware.RateLimitConfig{
+			Requests:         info.RegisterDataRateLimitRequests,
+			Window:           info.RegisterDataRateLimitWindow,
+			RefundWhenMarked: true,
+		}),
+	)
 }
 
 // registerInternalUserRoutes はユーザー公開情報と管理者向けユーザー管理のルートを登録します。
