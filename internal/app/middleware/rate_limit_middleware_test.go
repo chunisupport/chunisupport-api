@@ -394,6 +394,57 @@ func TestUserRateLimitMiddleware_DifferentUsersHaveSeparateLimits(t *testing.T) 
 	assert.Equal(t, http.StatusOK, rec.Code)
 }
 
+func TestUserRateLimitMiddleware_返却の印が付いたリクエスト(t *testing.T) {
+	tests := []struct {
+		name string
+		// Given: 前提条件
+		refundWhenMarked bool
+		// Then: 期待する結果
+		wantSecondStatus int
+	}{
+		{
+			name:             "返却を有効にした制限では回数に数えない",
+			refundWhenMarked: true,
+			wantSecondStatus: http.StatusOK,
+		},
+		{
+			name:             "返却を有効にしていない制限では回数に数える",
+			refundWhenMarked: false,
+			wantSecondStatus: http.StatusTooManyRequests,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Given: 1回目だけ返却の印を付けるハンドラー
+			e := setupEchoWithErrorHandler(t)
+			calls := 0
+			handler := UserRateLimitMiddleware(RateLimitConfig{
+				Requests:         1,
+				Window:           time.Minute,
+				RefundWhenMarked: tt.refundWhenMarked,
+			})(func(c *echo.Context) error {
+				calls++
+				if calls == 1 {
+					MarkRateLimitRefund(c)
+				}
+				return c.String(http.StatusOK, "OK")
+			})
+			user := &entity.User{ID: 800, AccountTypeID: info.AccountTypePlayer}
+
+			// When
+			first := performUserRateLimitRequest(t, e, handler, user)
+			second := performUserRateLimitRequest(t, e, handler, user)
+			third := performUserRateLimitRequest(t, e, handler, user)
+
+			// Then: 返却されるのは印を付けたリクエストの1回分だけ
+			assert.Equal(t, http.StatusOK, first.Code)
+			assert.Equal(t, tt.wantSecondStatus, second.Code)
+			assert.Equal(t, http.StatusTooManyRequests, third.Code)
+		})
+	}
+}
+
 func TestUserRateLimitMiddleware_NoUserEntity(t *testing.T) {
 	e, handler := setupUserRateLimitTest(t)
 
@@ -656,6 +707,50 @@ func TestFixedWindowStore_Allow_同一時間枠で上限が変わってもカウ
 	assert.True(t, allowed)
 	assert.Equal(t, 1, remaining)
 	assert.Equal(t, resetTime, promotedReset)
+}
+
+func TestFixedWindowStore_Refund(t *testing.T) {
+	tests := []struct {
+		name string
+		// Given: 前提条件
+		identifier string
+		resetShift time.Duration
+		// Then: 期待する結果
+		wantAllowed bool
+	}{
+		{
+			name:        "同じ時間枠なら消費した1回分を戻す",
+			identifier:  "user",
+			wantAllowed: true,
+		},
+		{
+			name:        "時間枠が切り替わっていれば新しい枠の回数を減らさない",
+			identifier:  "user",
+			resetShift:  time.Second,
+			wantAllowed: false,
+		},
+		{
+			name:        "記録のない識別子は何もしない",
+			identifier:  "other",
+			wantAllowed: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Given: 上限まで消費した時間枠
+			store := NewFixedWindowStore(time.Minute)
+			allowed, _, resetTime := store.Allow("user", 1)
+			require.True(t, allowed)
+
+			// When
+			store.Refund(tt.identifier, resetTime.Add(tt.resetShift))
+
+			// Then
+			allowed, _, _ = store.Allow("user", 1)
+			assert.Equal(t, tt.wantAllowed, allowed)
+		})
+	}
 }
 
 func TestFixedWindowStore_Allow_キー数上限を超えても辞書が増え続けない(t *testing.T) {
