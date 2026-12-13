@@ -62,6 +62,9 @@ const (
 	RandomFavoriteHonorTitle                    = "お気に入りからランダム"
 	HonorNameMaxLength                          = 500 // honors.name の varchar 長。超える入力はDBが拒否するため登録前にスキップする
 	HonorImageURLMaxLength                      = 255 // honors.image_url の varchar 長
+	HonorSlotMin                                = 1   // 称号の最上段スロット
+	HonorSlotMax                                = 3   // 称号の最下段スロット
+	HonorTypeSP                                 = "sp"
 	UnknownSPHonorRegisteredEvent               = "unknown_sp_honor_registered"
 	PlayerDataBatchLockName                     = "chunisupport:recalculate-player-data"
 	PlayerRecalculationLogicVersion             = 8 // 再計算ロジックのバージョン。フィンガープリントに含めるため、Rating・OVER POWER・枠構築の計算結果が変わる修正では必ず値を上げる（次回バッチで全プレイヤーを再計算する）
