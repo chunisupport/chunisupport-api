@@ -12,12 +12,6 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/info"
 )
 
-const (
-	temporaryProfileHonorSlotMin = 1
-	temporaryProfileHonorSlotMax = 3
-	temporaryProfileSPHonorType  = "sp"
-)
-
 // buildTemporaryPlayerDataProfile は一時保存データから確認画面用の公式プロフィールを作ります。
 // 本人が見慣れた CHUNITHM-NET の表示と見比べられるよう、計算値は使わず公式値をそのまま返します。
 // クラスエンブレム・ポゼッション・称号は、登録時と同じ正規化とマスタで解決できたものだけを表示名にします。
@@ -59,15 +53,15 @@ func resolveTemporaryProfilePossession(raw string, masters *masterdata.PlayerDat
 // 表記違いで同じスロットが来た場合は登録時と同じくキーの昇順で先勝ちにし、
 // 「お気に入りからランダム」は既存の称号を維持する指定のため表示せず、登録時と同じくそのスロットを使用済みにします。
 func resolveTemporaryProfileHonors(honors map[string]PlayerDataHonorPayload, masters *masterdata.PlayerDataMasters) []TemporaryPlayerDataHonor {
-	result := make([]TemporaryPlayerDataHonor, 0, temporaryProfileHonorSlotMax)
-	assignedSlots := make(map[int]struct{}, temporaryProfileHonorSlotMax)
+	result := make([]TemporaryPlayerDataHonor, 0, info.HonorSlotMax)
+	assignedSlots := make(map[int]struct{}, info.HonorSlotMax)
 	for _, slot := range randomFavoriteHonorSlots(honors) {
 		assignedSlots[slot] = struct{}{}
 	}
 	for _, slotKey := range slices.Sorted(maps.Keys(honors)) {
 		honor := honors[slotKey]
 		slot, err := strconv.Atoi(strings.TrimSpace(slotKey))
-		if err != nil || slot < temporaryProfileHonorSlotMin || slot > temporaryProfileHonorSlotMax {
+		if err != nil || slot < info.HonorSlotMin || slot > info.HonorSlotMax {
 			continue
 		}
 		if _, dup := assignedSlots[slot]; dup || honor.Title == info.RandomFavoriteHonorTitle {
@@ -78,7 +72,7 @@ func resolveTemporaryProfileHonors(honors map[string]PlayerDataHonorPayload, mas
 			continue
 		}
 		var imageURL *string
-		if typeName == temporaryProfileSPHonorType {
+		if typeName == info.HonorTypeSP {
 			// SP称号は画像でしか表せないため、登録時と同じく画像のないものは扱いません。
 			if honor.Img != nil {
 				imageURL = trimmedOrNil(*honor.Img)
