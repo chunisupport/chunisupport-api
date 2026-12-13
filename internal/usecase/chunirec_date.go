@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
@@ -21,7 +22,8 @@ var (
 )
 
 type ChunirecDateSource interface {
-	Fetch(ctx context.Context, token string) ([]entity.ChunirecDateRecord, error)
+	// Fetch は chunirec の公開ユーザーの記録を、運営者のトークンで取得する。
+	Fetch(ctx context.Context, userName string) ([]entity.ChunirecDateRecord, error)
 }
 
 type ChunirecDatePreview struct {
@@ -42,27 +44,29 @@ func NewChunirecDateUsecase(tm TransactionManager, players repository.PlayerRepo
 	return &ChunirecDateUsecase{tm: tm, players: players, users: users, records: records, source: source, secret: secret}
 }
 
-func (u *ChunirecDateUsecase) Preview(ctx context.Context, userID int, token string) (ChunirecDatePreview, error) {
-	return u.run(ctx, userID, token, "")
+func (u *ChunirecDateUsecase) Preview(ctx context.Context, userID int, userName string) (ChunirecDatePreview, error) {
+	return u.run(ctx, userID, userName, "")
 }
 
-func (u *ChunirecDateUsecase) Apply(ctx context.Context, userID int, token, previewID string) (int, error) {
+func (u *ChunirecDateUsecase) Apply(ctx context.Context, userID int, userName, previewID string) (int, error) {
 	if len(previewID) != hex.EncodedLen(sha256.Size) {
 		return 0, ErrChunirecDatePreview
 	}
-	result, err := u.run(ctx, userID, token, previewID)
+	result, err := u.run(ctx, userID, userName, previewID)
 	if err != nil {
 		return 0, err
 	}
 	return len(result.Changes), nil
 }
 
-func (u *ChunirecDateUsecase) run(ctx context.Context, userID int, token, expectedID string) (ChunirecDatePreview, error) {
-	token = strings.TrimSpace(token)
-	if token == "" || len(token) > info.ChunirecDateMaxTokenLength {
-		return ChunirecDatePreview{}, entity.ErrChunirecDateToken
+// run は本人確認をしない。補正は chunirec と成績が完全に一致する自分の行の日時だけを動かし、
+// 確定前にプレビューで対象を確認できるため、他人のユーザー名を指定しても影響は依頼者のデータに留まる。
+func (u *ChunirecDateUsecase) run(ctx context.Context, userID int, userName, expectedID string) (ChunirecDatePreview, error) {
+	userName = strings.TrimSpace(userName)
+	if userName == "" || utf8.RuneCountInString(userName) > info.ChunirecDateMaxUserNameLength {
+		return ChunirecDatePreview{}, entity.ErrChunirecDateUserName
 	}
-	source, err := u.source.Fetch(ctx, token)
+	source, err := u.source.Fetch(ctx, userName)
 	if err != nil {
 		return ChunirecDatePreview{}, err
 	}

@@ -39,6 +39,10 @@ const (
 	CodeDataTransferUnresolvedReference = "data_transfer_unresolved_reference"
 	CodeDataTransferDestinationNotEmpty = "data_transfer_destination_not_empty"
 
+	// chunirecからの記録日時補正関連エラー
+	CodeChunirecUserNotFound  = "chunirec_user_not_found"
+	CodeChunirecUserProtected = "chunirec_user_protected"
+
 	// 楽曲・譜面関連エラー
 	CodeSongNotFound                      = "song_not_found"
 	CodeChartNotFound                     = "chart_not_found"

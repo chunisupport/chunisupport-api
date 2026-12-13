@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -19,7 +20,7 @@ func TestChunirecDateUsecase_Previewは永続状態を変更しない(t *testing
 	before.Charts = append([]entity.ChunirecDateChart(nil), before.Charts...)
 	before.Records = append([]entity.ChunirecDateStored(nil), before.Records...)
 
-	preview, err := uc.Preview(context.Background(), 7, "secret-token")
+	preview, err := uc.Preview(context.Background(), 7, "chunirec-user")
 
 	require.NoError(t, err)
 	assert.NotEmpty(t, preview.ID)
@@ -34,10 +35,10 @@ func TestChunirecDateUsecase_Previewは永続状態を変更しない(t *testing
 func TestChunirecDateUsecase_同じプレビューを適用するとプレビューと同じ変更を適用する(t *testing.T) {
 	uc, records, _, users, _ := newChunirecDateUsecaseForTest()
 
-	preview, err := uc.Preview(context.Background(), 7, "secret-token")
+	preview, err := uc.Preview(context.Background(), 7, "chunirec-user")
 	require.NoError(t, err)
 
-	count, err := uc.Apply(context.Background(), 7, "secret-token", preview.ID)
+	count, err := uc.Apply(context.Background(), 7, "chunirec-user", preview.ID)
 
 	require.NoError(t, err)
 	assert.Equal(t, len(preview.Changes), count)
@@ -70,11 +71,11 @@ func TestChunirecDateUsecase_プレビュー後にソースまたはスナップ
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			uc, records, source, _, _ := newChunirecDateUsecaseForTest()
-			preview, err := uc.Preview(context.Background(), 7, "secret-token")
+			preview, err := uc.Preview(context.Background(), 7, "chunirec-user")
 			require.NoError(t, err)
 
 			tt.mutate(source, records)
-			_, err = uc.Apply(context.Background(), 7, "secret-token", preview.ID)
+			_, err = uc.Apply(context.Background(), 7, "chunirec-user", preview.ID)
 
 			assert.ErrorIs(t, err, ErrChunirecDatePreview)
 			assert.Zero(t, records.applyCalls)
@@ -85,15 +86,47 @@ func TestChunirecDateUsecase_プレビュー後にソースまたはスナップ
 func TestChunirecDateUsecase_適用済みプレビューは一度だけ再試行できる(t *testing.T) {
 	uc, records, _, _, _ := newChunirecDateUsecaseForTest()
 
-	preview, err := uc.Preview(context.Background(), 7, "secret-token")
+	preview, err := uc.Preview(context.Background(), 7, "chunirec-user")
 	require.NoError(t, err)
-	_, err = uc.Apply(context.Background(), 7, "secret-token", preview.ID)
+	_, err = uc.Apply(context.Background(), 7, "chunirec-user", preview.ID)
 	require.NoError(t, err)
 
-	_, err = uc.Apply(context.Background(), 7, "secret-token", preview.ID)
+	_, err = uc.Apply(context.Background(), 7, "chunirec-user", preview.ID)
 
 	assert.ErrorIs(t, err, ErrChunirecDatePreview)
 	assert.Equal(t, 1, records.applyCalls)
+}
+
+func TestChunirecDateUsecase_ユーザー名の前後の空白を除いて取得する(t *testing.T) {
+	uc, _, source, _, _ := newChunirecDateUsecaseForTest()
+
+	_, err := uc.Preview(context.Background(), 7, "  chunirec-user  ")
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{"chunirec-user"}, source.userNames)
+}
+
+func TestChunirecDateUsecase_不正なユーザー名は取得せずエラー(t *testing.T) {
+	tests := []struct {
+		name     string
+		userName string
+	}{
+		{name: "空白だけ", userName: "  "},
+		{name: "上限を超える文字数", userName: strings.Repeat("あ", info.ChunirecDateMaxUserNameLength+1)},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			uc, _, source, _, _ := newChunirecDateUsecaseForTest()
+
+			_, previewErr := uc.Preview(context.Background(), 7, tt.userName)
+			_, applyErr := uc.Apply(context.Background(), 7, tt.userName, strings.Repeat("0", 64))
+
+			assert.ErrorIs(t, previewErr, entity.ErrChunirecDateUserName)
+			assert.ErrorIs(t, applyErr, entity.ErrChunirecDateUserName)
+			assert.Zero(t, source.fetchCalls)
+		})
+	}
 }
 
 type chunirecDateTransactionManagerStub struct{}
@@ -130,10 +163,12 @@ func (s *chunirecDateUserRepositoryStub) FindByIDForUpdate(_ context.Context, _ 
 type chunirecDateSourceStub struct {
 	records    []entity.ChunirecDateRecord
 	fetchCalls int
+	userNames  []string
 }
 
-func (s *chunirecDateSourceStub) Fetch(context.Context, string) ([]entity.ChunirecDateRecord, error) {
+func (s *chunirecDateSourceStub) Fetch(_ context.Context, userName string) ([]entity.ChunirecDateRecord, error) {
 	s.fetchCalls++
+	s.userNames = append(s.userNames, userName)
 	return append([]entity.ChunirecDateRecord(nil), s.records...), nil
 }
 
