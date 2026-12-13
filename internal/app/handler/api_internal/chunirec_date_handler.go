@@ -90,13 +90,17 @@ func (h *ChunirecDateHandler) Apply(c *echo.Context) error {
 	}{Updated: updated})
 }
 
+// retryAfterSeconds は Retry-After に返す秒数を、切り上げて最小1秒で求める。
+func retryAfterSeconds(retryAt, now time.Time) int {
+	return max(1, int(math.Ceil(retryAt.Sub(now).Seconds())))
+}
+
 func mapChunirecDateError(c *echo.Context, err error) error {
 	var rateLimit *entity.ChunirecDateRateLimitError
 	switch {
 	case errors.As(err, &rateLimit):
 		// 上限は全利用者で共有するため、再試行してよい時刻をクライアントへ伝える。
-		retryAfter := max(1, int(math.Ceil(time.Until(rateLimit.RetryAt).Seconds())))
-		c.Response().Header().Set(echo.HeaderRetryAfter, strconv.Itoa(retryAfter))
+		c.Response().Header().Set(echo.HeaderRetryAfter, strconv.Itoa(retryAfterSeconds(rateLimit.RetryAt, time.Now())))
 		return apierror.ErrTooManyRequests.WithInternal(err)
 	case errors.Is(err, entity.ErrChunirecDateUserName):
 		return apierror.ErrBadRequest.WithInternal(err)
