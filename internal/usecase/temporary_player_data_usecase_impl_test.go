@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
@@ -375,6 +376,26 @@ func TestBuildTemporaryPlayerDataProfile(t *testing.T) {
 					{Slot: 1, Name: "通常の称号", TypeName: "normal"},
 					{Slot: 2, Name: "金の称号", TypeName: "gold"},
 					{Slot: 3, Name: "SP称号", TypeName: "sp", ImageURL: &spImage},
+				},
+			},
+		},
+		{
+			name: "登録時に列長で除外される称号は表示せずスロットも使わない",
+			payload: PlayerDataPayload{
+				Name: "PLAYER",
+				Honors: map[string]PlayerDataHonorPayload{
+					"01": {Title: strings.Repeat("長", info.HonorNameMaxLength+1), Class: "normal"},
+					"1":  {Title: "上限内の称号", Class: "normal"},
+					"2":  {Title: "長いURLのSP", Class: "sp", Img: new("https://example.com/" + strings.Repeat("a", info.HonorImageURLMaxLength))},
+					"3":  {Title: strings.Repeat("上", info.HonorNameMaxLength), Class: "gold"},
+				},
+			},
+			expected: TemporaryPlayerDataProfile{
+				Name:       "PLAYER",
+				Possession: "normal",
+				Honors: []TemporaryPlayerDataHonor{
+					{Slot: 1, Name: "上限内の称号", TypeName: "normal"},
+					{Slot: 3, Name: strings.Repeat("上", info.HonorNameMaxLength), TypeName: "gold"},
 				},
 			},
 		},
