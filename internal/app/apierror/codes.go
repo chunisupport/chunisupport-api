@@ -56,6 +56,7 @@ const (
 	CodeValidationFailed          = "validation_failed"
 	CodeResourceNotFound          = "resource_not_found"
 	CodeConflict                  = "conflict"
+	CodeConfirmationRequired      = "confirmation_required"        // 一時データの確定前に本人確認が必要
 	CodeAPITokenNotFound          = "api_token_not_found"          // #nosec G101
 	CodeAPITokenLimitExceeded     = "api_token_limit_exceeded"     // #nosec G101 -- 公開APIのエラーコードであり認証情報ではありません。
 	CodeAPITokenNameConflict      = "api_token_name_conflict"      // #nosec G101 -- 公開APIのエラーコードであり認証情報ではありません。

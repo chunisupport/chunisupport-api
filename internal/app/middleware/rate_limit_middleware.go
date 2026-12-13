@@ -18,6 +18,21 @@ type RateLimitConfig struct {
 	Requests int
 	// Window は時間枠です
 	Window time.Duration
+	// RefundWhenMarked が true の場合、ハンドラーが MarkRateLimitRefund を呼んだリクエストの消費を取り消します。
+	// 本人確認を求めるだけで処理を行わなかった応答のように、続けて送られる正規の再送を締め出さないために使います。
+	// 取り消せる経路では取り消しを乱用されないよう、同じ経路に取り消さない別の制限を重ねてください。
+	RefundWhenMarked bool
+}
+
+// MarkRateLimitRefund は、このリクエストで消費した回数を RefundWhenMarked のレートリミットへ返すよう印を付けます。
+func MarkRateLimitRefund(c *echo.Context) {
+	c.Set(contextKeyRateLimitRefund, true)
+}
+
+// isRateLimitRefundMarked は MarkRateLimitRefund で印が付いたリクエストかを返します。
+func isRateLimitRefundMarked(c *echo.Context) bool {
+	marked, _ := c.Get(contextKeyRateLimitRefund).(bool)
+	return marked
 }
 
 // rateLimitEntry はFixed Window方式のレートリミット情報を保持します
@@ -91,6 +106,19 @@ func (s *FixedWindowStore) Allow(identifier string, limit int) (allowed bool, re
 	remaining = entry.Limit - entry.Count
 
 	return true, remaining, resetTime
+}
+
+// Refund は Allow で消費した1回分を取り消します。
+// resetTime には Allow が返したリセット時刻を渡し、時間枠が切り替わっていた場合は新しい枠の回数を減らしません。
+func (s *FixedWindowStore) Refund(identifier string, resetTime time.Time) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	entry, exists := s.entries[identifier]
+	if !exists || entry.Count == 0 || !entry.WindowStart.Add(s.window).Equal(resetTime) {
+		return
+	}
+	entry.Count--
 }
 
 func (s *FixedWindowStore) cleanupExpired(now time.Time) {
@@ -170,6 +198,7 @@ func IPRateLimitMiddleware(config RateLimitConfig) echo.MiddlewareFunc {
 
 // UserRateLimitMiddleware はユーザーIDベースのレートリミットミドルウェアを提供します。
 // 認証済みユーザー向けエンドポイントの保護に使用します。
+// config.RefundWhenMarked が true の場合、ハンドラーが MarkRateLimitRefund を呼んだリクエストは回数に数えません。
 func UserRateLimitMiddleware(config RateLimitConfig) echo.MiddlewareFunc {
 	store := NewFixedWindowStore(config.Window)
 
@@ -182,12 +211,16 @@ func UserRateLimitMiddleware(config RateLimitConfig) echo.MiddlewareFunc {
 
 			identifier := strconv.Itoa(user.ID)
 
-			allowed, _, _ := store.Allow(identifier, config.Requests)
+			allowed, _, resetTime := store.Allow(identifier, config.Requests)
 			if !allowed {
 				return apierror.ErrTooManyRequests
 			}
 
-			return next(c)
+			err := next(c)
+			if config.RefundWhenMarked && isRateLimitRefundMarked(c) {
+				store.Refund(identifier, resetTime)
+			}
+			return err
 		}
 	}
 }

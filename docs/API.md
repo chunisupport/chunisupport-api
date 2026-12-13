@@ -53,7 +53,7 @@
 - `PUT /internal/me/x-account`: **1分あたり10回/ユーザー**
 - `PUT /internal/me/comment`: **1分あたり10回/ユーザー**
 - `/internal/player-data/temp`: **1分あたり30回/IP**
-- `/internal/player-data/commit`: **30秒あたり1回/ユーザー**
+- `/internal/player-data/commit`: **30秒あたり1回/ユーザー**（本人確認を求める `409 confirmation_required` は数えません）。確認要求も含めた試行回数は **30秒あたり10回/ユーザー** までです
 - `/internal/users/*`、`/internal/songs/*`、`/internal/worldsend-songs/*`、`/internal/courses` の公開参照系、および `/internal/best-slot-rankings`（Firebase Bearer任意）: **未認証時のみ1分あたり60回/IP**
 - 内部APIの認証済み参照系（`GET /internal/me/*`、`GET /internal/app-announcements`、`/internal/friends/*`、`/internal/friend-rankings/*`、`/internal/friend-comparisons/*`、および上記の公開参照系を認証済みで呼んだ場合）: **全エンドポイント合計で1分あたり300回/ユーザー**
 - `/v1/*`: **15分あたり150回（PLAYER） / 3,000回（EDITOR/EXTDEV） / 150,000回（ADMIN）**
@@ -145,6 +145,7 @@ JSONボディを受け取るエンドポイントは、原則として `BindStri
 | `internal_error` | 予期しないサーバーエラー |
 | `friendship_limit_exceeded` | フレンド枠の上限超過 |
 | `friendship_conflict` | 既に申請中またはフレンド成立済み |
+| `confirmation_required` | 一時保存したプレイヤーデータの確定前に本人確認が必要 |
 | `friend_request_not_found` | 対象のフレンド申請が見つからない |
 | `friend_not_found` | 承認済み双方向フレンドではない |
 | `friend_score_comparison_unavailable` | 承認済みフレンドだが自分または相手がプレイヤー未連携 |
@@ -2811,25 +2812,76 @@ schema version 1の保存済み結果も取得できますが、`metric_diffs` �
 
 このエンドポイントでは、保存済み本文を `PlayerDataPayload` として解釈し、通常の `/internal/me/register-data` と同じ登録処理を実行します。一時データは登録処理の間 `uploadToken` 単位で処理中として予約され、登録に成功した時点で削除されます。登録処理がエラーになった場合は予約が解除されるため、有効期限内であれば同じ `uploadToken` で再試行できます。
 
+第三者が一時保存したデータの `uploadToken` を開かせて、利用者のデータを上書きさせる攻撃を防ぐため、一時保存時と確定時の送信元を比べます。送信元はレートリミットと同じく、IPv4はアドレス単位、IPv6は `/64` 単位で比べます。送信元が異なり `confirmed` が `true` でない場合は登録せず、一時データに含まれる公式プロフィールを添えて `409 confirmation_required` を返します。このとき予約は解除され、一時データは残るため、利用者が自分のデータだと確認したあと、有効期限内であれば同じ `uploadToken` に `confirmed: true` を付けて確定できます。
+
 - **認証**: 必須（Firebase Bearer）
+- **レート制限**: 30秒あたり1回/ユーザー（`409 confirmation_required` は数えません）。確認要求も含めた試行は30秒あたり10回/ユーザーまで
 - **リクエスト**:
 
 ```json
 {
-  "uploadToken": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx"
+  "uploadToken": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
+  "confirmed": false
 }
 ```
+
+| フィールド | 型 | 必須 | 説明 |
+| --- | --- | --- | --- |
+| `uploadToken` | string | ○ | `POST /internal/player-data/temp` が返した UUID v4 |
+| `confirmed` | boolean | - | 利用者が本人確認の画面で、自分のデータとして登録すると確認した場合に `true`。省略時は `false` |
 
 #### レスポンス（200 OK）
 
 `/internal/me/register-data` と同じ `PlayerDataResult` を返します。保存前状態との差分がある場合は `changes` も含まれます。
+
+#### レスポンス（409 Conflict / `confirmation_required`）
+
+一時保存時と送信元が異なり、`confirmed` が `true` でない場合に返します。通常のエラー形式の `error` に加え、利用者が CHUNITHM-NET の表示と見比べられるよう、一時データに含まれる公式値を `profile` に返します。
+
+```json
+{
+  "error": {
+    "status": 409,
+    "code": "confirmation_required"
+  },
+  "profile": {
+    "name": "PLAYER",
+    "level": 120,
+    "rating": 17.25,
+    "overpower_value": 1234.56,
+    "overpower_percent": 12.34,
+    "class_emblem": "5",
+    "class_emblem_base": "4",
+    "possession": "rainbow",
+    "team_name": "TEAM",
+    "honors": [
+      { "slot": 1, "name": "称号", "type_name": "normal", "image_url": "" }
+    ],
+    "last_played": "2026/12/01 12:34"
+  }
+}
+```
+
+| フィールド | 型 | 説明 |
+| --- | --- | --- |
+| `name` | string | プレイヤー名 |
+| `level` | integer | プレイヤーレベル |
+| `rating` | number \| null | 公式のプレイヤーレーティング |
+| `overpower_value` | number \| null | 公式の OVER POWER 値 |
+| `overpower_percent` | number \| null | 公式の OVER POWER 割合（%） |
+| `class_emblem` | string \| null | クラスエンブレム名。登録時と同じ正規化でマスタに解決できない場合は `null` |
+| `class_emblem_base` | string \| null | クラスエンブレムベース名。解決できない場合は `null` |
+| `possession` | string | ポゼッション名。解決できない場合は登録時と同じく `normal` |
+| `team_name` | string \| null | チーム名。前後の空白を除いて空なら `null` |
+| `honors` | array | 登録時に保存対象となる称号のスロット順の配列。「お気に入りからランダム」、マスタにない称号種別、画像のないSP称号は含めません。形式は `PlayerDTO.honors` と同じで、`image_url` はSP称号のみ設定し、それ以外は空文字です |
+| `last_played` | string \| null | CHUNITHM-NET に表示された最終プレイ日時の文字列。前後の空白を除いて空なら `null` |
 
 #### 主なエラー
 
 - `401 Unauthorized`: 未認証
 - `400 Bad Request`: 保存済み本文がJSONとして解釈できない（再送しても結果が変わらないため、この時点で一時データは削除されます）
 - `404 Not Found`: token期限切れ / 未存在（登録成功後、または本文を解釈できず削除された後のtokenを含む）
-- `409 Conflict`: 同じ `uploadToken` の確定処理が実行中
+- `409 Conflict`: 同じ `uploadToken` の確定処理が実行中（`conflict`）、または本人確認が必要（`confirmation_required`、上記参照）
 - `422 Unprocessable Entity`: `uploadToken` の形式不正、プレイヤー名・日時形式・スコア整合性など `PlayerDataPayload` のバリデーション不正
 - `500 Internal Server Error`: DB保存失敗などの想定外エラー（有効期限内であれば同じ `uploadToken` で再試行できる）
 

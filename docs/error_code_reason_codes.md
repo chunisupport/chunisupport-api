@@ -51,6 +51,7 @@
 | `validation_failed` | バリデーション失敗 |
 | `resource_not_found` | リソース未検出 |
 | `conflict` | 競合 |
+| `confirmation_required` | 一時保存したプレイヤーデータの確定前に本人確認が必要 |
 | `api_token_not_found` | APIトークン未検出 |
 | `api_token_limit_exceeded` | APIトークン上限超過（最大10個） |
 | `api_token_name_conflict` | APIトークン名重複 |

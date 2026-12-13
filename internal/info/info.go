@@ -173,6 +173,11 @@ const (
 	RegisterDataRateLimitWindow     = 30 * time.Second
 	RecentSignInMaxAge              = 5 * time.Minute
 	RecentSignInFutureAllowance     = 1 * time.Minute
+	// TempDataCommitAttemptRateLimitRequests は一時データ確定の試行回数の上限です。
+	// 本人確認を求めた応答は RegisterDataRateLimitRequests に数えないため、
+	// 確認要求の応答だけを繰り返し発生させる送信をこちらで抑えます。
+	TempDataCommitAttemptRateLimitRequests = 10
+	TempDataCommitAttemptRateLimitWindow   = 30 * time.Second
 	// TurnstileActionLogin と TurnstileActionSignup はログインと新規登録のウィジェット action です。
 	// フロントの Turnstile ウィジェットと同じ値で照合し、別フォームで発行されたトークンの流用を防ぎます。
 	TurnstileActionLogin  = "login"

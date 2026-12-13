@@ -400,7 +400,7 @@ func TestTemporaryPlayerDataHandler_CreateTemporaryData_gzipとして壊れた�
 // newRealTemporaryPlayerDataHandler は本番と同じ上限の実リポジトリにつないだハンドラを返します。
 func newRealTemporaryPlayerDataHandler(playerDataUsecase usecase.PlayerDataUsecase) *TemporaryPlayerDataHandler {
 	repo := infrarepo.NewTemporaryPlayerDataRepository(info.TempDataMaxEntriesPerIP, info.DefaultTempDataMaxTotalMB*1024*1024)
-	return NewTemporaryPlayerDataHandler(usecase.NewTemporaryPlayerDataUsecase(nil, repo, playerDataUsecase, info.TempDataTTL, DecodeTemporaryPlayerDataPayload))
+	return NewTemporaryPlayerDataHandler(usecase.NewTemporaryPlayerDataUsecase(nil, repo, playerDataUsecase, nil, info.TempDataTTL, DecodeTemporaryPlayerDataPayload))
 }
 
 func TestTemporaryPlayerData_展開後に膨らむ本文でも全体容量を消費しない(t *testing.T) {
@@ -571,7 +571,7 @@ func TestTemporaryPlayerDataHandler_CommitTemporaryData(t *testing.T) {
 	c := e.NewContext(req, rec)
 	c.Set("userEntity", &entity.User{ID: 1})
 
-	mockUC.On("Commit", mock.Anything, usecase.CommitTemporaryPlayerDataInput{User: &entity.User{ID: 1}, UploadToken: "11111111-1111-4111-8111-111111111111"}).Return(&playerdataresult.Result{PlayerID: 1}, nil).Once()
+	mockUC.On("Commit", mock.Anything, usecase.CommitTemporaryPlayerDataInput{User: &entity.User{ID: 1}, UploadToken: "11111111-1111-4111-8111-111111111111", IPAddress: "192.0.2.1"}).Return(&playerdataresult.Result{PlayerID: 1}, nil).Once()
 
 	err := h.CommitTemporaryData(c)
 	require.NoError(t, err)
@@ -595,6 +595,7 @@ func TestTemporaryPlayerDataHandler_CommitTemporaryData_保存済み本文が壊
 	mockUC.On("Commit", mock.Anything, usecase.CommitTemporaryPlayerDataInput{
 		User:        &entity.User{ID: 1},
 		UploadToken: "11111111-1111-4111-8111-111111111111",
+		IPAddress:   "192.0.2.1",
 	}).Return(nil, usecase.ErrTempDataPayloadInvalidJSON).Once()
 
 	err := h.CommitTemporaryData(c)
@@ -646,6 +647,7 @@ func TestTemporaryPlayerDataHandler_CommitTemporaryData_存在しないトーク
 	mockUC.On("Commit", mock.Anything, usecase.CommitTemporaryPlayerDataInput{
 		User:        &entity.User{ID: 1},
 		UploadToken: uploadToken,
+		IPAddress:   "192.0.2.1",
 	}).Return(nil, usecase.ErrTemporaryPlayerDataNotFound).Once()
 
 	// When
@@ -739,6 +741,104 @@ func TestTemporaryPlayerDataHandler_CommitTemporaryData_入力検証(t *testing.
 	}
 }
 
+func TestTemporaryPlayerDataHandler_CommitTemporaryData_本人確認(t *testing.T) {
+	const uploadToken = "11111111-1111-4111-8111-111111111111"
+	tests := []struct {
+		name string
+		// Given: 前提条件
+		body      string
+		confirmed bool
+		result    *playerdataresult.Result
+		err       error
+		// Then: 期待する結果
+		wantStatus int
+		wantBody   string
+		wantRefund bool
+	}{
+		{
+			name:       "確認が必要な場合は公式プロフィールを添えて409を返し回数を返却する",
+			body:       `{"uploadToken":"` + uploadToken + `"}`,
+			confirmed:  false,
+			err:        &usecase.TemporaryPlayerDataConfirmationRequiredError{Profile: newTestConfirmationProfile()},
+			wantStatus: http.StatusConflict,
+			wantBody: `{
+				"error":{"status":409,"code":"confirmation_required"},
+				"profile":{
+					"name":"PLAYER","level":120,"rating":17.25,"overpower_value":1234.56,"overpower_percent":12.34,
+					"class_emblem":"5","class_emblem_base":null,"possession":"rainbow","team_name":"TEAM","last_played":"2026/12/01 12:34",
+					"honors":[
+						{"slot":1,"name":"通常称号","type_name":"normal","image_url":""},
+						{"slot":2,"name":"SP称号","type_name":"sp","image_url":"https://example.com/sp.png"}
+					]
+				}
+			}`,
+			wantRefund: true,
+		},
+		{
+			name:       "確認済みの送信は確認済みとして確定する",
+			body:       `{"uploadToken":"` + uploadToken + `","confirmed":true}`,
+			confirmed:  true,
+			result:     &playerdataresult.Result{PlayerID: 1},
+			wantStatus: http.StatusOK,
+			wantRefund: false,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Given
+			e := echo.New()
+			e.Validator = &testValidator{validator: validator.New()}
+			mockUC := new(mockTemporaryPlayerDataUsecase)
+			h := NewTemporaryPlayerDataHandler(mockUC)
+
+			req := httptest.NewRequest(http.MethodPost, "/internal/player-data/commit", strings.NewReader(tt.body))
+			req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+			rec := httptest.NewRecorder()
+			c := e.NewContext(req, rec)
+			c.Set("userEntity", &entity.User{ID: 1})
+			mockUC.On("Commit", mock.Anything, usecase.CommitTemporaryPlayerDataInput{
+				User:        &entity.User{ID: 1},
+				UploadToken: uploadToken,
+				IPAddress:   "192.0.2.1",
+				Confirmed:   tt.confirmed,
+			}).Return(tt.result, tt.err).Once()
+
+			// When
+			err := h.CommitTemporaryData(c)
+
+			// Then
+			require.NoError(t, err)
+			assert.Equal(t, tt.wantStatus, rec.Code)
+			if tt.wantBody != "" {
+				assert.JSONEq(t, tt.wantBody, rec.Body.String())
+			}
+			refund, _ := c.Get("rateLimitRefund").(bool)
+			assert.Equal(t, tt.wantRefund, refund)
+			mockUC.AssertExpectations(t)
+		})
+	}
+}
+
+// newTestConfirmationProfile は本人確認の応答テスト用の公式プロフィールを返します。
+func newTestConfirmationProfile() *usecase.TemporaryPlayerDataProfile {
+	return &usecase.TemporaryPlayerDataProfile{
+		Name:             "PLAYER",
+		Level:            120,
+		Rating:           new(17.25),
+		OverpowerValue:   new(1234.56),
+		OverpowerPercent: new(12.34),
+		ClassEmblem:      new("5"),
+		Possession:       "rainbow",
+		TeamName:         new("TEAM"),
+		Honors: []usecase.TemporaryPlayerDataHonor{
+			{Slot: 1, Name: "通常称号", TypeName: "normal"},
+			{Slot: 2, Name: "SP称号", TypeName: "sp", ImageURL: new("https://example.com/sp.png")},
+		},
+		LastPlayed: new("2026/12/01 12:34"),
+	}
+}
+
 func TestTemporaryPlayerDataHandler_CommitTemporaryData_処理中のトークンは409(t *testing.T) {
 	// Given
 	e := echo.New()
@@ -756,6 +856,7 @@ func TestTemporaryPlayerDataHandler_CommitTemporaryData_処理中のトークン
 	mockUC.On("Commit", mock.Anything, usecase.CommitTemporaryPlayerDataInput{
 		User:        &entity.User{ID: 1},
 		UploadToken: "11111111-1111-4111-8111-111111111111",
+		IPAddress:   "192.0.2.1",
 	}).Return(nil, usecase.ErrTemporaryPlayerDataInProgress).Once()
 
 	// When
