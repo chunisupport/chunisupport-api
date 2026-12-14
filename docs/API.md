@@ -4658,7 +4658,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 | `maxop` | number | その曲の全譜面のうち最も定数が高い譜面で理論値(AJC)を取ったときのOP値 |
 | `is_maxop_unknown` | bool | `maxop` が暫定値である可能性があるかどうか。MASTERまたはULTIMAの譜面定数が未判明（`is_const_unknown=true`）の場合に`true` |
 | `op_target_difficulty` | string \| null | `maxop` の算出対象となった譜面の難易度。譜面が存在しない場合は `null` |
-| `is_new` | bool | 新曲枠の対象かどうか |
+| `is_new` | bool | 最新の2週間ごとの更新で追加された楽曲かどうか。レーティングの新曲枠の判定には使いません（[rating_calculation.md](rating_calculation.md)） |
 | `unlock_required` | bool | 楽曲のプレイに解禁が必要かどうか。初期値はfalse。st1027から値を取得できない場合は既存値を維持。楽曲データ収集バッチは既存楽曲をtrueからfalseへのみ更新する |
 | `charts` | Map<string, ChartDTO> | 譜面情報のマップ。キーはBASIC, ADVANCED, EXPERT, MASTER, ULTIMA（大文字）の順序で固定されます。譜面が存在しない難易度はnullとなります |
 
@@ -4980,7 +4980,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 | `bpm` | int | - | BPM（省略可） |
 | `released_at` | string | - | リリース日（`YYYY-MM-DD` 形式、省略可） |
 | `jacket` | string | - | ジャケット画像識別子（最大20文字、拡張子なし、省略可） |
-| `is_new` | bool | - | 新曲枠の対象かどうか（省略時はfalse） |
+| `is_new` | bool | - | 最新の2週間ごとの更新で追加された楽曲かどうか（省略時はfalse） |
 | `unlock_required` | bool | - | 楽曲のプレイに解禁が必要かどうか（省略時はfalse） |
 | `charts` | array | - | 譜面情報配列（省略可） |
 | `charts[].difficulty` | string | ✅ | 難易度（`BASIC` / `ADVANCED` / `EXPERT` / `MASTER` / `ULTIMA`） |
@@ -5047,7 +5047,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 | `bpm` | int \| null | | BPM（正の整数、nullの場合DBをNULLに更新） |
 | `released_at` | string \| null | | リリース日（YYYY-MM-DD形式、nullの場合DBをNULLに更新） |
 | `jacket` | string \| null | | ジャケット画像ファイル名（nullの場合DBをNULLに更新） |
-| `is_new` | bool \| null | | 新曲枠の対象かどうか（省略またはnullの場合はfalseとして更新） |
+| `is_new` | bool \| null | | 最新の2週間ごとの更新で追加された楽曲かどうか（省略またはnullの場合はfalseとして更新） |
 | `unlock_required` | bool \| null | | 楽曲のプレイに解禁が必要かどうか。省略またはnullの場合は既存値を維持。trueに設定した値は、楽曲データ収集バッチがst1027からfalseを取得できた場合に上書きされる（バッチがfalseからtrueへ更新することはない） |
 | `create_ultima` | bool | | `true` の場合、`charts.ULTIMA` を未登録の ULTIMA 譜面として追加する。省略時は既存譜面の更新。 |
 | `charts` | Map<string, UpdateChartRequest> | | 更新する譜面情報のマップ |
@@ -5973,7 +5973,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 | `songs[].maxop` | number | その曲の全譜面のうち最も定数が高い譜面で理論値(AJC)を取ったときのOP値 |
 | `songs[].is_maxop_unknown` | bool | `maxop` が暫定値である可能性があるかどうか。MASTERまたはULTIMAの譜面定数が未判明（`is_const_unknown=true`）の場合に`true` |
 | `songs[].op_target_difficulty` | string\|null | `maxop` の算出対象となった譜面の難易度。譜面が存在しない場合は `null` |
-| `songs[].is_new` | boolean | 新曲枠の対象かどうか |
+| `songs[].is_new` | boolean | 最新の2週間ごとの更新で追加された楽曲かどうか。レーティングの新曲枠の判定には使いません |
 | `songs[].charts` | Map<string, ChartDTO> | 譜面情報のマップ。キーはBASIC, ADVANCED, EXPERT, MASTER, ULTIMA（大文字）の順序で固定されます。譜面が存在しない難易度はnullとなります |
 | `songs[].charts[key].const` | number | 譜面定数（小数点以下1桁表記） |
 | `songs[].charts[key].is_const_unknown` | boolean | 定数が推定値の場合true |
