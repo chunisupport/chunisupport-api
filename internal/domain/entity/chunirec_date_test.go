@@ -112,3 +112,90 @@ func TestPlanChunirecDatesKeepsConfirmedInitialSync(t *testing.T) {
 	assert.Equal(t, initial, got.Changes[0].Before)
 	assert.Equal(t, 1, got.Changes[0].ChartID)
 }
+
+func TestPlanChunirecDatesCountsHigherScores(t *testing.T) {
+	initial := time.Date(2026, 6, 22, 7, 5, 13, 0, time.UTC)
+	before := initial.Add(-time.Hour)
+	after := initial.Add(time.Hour)
+	higher := ChunirecDateRecord{Title: "曲1", Difficulty: "MASTER", Score: 1000001, UpdatedAt: before}
+	synced := []ChunirecDateStored{{ChartID: 1, Score: 1000000, UpdatedAt: initial}}
+	tests := []struct {
+		name string
+		// Given: 自分の記録と chunirec の記録
+		records []ChunirecDateStored
+		source  []ChunirecDateRecord
+		// Then: 自分の最高スコアを上回る件数
+		expected int
+	}{
+		{
+			name:     "自分の最高スコアを上回る記録を数える",
+			records:  synced,
+			source:   []ChunirecDateRecord{higher},
+			expected: 1,
+		},
+		{
+			name:     "初回同期より後の日時の記録も比べる",
+			records:  synced,
+			source:   []ChunirecDateRecord{{Title: "曲1", Difficulty: "MASTER", Score: 1000001, UpdatedAt: after}},
+			expected: 1,
+		},
+		{
+			name:     "日時不明の記録も比べる",
+			records:  synced,
+			source:   []ChunirecDateRecord{{Title: "曲1", Difficulty: "MASTER", Score: 1000001, UpdatedAt: time.Unix(0, 0)}},
+			expected: 1,
+		},
+		{
+			name:     "自分の最高スコアと同じ記録は数えない",
+			records:  []ChunirecDateStored{{ChartID: 1, Score: 1000001, UpdatedAt: initial}},
+			source:   []ChunirecDateRecord{higher},
+			expected: 0,
+		},
+		{
+			name:     "初回同期より後に伸ばしたスコアも最高スコアに含める",
+			records:  []ChunirecDateStored{{ChartID: 1, History: true, Score: 1000000, UpdatedAt: initial}, {ChartID: 1, Score: 1000002, UpdatedAt: after}},
+			source:   []ChunirecDateRecord{higher},
+			expected: 0,
+		},
+		{
+			name:     "現行レコードより高いスコア履歴も最高スコアに含める",
+			records:  []ChunirecDateStored{{ChartID: 1, History: true, Score: 1000002, UpdatedAt: before}, {ChartID: 1, Score: 1000000, UpdatedAt: initial}},
+			source:   []ChunirecDateRecord{higher},
+			expected: 0,
+		},
+		{
+			name:     "日時不明の自分の行も最高スコアに含める",
+			records:  []ChunirecDateStored{{ChartID: 1, History: true, Score: 1000000, UpdatedAt: initial}, {ChartID: 1, Score: 1000002, UpdatedAt: time.Unix(0, 0)}},
+			source:   []ChunirecDateRecord{higher},
+			expected: 0,
+		},
+		{
+			name:     "自分の記録がない譜面は比べない",
+			source:   []ChunirecDateRecord{higher},
+			expected: 0,
+		},
+		{
+			name:     "照合先が一意でない譜面は数えない",
+			records:  synced,
+			source:   []ChunirecDateRecord{higher, higher},
+			expected: 0,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Given
+			snapshot := ChunirecDateSnapshot{
+				InitialSyncAt: &initial,
+				Charts:        []ChunirecDateChart{{ChartID: 1, ID: "one", Title: "曲1", Difficulty: "MASTER"}},
+				Records:       tt.records,
+			}
+
+			// When
+			got := PlanChunirecDates(snapshot, tt.source, 1)
+
+			// Then
+			assert.Equal(t, tt.expected, got.HigherScoreCount)
+		})
+	}
+}

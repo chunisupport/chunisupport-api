@@ -10,6 +10,7 @@ import (
 
 	"github.com/chunisupport/chunisupport-api/internal/app/apierror"
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
+	"github.com/chunisupport/chunisupport-api/internal/usecase"
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -26,6 +27,7 @@ func TestMapChunirecDateError_chunirecの状態を利用者が対処できるエ
 		{name: "不正なユーザー名は400", err: entity.ErrChunirecDateUserName, wantCode: apierror.CodeBadRequest, wantStatus: http.StatusBadRequest},
 		{name: "存在しないユーザーは404", err: entity.ErrChunirecDateUserNotFound, wantCode: apierror.CodeChunirecUserNotFound, wantStatus: http.StatusNotFound},
 		{name: "非公開ユーザーは403", err: entity.ErrChunirecDateUserProtected, wantCode: apierror.CodeChunirecUserProtected, wantStatus: http.StatusForbidden},
+		{name: "自分の最高スコアを上回る記録があれば409", err: usecase.ErrChunirecDateScoreHigher, wantCode: apierror.CodeChunirecScoreHigher, wantStatus: http.StatusConflict},
 		{name: "運営者トークン未設定は503", err: entity.ErrChunirecDateUnavailable, wantCode: apierror.CodeServiceUnavailable, wantStatus: http.StatusServiceUnavailable},
 		{name: "取得失敗は502", err: entity.ErrChunirecDateSource, wantCode: apierror.CodeInternalError, wantStatus: http.StatusBadGateway},
 		{

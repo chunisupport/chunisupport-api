@@ -57,7 +57,8 @@ func TestChunirecDateUsecase_プレビュー後にソースまたはスナップ
 		{
 			name: "ソースが変わる",
 			mutate: func(source *chunirecDateSourceStub, _ *chunirecDateRepositoryStub) {
-				source.records[0].Score++
+				// 上げると自分の最高スコアを上回り、別のエラーになるため下げる。
+				source.records[0].Score--
 			},
 		},
 		{
@@ -95,6 +96,21 @@ func TestChunirecDateUsecase_適用済みプレビューは一度だけ再試行
 
 	assert.ErrorIs(t, err, ErrChunirecDatePreview)
 	assert.Equal(t, 1, records.applyCalls)
+}
+
+func TestChunirecDateUsecase_chunirecに自分の最高スコアを上回る記録があるとエラー(t *testing.T) {
+	uc, records, source, _, _ := newChunirecDateUsecaseForTest()
+	higher := source.records[0]
+	higher.Title = "曲1"
+	higher.Score++
+	source.records = append(source.records, higher)
+
+	_, previewErr := uc.Preview(context.Background(), 7, "chunirec-user")
+	_, applyErr := uc.Apply(context.Background(), 7, "chunirec-user", strings.Repeat("0", 64))
+
+	assert.ErrorIs(t, previewErr, ErrChunirecDateScoreHigher)
+	assert.ErrorIs(t, applyErr, ErrChunirecDateScoreHigher)
+	assert.Zero(t, records.applyCalls)
 }
 
 func TestChunirecDateUsecase_ユーザー名の前後の空白を除いて取得する(t *testing.T) {

@@ -7463,6 +7463,7 @@ interface SkippedRecord {
 - `POST /internal/me/chunirec-date-correction/preview` と `POST /internal/me/chunirec-date-correction/apply` は Firebase Bearer 認証が必要です。
 - 運営者のchunirec APIトークン（環境変数 `CHUNIREC_API_TOKEN`）で、指定したchunirecユーザーの国内版（`jp2`）の通常譜面とWORLD’S ENDを確認します。利用者はトークンを渡しません。chunirecで非公開に設定しているユーザーは取得できないため、一時的に公開してもらいます（運営者アカウントのフレンドは非公開でも取得できてしまうため、運営者アカウントではフレンドを作りません）。
 - 本人確認はしません。補正するのはchunirecと成績が一致する自分の行の日時だけで、確定前にプレビューで対象を確認できるためです。
+- ただし、自分の最高スコア（スコア履歴を含む）を上回るchunirecの記録が1件でもあれば、補正全体を拒否します。自己ベストは下がらないため、ChuniSupportに最新のスコアを同期していれば、同じゲームアカウントの記録では起きません。ChuniSupportへの同期漏れか、別人（または別のゲームアカウント）のユーザー名と考えられます。記録の日時は問いません。自分の記録がない譜面と、照合先が一意でない譜面は比べません。初回同期が見つからない場合は補正対象がないため比べず、`initial_sync_at` が `null` のプレビューを返します。
 - chunirec APIの上限（15分あたり120回）は全利用者で共有します。楽曲一覧は6時間、ユーザーごとの記録は最初の取得から15分間サーバーで使い回し、その間のプレビューのやり直しや確定ではchunirecを呼びません。上限に達した場合は、chunirecが示すリセット時刻（最長15分）まで呼び出しを止めます。
 - 1人で共有の上限を使い切れないよう、両操作は利用者ごとに15分あたり合計6回までです（超えると429）。同時実行上限はユーザーデータ移行APIと共有します。
 - 現行レコードとスコア履歴を秒単位で確認し、異なる譜面が10件以上集まった最古の秒を初回同期の候補とします。その秒にある行のうち、譜面と成績を照合でき、chunirecの記録更新日時がより古い行の日時だけを補正します。日時不明を表すUnix時刻0の行は除外します。
@@ -7484,6 +7485,7 @@ JSON本文に `user_name` とプレビューで返された `preview_id` を指�
 | 404 | `player_not_linked` | プレイヤーデータ未連携 |
 | 404 | `chunirec_user_not_found` | chunirecにユーザーが存在しない |
 | 409 | `conflict` | 対象が変わったプレビュー、または適用対象がない |
+| 409 | `chunirec_score_higher` | chunirecに自分の最高スコアを上回る記録がある（ChuniSupportへの同期漏れ、または別人のユーザー名） |
 | 429 | `too_many_requests` | 利用者ごとの上限、またはchunirec APIの上限に達した。chunirec APIの上限では `Retry-After` に再試行できるまでの秒数を返す |
 | 502 | `internal_error` | chunirecとの通信に失敗した |
 | 503 | `service_unavailable` | `CHUNIREC_API_TOKEN` が未設定 |

@@ -10,6 +10,9 @@ type ChunirecDatePlan struct {
 	InitialSyncAt    *time.Time
 	Changes          []ChunirecDateChange
 	UnknownDateCount int
+	// HigherScoreCount は、自分の最高スコアを上回る chunirec の記録の件数。
+	// ChuniSupport に最新のスコアを同期していれば、同じゲームアカウントの記録では0になる。
+	HigherScoreCount int
 }
 
 type chunirecChartKey struct {
@@ -33,8 +36,11 @@ func PlanChunirecDates(snapshot ChunirecDateSnapshot, source []ChunirecDateRecor
 
 	records := make(map[chunirecChartKey][]ChunirecDateStored)
 	bySecond := make(map[time.Time]map[chunirecChartKey]struct{})
+	bestScores := make(map[chunirecChartKey]int)
 	for _, row := range snapshot.Records {
 		key := chunirecChartKey{row.ChartID, row.Worldsend}
+		// 日時不明の行もスコアは有効なため、最高スコアには含める。
+		bestScores[key] = max(bestScores[key], row.Score)
 		at := row.UpdatedAt.UTC().Truncate(time.Second)
 		if at.Unix() <= 0 {
 			continue
@@ -69,6 +75,7 @@ func PlanChunirecDates(snapshot ChunirecDateSnapshot, source []ChunirecDateRecor
 	}
 
 	matchCounts := make(map[chunirecChartKey]int)
+	var higherScores []chunirecChartKey
 	for _, incoming := range source {
 		chart, found := resolveChunirecDateChart(catalog, incoming)
 		if !found {
@@ -76,11 +83,21 @@ func PlanChunirecDates(snapshot ChunirecDateSnapshot, source []ChunirecDateRecor
 		}
 		key := chunirecChartKey{chart.ChartID, chart.Worldsend}
 		matchCounts[key]++
+		// 自己ベストは下がらないため、最新まで同期していれば、日時によらず chunirec のスコア以上になる。
+		if best, ok := bestScores[key]; ok && incoming.Score > best {
+			higherScores = append(higherScores, key)
+		}
 		if change, ok := planChunirecDateChange(chart, records[key], incoming, initial); ok {
 			plan.Changes = append(plan.Changes, change)
 		}
 	}
 
+	// 補正と同じく照合先が一意な譜面に限り、譜面の取り違えで誤って止めない。
+	for _, key := range higherScores {
+		if matchCounts[key] == 1 {
+			plan.HigherScoreCount++
+		}
+	}
 	plan.Changes = slices.DeleteFunc(plan.Changes, func(change ChunirecDateChange) bool {
 		return matchCounts[chunirecChartKey{change.ChartID, change.Worldsend}] != 1
 	})
