@@ -6892,9 +6892,9 @@ chunirec互換APIはchunirec APIとの互換性を持つエンドポイントで
 | `best.entries` | array | BEST枠のレコード。常に30件で、足りない分は`null` |
 | `recent.value` | null | 常に`null`（現行の公式レーティングにRECENT枠はない） |
 | `recent.entries` | array | 常に`null` 10件 |
-| `best_candidate.entries` | array | BEST候補枠のレコード |
-| `best_candidate_sss.entries` | array | BEST候補枠のうち、スコアがSSS（1,007,500）未満のレコード |
-| `best_outside.entries` | array | `best_candidate.entries` と同じ内容 |
+| `best_candidate.entries` | array | BEST候補枠（SSS+を達成すればBEST枠の下限を上回る譜面）のレコード |
+| `best_candidate_sss.entries` | array | BEST候補枠のうち、スコアがSSS（1,007,500）未満で、SSSを達成したときの単曲RATINGがBEST枠の下限を上回るレコード（同値は含まない） |
+| `best_outside.entries` | array | `best_candidate.entries` と同じ内容（BEST候補枠はBEST枠外の譜面のため） |
 | `new.value` | number\|null | 新曲枠の平均RATING（プレイヤー未連携時は`null`） |
 | `new.entries` | array | 新曲枠のレコード。常に20件で、足りない分は`null` |
 | `new_candidate.entries` | array | 新曲候補枠のレコード |

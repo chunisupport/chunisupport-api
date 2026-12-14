@@ -11,6 +11,7 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	domainmasterdata "github.com/chunisupport/chunisupport-api/internal/domain/masterdata"
 	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
+	"github.com/chunisupport/chunisupport-api/internal/domain/service"
 	"github.com/chunisupport/chunisupport-api/internal/dto"
 	"github.com/chunisupport/chunisupport-api/internal/dto/api_internal"
 	"github.com/chunisupport/chunisupport-api/internal/infra/masterdata"
@@ -401,19 +402,29 @@ func ToRatingDataResponse(output *usecase.UserProfileRatingViewOutput, masters *
 		records = output.Records
 	}
 
-	candidates := toRatingRecordItems(records.BestCandidate, genreNames, location)
-	// ChuniSupportの候補枠は「BEST枠の外で、伸ばせば入れる譜面」なので、互換元の best_outside にも同じ内容を返します。
-	return &RatingDataResponse{
-		Best:          RatingSlotDTO{Value: bestAverage, Entries: padRatingEntries(toRatingRecordItems(records.Best, genreNames, location), constants.BestSlotMaxCount)},
-		Recent:        RatingSlotDTO{Entries: make([]*RecordItemDTO, recentSlotCount)},
-		BestCandidate: RatingEntriesDTO{Entries: candidates},
-		BestCandidateSSS: RatingEntriesDTO{Entries: slices.DeleteFunc(slices.Clone(candidates), func(record *RecordItemDTO) bool {
-			return record.Score >= constants.SSSScore
-		})},
-		BestOutside:  RatingEntriesDTO{Entries: candidates},
-		New:          RatingSlotDTO{Value: newAverage, Entries: padRatingEntries(toRatingRecordItems(records.New, genreNames, location), constants.NewSlotMaxCount)},
-		NewCandidate: RatingEntriesDTO{Entries: toRatingRecordItems(records.NewCandidate, genreNames, location)},
+	best := make([]service.RatingSlotRecord, 0, len(records.Best))
+	for _, record := range records.Best {
+		best = append(best, toRatingSlotRecord(record))
 	}
+	// 互換元の best_candidate_sss は「SSSを達成すればBEST枠に入る候補」なので、公式の候補枠をその条件で絞ります。
+	sssCandidates := slices.DeleteFunc(slices.Clone(records.BestCandidate), func(record *usecase.PlayerRecordOutput) bool {
+		return !service.EntersMainSlotAt(toRatingSlotRecord(record), best, constants.BestSlotMaxCount, constants.SSSScore)
+	})
+	candidates := toRatingRecordItems(records.BestCandidate, genreNames, location)
+	// 公式の候補枠はBEST枠外の譜面なので、互換元の best_outside にも同じ内容を返します。
+	return &RatingDataResponse{
+		Best:             RatingSlotDTO{Value: bestAverage, Entries: padRatingEntries(toRatingRecordItems(records.Best, genreNames, location), constants.BestSlotMaxCount)},
+		Recent:           RatingSlotDTO{Entries: make([]*RecordItemDTO, recentSlotCount)},
+		BestCandidate:    RatingEntriesDTO{Entries: candidates},
+		BestCandidateSSS: RatingEntriesDTO{Entries: toRatingRecordItems(sssCandidates, genreNames, location)},
+		BestOutside:      RatingEntriesDTO{Entries: candidates},
+		New:              RatingSlotDTO{Value: newAverage, Entries: padRatingEntries(toRatingRecordItems(records.New, genreNames, location), constants.NewSlotMaxCount)},
+		NewCandidate:     RatingEntriesDTO{Entries: toRatingRecordItems(records.NewCandidate, genreNames, location)},
+	}
+}
+
+func toRatingSlotRecord(record *usecase.PlayerRecordOutput) service.RatingSlotRecord {
+	return service.RatingSlotRecord{Score: uint32(record.Score), ChartConst: record.Chart.Const.Float64()}
 }
 
 func toRatingRecordItems(records []*usecase.PlayerRecordOutput, genreNames map[int]string, location *time.Location) []*RecordItemDTO {

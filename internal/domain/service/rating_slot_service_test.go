@@ -111,6 +111,58 @@ func TestBuildRatingSlots_SSSPlus仮定レートが本枠下限を上回れば�
 	assert.Equal(t, 31, result.Candidates[0].ChartID)
 }
 
+func TestEntersMainSlotAt(t *testing.T) {
+	// 本枠は定数15.0・SSS（1,007,500点 = 17.00）の譜面を1件と、それより高い譜面で埋める。
+	fullMain := make([]RatingSlotRecord, 0, 30)
+	for i := 1; i < 30; i++ {
+		fullMain = append(fullMain, RatingSlotRecord{ChartID: i, Score: 1_009_000, ChartConst: 15.5})
+	}
+	fullMain = append(fullMain, RatingSlotRecord{ChartID: 30, Score: 1_007_500, ChartConst: 15})
+
+	tests := []struct {
+		name string
+		// Given
+		record RatingSlotRecord
+		main   []RatingSlotRecord
+		// Then
+		expected bool
+	}{
+		{
+			name:     "SSSを達成したときのレートが本枠下限を上回れば入る",
+			record:   RatingSlotRecord{Score: 1_000_000, ChartConst: 15.1},
+			main:     fullMain,
+			expected: true,
+		},
+		{
+			name:     "SSSを達成したときのレートが本枠下限と同値なら入らない",
+			record:   RatingSlotRecord{Score: 1_000_000, ChartConst: 15},
+			main:     fullMain,
+			expected: false,
+		},
+		{
+			name:     "すでにSSS以上の譜面は伸ばしても判定が変わらないため対象外",
+			record:   RatingSlotRecord{Score: 1_007_500, ChartConst: 15.4},
+			main:     fullMain,
+			expected: false,
+		},
+		{
+			name:     "本枠が埋まっていなければSSSを達成すれば必ず入る",
+			record:   RatingSlotRecord{Score: 1_000_000, ChartConst: 1},
+			main:     fullMain[:29],
+			expected: true,
+		},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// When
+			result := EntersMainSlotAt(tt.record, tt.main, 30, 1_007_500)
+
+			// Then
+			assert.Equal(t, tt.expected, result)
+		})
+	}
+}
+
 func TestAggregateOfficialRating_公式本枠が各1件でも規定枠数で平均する(t *testing.T) {
 	stats := AggregateOfficialRating(
 		[]RatingSlotRecord{{Score: 1_009_000, ChartConst: 15}},

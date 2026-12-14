@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -77,6 +78,26 @@ func TestChunirecHandler_GetRecordsRatingData(t *testing.T) {
 				`"best_candidate_sss":{"entries":[` + ratingRecordJSON("c1", 1007000, 16.6) + `]},` +
 				`"best_outside":{"entries":[` + ratingRecordJSON("c1", 1007000, 16.6) + `,` + ratingRecordJSON("c2", 1007500, 16.7) + `]},` +
 				`"new":{"value":16.5,"entries":[` + ratingRecordJSON("n1", 1007000, 16.6) + nulls(19) + `]},` +
+				`"new_candidate":{"entries":[]}` +
+				`}`,
+		},
+		{
+			name: "SSSを達成してもBEST枠の下限を超えない候補はbest_candidate_sssに含めない",
+			ratingView: &usecase.UserProfileRatingViewOutput{
+				Player: &usecase.UserPlayerOutput{Player: &entity.Player{BestAverageRating: new(16.7), NewAverageRating: new(16.5)}},
+				Records: &usecase.UserRatingRecordOutput{
+					// BEST枠の下限は定数14.7のSSS相当の16.70で、同じ定数の候補はSSSを取っても超えない
+					Best:          slices.Repeat([]*usecase.PlayerRecordOutput{newRatingRecord(t, "b1", 1007500, updatedAt)}, 30),
+					BestCandidate: []*usecase.PlayerRecordOutput{newRatingRecord(t, "c1", 1007000, updatedAt)},
+				},
+			},
+			expected: `{` +
+				`"best":{"value":16.7,"entries":[` + ratingRecordJSON("b1", 1007500, 16.7) + strings.Repeat(","+ratingRecordJSON("b1", 1007500, 16.7), 29) + `]},` +
+				`"recent":{"value":null,"entries":[null` + nulls(9) + `]},` +
+				`"best_candidate":{"entries":[` + ratingRecordJSON("c1", 1007000, 16.6) + `]},` +
+				`"best_candidate_sss":{"entries":[]},` +
+				`"best_outside":{"entries":[` + ratingRecordJSON("c1", 1007000, 16.6) + `]},` +
+				`"new":{"value":16.5,"entries":[null` + nulls(19) + `]},` +
 				`"new_candidate":{"entries":[]}` +
 				`}`,
 		},

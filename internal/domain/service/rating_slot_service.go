@@ -55,10 +55,7 @@ func FindCandidatesAboveMainThreshold(main, candidates []RatingSlotRecord) []Rat
 	if len(main) == 0 {
 		return nil
 	}
-	threshold := calcSlotSortRatingHundredths(main[0].Score, main[0].ChartConst)
-	for _, record := range main[1:] {
-		threshold = min(threshold, calcSlotSortRatingHundredths(record.Score, record.ChartConst))
-	}
+	threshold := mainThresholdRatingHundredths(main)
 	var exceeded []RatingSlotRecord
 	for _, record := range candidates {
 		if calcSlotSortRatingHundredths(record.Score, record.ChartConst) > threshold {
@@ -66,6 +63,28 @@ func FindCandidatesAboveMainThreshold(main, candidates []RatingSlotRecord) []Rat
 		}
 	}
 	return exceeded
+}
+
+// EntersMainSlotAt は、譜面が score を達成したときの単曲レートで本枠下限を上回るかを判定します。
+// 候補枠の「SSS+を取れば入る」（BuildRatingSlots）と同じく、同値は入らないものとして扱います。
+// すでに score 以上の譜面は伸ばしても判定が変わらないため対象外です。本枠が埋まっていなければ、達成すれば必ず入ります。
+func EntersMainSlotAt(record RatingSlotRecord, main []RatingSlotRecord, mainLimit int, score uint32) bool {
+	if record.Score >= score {
+		return false
+	}
+	if len(main) < mainLimit {
+		return true
+	}
+	return calcSingleRatingHundredths(score, record.ChartConst) > mainThresholdRatingHundredths(main)
+}
+
+// mainThresholdRatingHundredths は、公式順位と同じ並び替え用の単曲レートで本枠下限を求めます。main は1件以上を前提とします。
+func mainThresholdRatingHundredths(main []RatingSlotRecord) int64 {
+	threshold := calcSlotSortRatingHundredths(main[0].Score, main[0].ChartConst)
+	for _, record := range main[1:] {
+		threshold = min(threshold, calcSlotSortRatingHundredths(record.Score, record.ChartConst))
+	}
+	return threshold
 }
 
 func compareRatingSlotRecord(a, b RatingSlotRecord) int {
