@@ -42,6 +42,7 @@ const (
 	// chunirecからの記録日時補正関連エラー
 	CodeChunirecUserNotFound  = "chunirec_user_not_found"
 	CodeChunirecUserProtected = "chunirec_user_protected"
+	CodeChunirecScoreHigher   = "chunirec_score_higher"
 
 	// 楽曲・譜面関連エラー
 	CodeSongNotFound                      = "song_not_found"

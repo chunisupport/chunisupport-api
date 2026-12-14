@@ -108,6 +108,8 @@ func mapChunirecDateError(c *echo.Context, err error) error {
 		return apierror.ErrChunirecUserNotFound.WithInternal(err)
 	case errors.Is(err, entity.ErrChunirecDateUserProtected):
 		return apierror.ErrChunirecUserProtected.WithInternal(err)
+	case errors.Is(err, usecase.ErrChunirecDateScoreHigher):
+		return apierror.ErrChunirecScoreHigher.WithInternal(err)
 	case errors.Is(err, entity.ErrChunirecDateUnavailable):
 		return apierror.ErrServiceUnavailable.WithInternal(err)
 	case errors.Is(err, usecase.ErrChunirecDatePlayer):

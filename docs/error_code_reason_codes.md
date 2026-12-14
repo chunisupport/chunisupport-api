@@ -50,6 +50,7 @@
 | `data_transfer_destination_not_empty` | 移行先アカウントに移行対象データが存在する |
 | `chunirec_user_not_found` | 記録日時補正で指定したchunirecのユーザーが存在しない |
 | `chunirec_user_protected` | 記録日時補正で指定したchunirecのユーザーが非公開 |
+| `chunirec_score_higher` | 記録日時補正で指定したchunirecのユーザーに、自分の最高スコアを上回る記録がある |
 | `validation_failed` | バリデーション失敗 |
 | `resource_not_found` | リソース未検出 |
 | `conflict` | 競合 |

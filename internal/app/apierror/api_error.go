@@ -99,6 +99,7 @@ var (
 
 	ErrChunirecUserNotFound  = New(CodeChunirecUserNotFound, http.StatusNotFound)
 	ErrChunirecUserProtected = New(CodeChunirecUserProtected, http.StatusForbidden)
+	ErrChunirecScoreHigher   = New(CodeChunirecScoreHigher, http.StatusConflict)
 
 	// 楽曲・譜面関連エラー
 	ErrSongNotFound                      = New(CodeSongNotFound, http.StatusNotFound)
