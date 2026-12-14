@@ -145,17 +145,11 @@ func TestEntersMainSlotAt(t *testing.T) {
 			main:     fullMain,
 			expected: false,
 		},
-		{
-			name:     "本枠が埋まっていなければSSSを達成すれば必ず入る",
-			record:   RatingSlotRecord{Score: 1_000_000, ChartConst: 1},
-			main:     fullMain[:29],
-			expected: true,
-		},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// When
-			result := EntersMainSlotAt(tt.record, tt.main, 30, 1_007_500)
+			result := EntersMainSlotAt(tt.record, tt.main, 1_007_500)
 
 			// Then
 			assert.Equal(t, tt.expected, result)

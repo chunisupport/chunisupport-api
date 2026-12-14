@@ -408,7 +408,7 @@ func ToRatingDataResponse(output *usecase.UserProfileRatingViewOutput, masters *
 	}
 	// 互換元の best_candidate_sss は「SSSを達成すればBEST枠に入る候補」なので、公式の候補枠をその条件で絞ります。
 	sssCandidates := slices.DeleteFunc(slices.Clone(records.BestCandidate), func(record *usecase.PlayerRecordOutput) bool {
-		return !service.EntersMainSlotAt(toRatingSlotRecord(record), best, constants.BestSlotMaxCount, constants.SSSScore)
+		return !service.EntersMainSlotAt(toRatingSlotRecord(record), best, constants.SSSScore)
 	})
 	candidates := toRatingRecordItems(records.BestCandidate, genreNames, location)
 	// 公式の候補枠はBEST枠外の譜面なので、互換元の best_outside にも同じ内容を返します。

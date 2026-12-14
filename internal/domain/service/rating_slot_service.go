@@ -67,13 +67,11 @@ func FindCandidatesAboveMainThreshold(main, candidates []RatingSlotRecord) []Rat
 
 // EntersMainSlotAt は、譜面が score を達成したときの単曲レートで本枠下限を上回るかを判定します。
 // 候補枠の「SSS+を取れば入る」（BuildRatingSlots）と同じく、同値は入らないものとして扱います。
-// すでに score 以上の譜面は伸ばしても判定が変わらないため対象外です。本枠が埋まっていなければ、達成すれば必ず入ります。
-func EntersMainSlotAt(record RatingSlotRecord, main []RatingSlotRecord, mainLimit int, score uint32) bool {
-	if record.Score >= score {
+// すでに score 以上の譜面は伸ばしても判定が変わらないため対象外です。
+// 本枠が空なら枠外も存在しないため、下限を求めずに対象外とします。
+func EntersMainSlotAt(record RatingSlotRecord, main []RatingSlotRecord, score uint32) bool {
+	if record.Score >= score || len(main) == 0 {
 		return false
-	}
-	if len(main) < mainLimit {
-		return true
 	}
 	return calcSingleRatingHundredths(score, record.ChartConst) > mainThresholdRatingHundredths(main)
 }

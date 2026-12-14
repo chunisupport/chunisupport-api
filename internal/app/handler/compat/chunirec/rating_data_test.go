@@ -62,7 +62,7 @@ func TestChunirecHandler_GetRecordsRatingData(t *testing.T) {
 			ratingView: &usecase.UserProfileRatingViewOutput{
 				Player: &usecase.UserPlayerOutput{Player: &entity.Player{BestAverageRating: new(17.1234), NewAverageRating: new(16.5)}},
 				Records: &usecase.UserRatingRecordOutput{
-					Best: []*usecase.PlayerRecordOutput{newRatingRecord(t, "b1", 1008000, updatedAt)},
+					Best: []*usecase.PlayerRecordOutput{newRatingRecord(t, "b1", 1007400, updatedAt)},
 					BestCandidate: []*usecase.PlayerRecordOutput{
 						newRatingRecord(t, "c1", 1007000, updatedAt),
 						// SSSちょうどは best_candidate_sss から除く境界値
@@ -72,7 +72,7 @@ func TestChunirecHandler_GetRecordsRatingData(t *testing.T) {
 				},
 			},
 			expected: `{` +
-				`"best":{"value":17.1234,"entries":[` + ratingRecordJSON("b1", 1008000, 16.75) + nulls(29) + `]},` +
+				`"best":{"value":17.1234,"entries":[` + ratingRecordJSON("b1", 1007400, 16.68) + nulls(29) + `]},` +
 				`"recent":{"value":null,"entries":[null` + nulls(9) + `]},` +
 				`"best_candidate":{"entries":[` + ratingRecordJSON("c1", 1007000, 16.6) + `,` + ratingRecordJSON("c2", 1007500, 16.7) + `]},` +
 				`"best_candidate_sss":{"entries":[` + ratingRecordJSON("c1", 1007000, 16.6) + `]},` +
