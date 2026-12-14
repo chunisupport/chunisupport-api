@@ -37,9 +37,22 @@ jobs:
         run: python .github/scripts/discord_webhook.py
 
       - name: Set up Go
+        id: setup-go
         uses: actions/setup-go@v6
         with:
           go-version: '1.27.5'
+          # 既定キャッシュは GOARCH を区別せず amd64/arm64 で衝突するため、次のステップで個別に管理する
+          cache: false
+
+      - name: Cache Go modules and build cache
+        uses: actions/cache@v6
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-build-${{ runner.os }}-${{ runner.arch }}-go-${{ steps.setup-go.outputs.go-version }}-${{ matrix.goarch }}-${{ hashFiles('go.sum') }}
+          restore-keys: |
+            go-build-${{ runner.os }}-${{ runner.arch }}-go-${{ steps.setup-go.outputs.go-version }}-${{ matrix.goarch }}-
 
       - name: Test
         run: go test ./...
