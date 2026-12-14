@@ -1,6 +1,6 @@
 # エラーコード / 内部理由コード一覧
 
-最終更新: 2026-10-18
+最終更新: 2026-12-14
 
 ## 更新ルール
 
@@ -48,6 +48,8 @@
 | `data_transfer_invalid_data` | 移行データの値域、件数、重複、順序が不正 |
 | `data_transfer_unresolved_reference` | 移行先マスターへ参照を解決できない |
 | `data_transfer_destination_not_empty` | 移行先アカウントに移行対象データが存在する |
+| `chunirec_user_not_found` | 記録日時補正で指定したchunirecのユーザーが存在しない |
+| `chunirec_user_protected` | 記録日時補正で指定したchunirecのユーザーが非公開 |
 | `validation_failed` | バリデーション失敗 |
 | `resource_not_found` | リソース未検出 |
 | `conflict` | 競合 |
