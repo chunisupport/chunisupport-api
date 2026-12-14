@@ -231,7 +231,7 @@ CHUNITHM の楽曲情報を表すエンティティ。
 | IsMaxOPUnknown | bool | ✓ | MASTER/ULTIMAに未判明定数が含まれる場合true（ドメインサービスで算出） |
 | OpTargetDifficultyID | int | ✓ | OP対象難易度ID |
 | IsWorldsend | bool | ✓ | WORLD'S END楽曲フラグ |
-| IsNew | bool | ✓ | 新曲枠対象フラグ |
+| IsNew | bool | ✓ | 最新の2週間ごとの更新で追加された楽曲かどうか（レーティングの新曲枠の判定には使わない） |
 | IsDeleted | bool | ✓ | 削除フラグ |
 | UpdatedAt | *time.Time | - | 最終更新日時 |
 
