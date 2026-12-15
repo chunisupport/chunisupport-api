@@ -24,11 +24,8 @@ func TestMapChunirecDateError_chunirecの状態を利用者が対処できるエ
 		wantStatus     int
 		wantRetryAfter string
 	}{
-		{name: "不正なユーザー名は400", err: entity.ErrChunirecDateUserName, wantCode: apierror.CodeBadRequest, wantStatus: http.StatusBadRequest},
-		{name: "存在しないユーザーは404", err: entity.ErrChunirecDateUserNotFound, wantCode: apierror.CodeChunirecUserNotFound, wantStatus: http.StatusNotFound},
-		{name: "非公開ユーザーは403", err: entity.ErrChunirecDateUserProtected, wantCode: apierror.CodeChunirecUserProtected, wantStatus: http.StatusForbidden},
+		{name: "不正なトークンは400", err: entity.ErrChunirecDateToken, wantCode: apierror.CodeBadRequest, wantStatus: http.StatusBadRequest},
 		{name: "自分の最高スコアを上回る記録があれば409", err: usecase.ErrChunirecDateScoreHigher, wantCode: apierror.CodeChunirecScoreHigher, wantStatus: http.StatusConflict},
-		{name: "運営者トークン未設定は503", err: entity.ErrChunirecDateUnavailable, wantCode: apierror.CodeServiceUnavailable, wantStatus: http.StatusServiceUnavailable},
 		{name: "取得失敗は502", err: entity.ErrChunirecDateSource, wantCode: apierror.CodeInternalError, wantStatus: http.StatusBadGateway},
 		{
 			// 秒数の計算は TestRetryAfterSeconds で固定時刻を使って確かめる。

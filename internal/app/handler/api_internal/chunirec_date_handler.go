@@ -45,12 +45,12 @@ func (h *ChunirecDateHandler) Preview(c *echo.Context) error {
 		return err
 	}
 	var req struct {
-		UserName string `json:"user_name"`
+		Token string `json:"token"`
 	}
 	if err := apphandler.BindStrictJSON(c, &req); err != nil {
 		return apierror.ErrBadRequest.WithInternal(err)
 	}
-	preview, err := h.usecase.Preview(c.Request().Context(), user.ID, req.UserName)
+	preview, err := h.usecase.Preview(c.Request().Context(), user.ID, req.Token)
 	if err != nil {
 		return mapChunirecDateError(c, err)
 	}
@@ -74,13 +74,13 @@ func (h *ChunirecDateHandler) Apply(c *echo.Context) error {
 		return err
 	}
 	var req struct {
-		UserName  string `json:"user_name"`
+		Token     string `json:"token"`
 		PreviewID string `json:"preview_id"`
 	}
 	if err := apphandler.BindStrictJSON(c, &req); err != nil {
 		return apierror.ErrBadRequest.WithInternal(err)
 	}
-	updated, err := h.usecase.Apply(c.Request().Context(), user.ID, req.UserName, req.PreviewID)
+	updated, err := h.usecase.Apply(c.Request().Context(), user.ID, req.Token, req.PreviewID)
 	if err != nil {
 		return mapChunirecDateError(c, err)
 	}
@@ -102,16 +102,10 @@ func mapChunirecDateError(c *echo.Context, err error) error {
 		// 上限は全利用者で共有するため、再試行してよい時刻をクライアントへ伝える。
 		c.Response().Header().Set(echo.HeaderRetryAfter, strconv.Itoa(retryAfterSeconds(rateLimit.RetryAt, time.Now())))
 		return apierror.ErrTooManyRequests.WithInternal(err)
-	case errors.Is(err, entity.ErrChunirecDateUserName):
+	case errors.Is(err, entity.ErrChunirecDateToken):
 		return apierror.ErrBadRequest.WithInternal(err)
-	case errors.Is(err, entity.ErrChunirecDateUserNotFound):
-		return apierror.ErrChunirecUserNotFound.WithInternal(err)
-	case errors.Is(err, entity.ErrChunirecDateUserProtected):
-		return apierror.ErrChunirecUserProtected.WithInternal(err)
 	case errors.Is(err, usecase.ErrChunirecDateScoreHigher):
 		return apierror.ErrChunirecScoreHigher.WithInternal(err)
-	case errors.Is(err, entity.ErrChunirecDateUnavailable):
-		return apierror.ErrServiceUnavailable.WithInternal(err)
 	case errors.Is(err, usecase.ErrChunirecDatePlayer):
 		return apierror.ErrPlayerNotLinked.WithInternal(err)
 	case errors.Is(err, usecase.ErrChunirecDatePreview):

@@ -6,15 +6,12 @@ import (
 )
 
 var (
-	ErrChunirecDateUserName      = errors.New("invalid chunirec user name")
-	ErrChunirecDateUserNotFound  = errors.New("chunirec user not found")
-	ErrChunirecDateUserProtected = errors.New("chunirec user is protected")
-	ErrChunirecDateUnavailable   = errors.New("chunirec api token is not configured")
-	ErrChunirecDateSource        = errors.New("chunirec records unavailable")
+	ErrChunirecDateToken  = errors.New("invalid chunirec token")
+	ErrChunirecDateSource = errors.New("chunirec records unavailable")
 )
 
-// ChunirecDateRateLimitError は chunirec API のリクエスト上限に達したことを表す。
-// 上限は運営者のトークンを使う全利用者で共有するため、利用者に再試行できる時刻を伝える。
+// ChunirecDateRateLimitError は chunirec API 向けの流量上限に達したことを表す。
+// 上限は全利用者で共有するため、利用者に再試行できる時刻を伝える。
 type ChunirecDateRateLimitError struct {
 	RetryAt time.Time
 }

@@ -113,33 +113,33 @@ func TestChunirecDateUsecase_chunirecに自分の最高スコアを上回る記�
 	assert.Zero(t, records.applyCalls)
 }
 
-func TestChunirecDateUsecase_ユーザー名の前後の空白を除いて取得する(t *testing.T) {
+func TestChunirecDateUsecase_トークンの前後の空白を除いて取得する(t *testing.T) {
 	uc, _, source, _, _ := newChunirecDateUsecaseForTest()
 
-	_, err := uc.Preview(context.Background(), 7, "  chunirec-user  ")
+	_, err := uc.Preview(context.Background(), 7, "  chunirec-token  ")
 
 	require.NoError(t, err)
-	assert.Equal(t, []string{"chunirec-user"}, source.userNames)
+	assert.Equal(t, []string{"chunirec-token"}, source.tokens)
 }
 
-func TestChunirecDateUsecase_不正なユーザー名は取得せずエラー(t *testing.T) {
+func TestChunirecDateUsecase_不正なトークンは取得せずエラー(t *testing.T) {
 	tests := []struct {
-		name     string
-		userName string
+		name  string
+		token string
 	}{
-		{name: "空白だけ", userName: "  "},
-		{name: "上限を超える文字数", userName: strings.Repeat("あ", info.ChunirecDateMaxUserNameLength+1)},
+		{name: "空白だけ", token: "  "},
+		{name: "上限を超える文字数", token: strings.Repeat("a", info.ChunirecDateMaxTokenLength+1)},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			uc, _, source, _, _ := newChunirecDateUsecaseForTest()
 
-			_, previewErr := uc.Preview(context.Background(), 7, tt.userName)
-			_, applyErr := uc.Apply(context.Background(), 7, tt.userName, strings.Repeat("0", 64))
+			_, previewErr := uc.Preview(context.Background(), 7, tt.token)
+			_, applyErr := uc.Apply(context.Background(), 7, tt.token, strings.Repeat("0", 64))
 
-			assert.ErrorIs(t, previewErr, entity.ErrChunirecDateUserName)
-			assert.ErrorIs(t, applyErr, entity.ErrChunirecDateUserName)
+			assert.ErrorIs(t, previewErr, entity.ErrChunirecDateToken)
+			assert.ErrorIs(t, applyErr, entity.ErrChunirecDateToken)
 			assert.Zero(t, source.fetchCalls)
 		})
 	}
@@ -179,12 +179,12 @@ func (s *chunirecDateUserRepositoryStub) FindByIDForUpdate(_ context.Context, _ 
 type chunirecDateSourceStub struct {
 	records    []entity.ChunirecDateRecord
 	fetchCalls int
-	userNames  []string
+	tokens     []string
 }
 
-func (s *chunirecDateSourceStub) Fetch(_ context.Context, userName string) ([]entity.ChunirecDateRecord, error) {
+func (s *chunirecDateSourceStub) Fetch(_ context.Context, token string) ([]entity.ChunirecDateRecord, error) {
 	s.fetchCalls++
-	s.userNames = append(s.userNames, userName)
+	s.tokens = append(s.tokens, token)
 	return append([]entity.ChunirecDateRecord(nil), s.records...), nil
 }
 

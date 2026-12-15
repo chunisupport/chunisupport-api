@@ -2,6 +2,7 @@ package chunirecimport
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -26,21 +27,29 @@ const (
 	responseBodySize = 32 << 20
 )
 
-// Client は運営者の chunirec API トークンで、公開ユーザーのプレイ記録を取得します。
-// リクエスト上限（120回/15分）を全利用者で共有するため、楽曲一覧と取得済みの記録を使い回し、
-// 上限に達した後はリセット時刻まで呼び出しません。
+// Client は利用者本人の chunirec API トークンでプレイ記録を取得します。
+// 相手サーバーへの負荷集中を避けるため、リクエストを直列化して間隔を空け、
+// ChuniSupport 全体の自主上限とキャッシュで送信回数を抑えます。
 type Client struct {
-	httpClient *http.Client
-	baseURL    string
-	token      string
-	now        func() time.Time
+	httpClient        *http.Client
+	baseURL           string
+	now               func() time.Time
+	sleep             func(ctx context.Context, d time.Duration) error
+	requestInterval   time.Duration
+	globalMaxRequests int
+
+	// gate は chunirec API へのリクエストを同時1本に直列化するためのセマフォです。
+	gate chan struct{}
 
 	mu           sync.Mutex
 	music        map[string]musicResponse
 	musicExpires time.Time
-	// records は上限により15分あたり高々60ユーザー分しか増えないため、件数の上限は設けない。
-	records      map[string]cachedRecords
-	blockedUntil time.Time
+	// records は全体の自主上限により集計期間あたり最大でも上限の半分程度の件数しか増えないため、件数の上限は設けない。
+	// メモリ上に生トークンを保持しないよう、キーにはトークンの SHA-256 ハッシュを使う。
+	records       map[[sha256.Size]byte]cachedRecords
+	blockedUntil  time.Time
+	requestTimes  []time.Time
+	lastRequestAt time.Time
 }
 
 type cachedRecords struct {
@@ -48,34 +57,40 @@ type cachedRecords struct {
 	expires time.Time
 }
 
-// statusError は呼び出し先ごとに意味が変わる応答ステータスを保持します。
-type statusError struct {
-	status int
-}
-
-func (e statusError) Error() string {
-	return fmt.Sprintf("%v: HTTP status %d", entity.ErrChunirecDateSource, e.status)
-}
-
-func (statusError) Unwrap() error { return entity.ErrChunirecDateSource }
-
-// NewClient は chunirec API クライアントを生成します。token が空の場合、取得は常に利用不可になります。
-func NewClient(token string) *Client {
+// NewClient は chunirec API クライアントを生成します。
+func NewClient() *Client {
 	return newClientWithBaseURL(&http.Client{
 		Timeout: requestTimeout,
 		CheckRedirect: func(_ *http.Request, _ []*http.Request) error {
 			return http.ErrUseLastResponse
 		},
-	}, apiBaseURL, token)
+	}, apiBaseURL)
 }
 
-func newClientWithBaseURL(httpClient *http.Client, baseURL, token string) *Client {
+func newClientWithBaseURL(httpClient *http.Client, baseURL string) *Client {
 	return &Client{
-		httpClient: httpClient,
-		baseURL:    baseURL,
-		token:      token,
-		now:        time.Now,
-		records:    make(map[string]cachedRecords),
+		httpClient:        httpClient,
+		baseURL:           baseURL,
+		now:               time.Now,
+		sleep:             sleepWithContext,
+		requestInterval:   info.ChunirecAPIRequestInterval,
+		globalMaxRequests: info.ChunirecAPIGlobalMaxRequests,
+		gate:              make(chan struct{}, 1),
+		records:           make(map[[sha256.Size]byte]cachedRecords),
+	}
+}
+
+func sleepWithContext(ctx context.Context, d time.Duration) error {
+	if d <= 0 {
+		return nil
+	}
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-timer.C:
+		return nil
 	}
 }
 
@@ -108,25 +123,27 @@ type musicResponse struct {
 	} `json:"data"`
 }
 
-// Fetch は指定したユーザーの通常譜面とWORLD'S ENDのプレイ済み記録を取得します。
+// Fetch は指定したトークンの通常譜面とWORLD'S ENDのプレイ済み記録を取得します。
 // chunirecの日時不明値（1970年）は呼び出し元で判定できるよう、そのまま返します。
-func (c *Client) Fetch(ctx context.Context, userName string) ([]entity.ChunirecDateRecord, error) {
-	if c.token == "" {
-		return nil, entity.ErrChunirecDateUnavailable
+func (c *Client) Fetch(ctx context.Context, token string) ([]entity.ChunirecDateRecord, error) {
+	token = strings.TrimSpace(token)
+	if token == "" {
+		return nil, entity.ErrChunirecDateToken
 	}
-	if records, ok := c.cachedRecords(userName); ok {
+	tokenKey := sha256.Sum256([]byte(token))
+	if records, ok := c.cachedRecords(tokenKey); ok {
 		return records, nil
 	}
 
-	music, err := c.getMusic(ctx)
+	music, err := c.getMusic(ctx, token)
 	if err != nil {
 		return nil, err
 	}
-	standard, err := c.getRecords(ctx, userName, "showall")
+	standard, err := c.getRecords(ctx, token, "showall")
 	if err != nil {
 		return nil, err
 	}
-	worldsend, err := c.getRecords(ctx, userName, "worldsend")
+	worldsend, err := c.getRecords(ctx, token, "worldsend")
 	if err != nil {
 		return nil, err
 	}
@@ -142,31 +159,58 @@ func (c *Client) Fetch(ctx context.Context, userName string) ([]entity.ChunirecD
 		}
 		records = append(records, converted)
 	}
-	c.storeRecords(userName, records)
+	c.storeRecords(tokenKey, records)
 	return slices.Clone(records), nil
 }
 
-func (c *Client) cachedRecords(userName string) ([]entity.ChunirecDateRecord, bool) {
+func (c *Client) cachedRecords(tokenKey [sha256.Size]byte) ([]entity.ChunirecDateRecord, bool) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	cached, ok := c.records[userName]
+	cached, ok := c.records[tokenKey]
 	if !ok || !c.now().Before(cached.expires) {
 		return nil, false
 	}
 	return slices.Clone(cached.records), true
 }
 
-func (c *Client) storeRecords(userName string, records []entity.ChunirecDateRecord) {
+func (c *Client) storeRecords(tokenKey [sha256.Size]byte, records []entity.ChunirecDateRecord) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	now := c.now()
-	maps.DeleteFunc(c.records, func(_ string, cached cachedRecords) bool {
+	maps.DeleteFunc(c.records, func(_ [sha256.Size]byte, cached cachedRecords) bool {
 		return !now.Before(cached.expires)
 	})
-	c.records[userName] = cachedRecords{records: records, expires: now.Add(info.ChunirecDateRecordsCacheTTL)}
+	c.records[tokenKey] = cachedRecords{records: records, expires: now.Add(info.ChunirecDateRecordsCacheTTL)}
 }
 
-func (c *Client) getMusic(ctx context.Context) (map[string]musicResponse, error) {
+func (c *Client) acquireGate(ctx context.Context) error {
+	select {
+	case c.gate <- struct{}{}:
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	}
+}
+
+func (c *Client) releaseGate() {
+	<-c.gate
+}
+
+func (c *Client) getMusic(ctx context.Context, token string) (map[string]musicResponse, error) {
+	c.mu.Lock()
+	if c.music != nil && c.now().Before(c.musicExpires) {
+		music := c.music
+		c.mu.Unlock()
+		return music, nil
+	}
+	c.mu.Unlock()
+
+	if err := c.acquireGate(ctx); err != nil {
+		return nil, err
+	}
+	defer c.releaseGate()
+
+	// 先行リクエストが楽曲一覧をキャッシュし終えた場合は再取得しない。
 	c.mu.Lock()
 	if c.music != nil && c.now().Before(c.musicExpires) {
 		music := c.music
@@ -176,7 +220,7 @@ func (c *Client) getMusic(ctx context.Context) (map[string]musicResponse, error)
 	c.mu.Unlock()
 
 	var rows []musicResponse
-	if err := c.getJSON(ctx, "music/showall.json", nil, &rows); err != nil {
+	if err := c.getJSONLocked(ctx, "music/showall.json", token, &rows); err != nil {
 		return nil, err
 	}
 	music := make(map[string]musicResponse, len(rows))
@@ -191,42 +235,49 @@ func (c *Client) getMusic(ctx context.Context) (map[string]musicResponse, error)
 	return music, nil
 }
 
-func (c *Client) getRecords(ctx context.Context, userName, method string) ([]recordResponse, error) {
+func (c *Client) getRecords(ctx context.Context, token, method string) ([]recordResponse, error) {
 	var response recordsResponse
-	err := c.getJSON(ctx, "records/"+method+".json", url.Values{"user_name": {userName}}, &response)
-	var status statusError
-	if errors.As(err, &status) {
-		switch status.status {
-		// shortcut: 楽曲一覧をキャッシュから返した後に運営者トークンが無効になると、その403も非公開扱いになる。誤案内が問題になれば応答本文で判別する。
-		case http.StatusForbidden:
-			return nil, entity.ErrChunirecDateUserProtected
-		case http.StatusNotFound:
-			return nil, entity.ErrChunirecDateUserNotFound
-		}
-	}
-	if err != nil {
+	if err := c.getJSON(ctx, "records/"+method+".json", token, &response); err != nil {
 		return nil, err
 	}
 	return response.Records, nil
 }
 
-func (c *Client) getJSON(ctx context.Context, path string, params url.Values, output any) error {
-	c.mu.Lock()
-	blockedUntil := c.blockedUntil
-	c.mu.Unlock()
-	if c.now().Before(blockedUntil) {
-		return &entity.ChunirecDateRateLimitError{RetryAt: blockedUntil}
+func (c *Client) getJSON(ctx context.Context, path, token string, output any) error {
+	if err := c.acquireGate(ctx); err != nil {
+		return err
+	}
+	defer c.releaseGate()
+	return c.getJSONLocked(ctx, path, token, output)
+}
+
+func (c *Client) getJSONLocked(ctx context.Context, path, token string, output any) error {
+	wait, retryAt := c.checkQuotaAndInterval()
+	if !retryAt.IsZero() {
+		return &entity.ChunirecDateRateLimitError{RetryAt: retryAt}
+	}
+	if wait > 0 {
+		if err := c.sleep(ctx, wait); err != nil {
+			return err
+		}
+	}
+	if retryAt := c.reserveQuota(); !retryAt.IsZero() {
+		return &entity.ChunirecDateRateLimitError{RetryAt: retryAt}
 	}
 
-	query := url.Values{}
-	maps.Copy(query, params)
-	query.Set("region", apiRegion)
-	query.Set("token", c.token)
+	query := url.Values{
+		"region": {apiRegion},
+		"token":  {token},
+	}
 	requestURL := c.baseURL + "/" + path + "?" + query.Encode()
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, requestURL, nil)
 	if err != nil {
 		return fmt.Errorf("%w: create request", entity.ErrChunirecDateSource)
 	}
+	request.Header.Set("User-Agent", info.ChunirecAPIUserAgent)
+
+	// 応答完了時刻を基準に間隔を空け、相手サーバーの応答が遅いときも連続送信を避ける。
+	defer c.markRequestDone()
 
 	// 失敗時の *url.Error はトークン入りのURLを含むため、原因エラーを保持せず種類だけを返す。
 	response, err := c.httpClient.Do(request)
@@ -241,11 +292,14 @@ func (c *Client) getJSON(ctx context.Context, path string, params url.Values, ou
 	}
 	defer response.Body.Close()
 
+	if response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden {
+		return entity.ErrChunirecDateToken
+	}
 	if response.StatusCode == http.StatusTooManyRequests {
 		return c.block(response.Header.Get("X-Rate-Limit-Reset"))
 	}
 	if response.StatusCode != http.StatusOK {
-		return statusError{status: response.StatusCode}
+		return fmt.Errorf("%w: HTTP status %d", entity.ErrChunirecDateSource, response.StatusCode)
 	}
 
 	body, err := io.ReadAll(io.LimitReader(response.Body, responseBodySize+1))
@@ -262,6 +316,60 @@ func (c *Client) getJSON(ctx context.Context, path string, params url.Values, ou
 		return fmt.Errorf("%w: decode response", entity.ErrChunirecDateSource)
 	}
 	return nil
+}
+
+// checkQuotaAndInterval は現在の流量上限と次の送信までに待つべき間隔を返します。
+func (c *Client) checkQuotaAndInterval() (time.Duration, time.Time) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	now := c.now()
+	if retryAt := c.rateLimitRetryAtLocked(now); !retryAt.IsZero() {
+		return 0, retryAt
+	}
+	if c.requestInterval <= 0 || c.lastRequestAt.IsZero() {
+		return 0, time.Time{}
+	}
+	nextAllowed := c.lastRequestAt.Add(c.requestInterval)
+	if now.Before(nextAllowed) {
+		return nextAllowed.Sub(now), time.Time{}
+	}
+	return 0, time.Time{}
+}
+
+// reserveQuota は集計期間内の送信枠を確認し、空きがあれば現在時刻を記録します。
+func (c *Client) reserveQuota() time.Time {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	now := c.now()
+	if retryAt := c.rateLimitRetryAtLocked(now); !retryAt.IsZero() {
+		return retryAt
+	}
+	c.requestTimes = append(c.requestTimes, now)
+	return time.Time{}
+}
+
+func (c *Client) rateLimitRetryAtLocked(now time.Time) time.Time {
+	if now.Before(c.blockedUntil) {
+		return c.blockedUntil
+	}
+	cutoff := now.Add(-info.ChunirecAPIRateLimitWindow)
+	validFrom := 0
+	for validFrom < len(c.requestTimes) && !c.requestTimes[validFrom].After(cutoff) {
+		validFrom++
+	}
+	if validFrom > 0 {
+		c.requestTimes = append(c.requestTimes[:0], c.requestTimes[validFrom:]...)
+	}
+	if c.globalMaxRequests > 0 && len(c.requestTimes) >= c.globalMaxRequests {
+		return c.requestTimes[0].Add(info.ChunirecAPIRateLimitWindow)
+	}
+	return time.Time{}
+}
+
+func (c *Client) markRequestDone() {
+	c.mu.Lock()
+	c.lastRequestAt = c.now()
+	c.mu.Unlock()
 }
 
 // block は上限超過を受けて、リセット時刻（Unix秒）まで以後の呼び出しを止めます。

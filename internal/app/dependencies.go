@@ -219,7 +219,7 @@ func buildRouterDependencies(startupCtx, ctx context.Context, db *sqlx.DB, cfg c
 	}
 	dataTransferRepo := infra.NewUserDataTransferRepository(db)
 	dataTransferUsecase := usecase.NewUserDataTransferUsecase(dataTransferCodec, dataTransferRepo, goalUsecase)
-	chunirecDateUsecase := usecase.NewChunirecDateUsecase(tm, playerRepo, userRepo, infra.NewChunirecDateRepository(), chunirecimport.NewClient(cfg.ChunirecAPIToken), cfg.DataTransferHMACSecret)
+	chunirecDateUsecase := usecase.NewChunirecDateUsecase(tm, playerRepo, userRepo, infra.NewChunirecDateRepository(), chunirecimport.NewClient(), cfg.DataTransferHMACSecret)
 	songBatchJobUsecase := usecase.NewSongBatchJobUsecase(
 		ctx,
 		infradb.NewAdvisoryLockProvider(db),
