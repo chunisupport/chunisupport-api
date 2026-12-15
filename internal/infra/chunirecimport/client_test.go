@@ -19,27 +19,32 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+func newTestClient(httpClient *http.Client, baseURL string) *Client {
+	client := newClientWithBaseURL(httpClient, baseURL)
+	client.requestInterval = 0
+	return client
+}
+
 func TestClientFetch_プレイ済み記録を変換し日時不明の1970年を保持する(t *testing.T) {
 	t.Parallel()
 
 	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
 		assert.Equal(t, "jp2", request.URL.Query().Get("region"))
-		assert.Equal(t, "operator-token", request.URL.Query().Get("token"))
+		assert.Equal(t, "user-token", request.URL.Query().Get("token"))
+		assert.False(t, request.URL.Query().Has("user_name"))
+		assert.Equal(t, info.ChunirecAPIUserAgent, request.Header.Get("User-Agent"))
 		switch request.URL.Path {
 		case "/2.0/music/showall.json":
-			assert.False(t, request.URL.Query().Has("user_name"))
 			writeJSON(t, response, []map[string]any{{
 				"meta": map[string]any{"id": "song-standard", "title": "標準曲"},
 				"data": map[string]any{"MAS": map[string]any{"maxcombo": 1234}},
 			}})
 		case "/2.0/records/showall.json":
-			assert.Equal(t, "chunirec-user", request.URL.Query().Get("user_name"))
 			writeJSON(t, response, map[string]any{"records": []map[string]any{
 				{"id": "song-standard", "diff": "MAS", "title": "標準曲", "score": 1009000, "is_clear": true, "is_fullcombo": true, "is_alljustice": false, "is_fullchain": true, "is_played": true, "updated_at": "1970-01-01T09:00:00+0900"},
 				{"id": "unplayed", "diff": "MAS", "title": "未プレイ", "is_played": false, "updated_at": "2026-12-01T00:00:00+0900"},
 			}})
 		case "/2.0/records/worldsend.json":
-			assert.Equal(t, "chunirec-user", request.URL.Query().Get("user_name"))
 			writeJSON(t, response, map[string]any{"records": []map[string]any{
 				{"id": "song-we", "diff": "WE", "title": "Random【分A】", "score": 1005000, "is_clear": true, "is_played": true, "updated_at": "2026-12-01T12:34:56+0900"},
 			}})
@@ -49,8 +54,8 @@ func TestClientFetch_プレイ済み記録を変換し日時不明の1970年を�
 	}))
 	defer server.Close()
 
-	client := newClientWithBaseURL(server.Client(), server.URL+"/2.0", "operator-token")
-	records, err := client.Fetch(context.Background(), "chunirec-user")
+	client := newTestClient(server.Client(), server.URL+"/2.0")
+	records, err := client.Fetch(context.Background(), "user-token")
 
 	require.NoError(t, err)
 	require.Len(t, records, 2)
@@ -68,43 +73,43 @@ func TestClientFetch_プレイ済み記録を変換し日時不明の1970年を�
 	assert.True(t, records[1].UpdatedAt.Equal(time.Date(2026, time.December, 1, 3, 34, 56, 0, time.UTC)))
 }
 
-func TestClientFetch_運営者トークン未設定ならAPIを呼ばず利用不可エラー(t *testing.T) {
+func TestClientFetch_空トークンならAPIを呼ばずトークンエラー(t *testing.T) {
 	t.Parallel()
 
 	called := false
-	client := newClientWithBaseURL(&http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+	client := newTestClient(&http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 		called = true
 		return nil, errors.New("unexpected request")
-	})}, "http://example.test", "")
+	})}, "http://example.test")
 
-	records, err := client.Fetch(context.Background(), "chunirec-user")
+	records, err := client.Fetch(context.Background(), "   ")
 
 	assert.Nil(t, records)
-	assert.ErrorIs(t, err, entity.ErrChunirecDateUnavailable)
+	assert.ErrorIs(t, err, entity.ErrChunirecDateToken)
 	assert.False(t, called)
 }
 
-func TestClientFetch_楽曲は全ユーザーで共有し記録はユーザーごとに一定時間再利用する(t *testing.T) {
+func TestClientFetch_楽曲は全ユーザーで共有し記録はトークンごとに一定時間再利用する(t *testing.T) {
 	t.Parallel()
 
 	server, calls := newRecordingServer(t)
 	defer server.Close()
 	now := time.Date(2026, time.December, 14, 12, 0, 0, 0, time.UTC)
-	client := newClientWithBaseURL(server.Client(), server.URL+"/2.0", "operator-token")
+	client := newTestClient(server.Client(), server.URL+"/2.0")
 	client.now = func() time.Time { return now }
 
-	_, err := client.Fetch(context.Background(), "user-a")
+	_, err := client.Fetch(context.Background(), "token-a")
 	require.NoError(t, err)
-	_, err = client.Fetch(context.Background(), "user-a")
+	_, err = client.Fetch(context.Background(), "token-a")
 	require.NoError(t, err)
 	assert.Equal(t, map[string]int{"/2.0/music/showall.json": 1, "/2.0/records/showall.json": 1, "/2.0/records/worldsend.json": 1}, calls.snapshot())
 
-	_, err = client.Fetch(context.Background(), "user-b")
+	_, err = client.Fetch(context.Background(), "token-b")
 	require.NoError(t, err)
 	assert.Equal(t, map[string]int{"/2.0/music/showall.json": 1, "/2.0/records/showall.json": 2, "/2.0/records/worldsend.json": 2}, calls.snapshot())
 
 	now = now.Add(info.ChunirecDateRecordsCacheTTL)
-	_, err = client.Fetch(context.Background(), "user-a")
+	_, err = client.Fetch(context.Background(), "token-a")
 	require.NoError(t, err)
 	assert.Equal(t, map[string]int{"/2.0/music/showall.json": 1, "/2.0/records/showall.json": 3, "/2.0/records/worldsend.json": 3}, calls.snapshot())
 }
@@ -118,10 +123,11 @@ func TestClientFetch_応答ステータスを利用者向けのエラーに変�
 		status     int
 		wantErr    error
 	}{
-		{name: "記録の403は非公開ユーザー", failedPath: "/2.0/records/showall.json", status: http.StatusForbidden, wantErr: entity.ErrChunirecDateUserProtected},
-		{name: "記録の404はユーザー不在", failedPath: "/2.0/records/showall.json", status: http.StatusNotFound, wantErr: entity.ErrChunirecDateUserNotFound},
-		{name: "WORLD'S ENDの403も非公開ユーザー", failedPath: "/2.0/records/worldsend.json", status: http.StatusForbidden, wantErr: entity.ErrChunirecDateUserProtected},
-		{name: "楽曲の403は運営者トークンの問題なので取得失敗", failedPath: "/2.0/music/showall.json", status: http.StatusForbidden, wantErr: entity.ErrChunirecDateSource},
+		{name: "楽曲の401は無効トークン", failedPath: "/2.0/music/showall.json", status: http.StatusUnauthorized, wantErr: entity.ErrChunirecDateToken},
+		{name: "楽曲の403は無効トークン", failedPath: "/2.0/music/showall.json", status: http.StatusForbidden, wantErr: entity.ErrChunirecDateToken},
+		{name: "記録の401は無効トークン", failedPath: "/2.0/records/showall.json", status: http.StatusUnauthorized, wantErr: entity.ErrChunirecDateToken},
+		{name: "記録の403は無効トークン", failedPath: "/2.0/records/showall.json", status: http.StatusForbidden, wantErr: entity.ErrChunirecDateToken},
+		{name: "WORLD'S ENDの403は無効トークン", failedPath: "/2.0/records/worldsend.json", status: http.StatusForbidden, wantErr: entity.ErrChunirecDateToken},
 		{name: "記録の503は取得失敗", failedPath: "/2.0/records/showall.json", status: http.StatusServiceUnavailable, wantErr: entity.ErrChunirecDateSource},
 	}
 
@@ -137,9 +143,9 @@ func TestClientFetch_応答ステータスを利用者向けのエラーに変�
 				writeEmptyResponse(t, response, request)
 			}))
 			defer server.Close()
-			client := newClientWithBaseURL(server.Client(), server.URL+"/2.0", "operator-token")
+			client := newTestClient(server.Client(), server.URL+"/2.0")
 
-			_, err := client.Fetch(context.Background(), "chunirec-user")
+			_, err := client.Fetch(context.Background(), "user-token")
 
 			assert.ErrorIs(t, err, tt.wantErr)
 			if !errors.Is(tt.wantErr, entity.ErrChunirecDateSource) {
@@ -147,6 +153,102 @@ func TestClientFetch_応答ステータスを利用者向けのエラーに変�
 			}
 		})
 	}
+}
+
+func TestClientFetch_全体の自主上限を超えるとリセット時刻までAPIを呼ばない(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.December, 14, 12, 0, 0, 0, time.UTC)
+	server, calls := newRecordingServer(t)
+	defer server.Close()
+	client := newTestClient(server.Client(), server.URL+"/2.0")
+	client.now = func() time.Time { return now }
+	// 1ユーザー目の初回取得（music + showall + worldsend = 3回）で上限に達する設定。
+	client.globalMaxRequests = 3
+
+	_, err := client.Fetch(context.Background(), "token-a")
+	require.NoError(t, err)
+	assert.Equal(t, 3, calls.total())
+
+	// キャッシュヒットする同一トークンはAPIを呼ばず成功する。
+	_, err = client.Fetch(context.Background(), "token-a")
+	require.NoError(t, err)
+	assert.Equal(t, 3, calls.total())
+
+	// 別トークンは上限超過でAPIを呼ばずに429用エラーを返す。
+	_, err = client.Fetch(context.Background(), "token-b")
+	var rateLimit *entity.ChunirecDateRateLimitError
+	require.ErrorAs(t, err, &rateLimit)
+	assert.True(t, rateLimit.RetryAt.Equal(now.Add(info.ChunirecAPIRateLimitWindow)))
+	assert.Equal(t, 3, calls.total())
+
+	// 集計期間経過後は再び取得できる（楽曲はキャッシュ済みのままなので2回増える）。
+	now = now.Add(info.ChunirecAPIRateLimitWindow)
+	_, err = client.Fetch(context.Background(), "token-b")
+	require.NoError(t, err)
+	assert.Equal(t, 5, calls.total())
+}
+
+func TestClientFetch_リクエスト間隔を空けて直列に送信する(t *testing.T) {
+	t.Parallel()
+
+	now := time.Date(2026, time.December, 14, 12, 0, 0, 0, time.UTC)
+	var mu sync.Mutex
+	var slept []time.Duration
+	var inFlight atomic.Int32
+	var maxInFlight atomic.Int32
+
+	server := httptest.NewServer(http.HandlerFunc(func(response http.ResponseWriter, request *http.Request) {
+		current := inFlight.Add(1)
+		for {
+			prev := maxInFlight.Load()
+			if current <= prev || maxInFlight.CompareAndSwap(prev, current) {
+				break
+			}
+		}
+		defer inFlight.Add(-1)
+		writeEmptyResponse(t, response, request)
+	}))
+	defer server.Close()
+
+	client := newClientWithBaseURL(server.Client(), server.URL+"/2.0")
+	client.now = func() time.Time {
+		mu.Lock()
+		defer mu.Unlock()
+		return now
+	}
+	client.sleep = func(_ context.Context, d time.Duration) error {
+		mu.Lock()
+		slept = append(slept, d)
+		now = now.Add(d)
+		mu.Unlock()
+		return nil
+	}
+
+	var wg sync.WaitGroup
+	errs := make(chan error, 2)
+	for _, token := range []string{"token-a", "token-b"} {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, err := client.Fetch(context.Background(), token)
+			errs <- err
+		}()
+	}
+	wg.Wait()
+	close(errs)
+
+	for err := range errs {
+		require.NoError(t, err)
+	}
+	assert.Equal(t, int32(1), maxInFlight.Load())
+	// music(1) + token-a(2) + token-b(2) = 5リクエストなので、2回目以降の4回で間隔待ちが起きる。
+	assert.Equal(t, []time.Duration{
+		info.ChunirecAPIRequestInterval,
+		info.ChunirecAPIRequestInterval,
+		info.ChunirecAPIRequestInterval,
+		info.ChunirecAPIRequestInterval,
+	}, slept)
 }
 
 func TestClientFetch_429の後はリセット時刻までAPIを呼ばない(t *testing.T) {
@@ -165,10 +267,10 @@ func TestClientFetch_429の後はリセット時刻までAPIを呼ばない(t *t
 		return true
 	})
 	defer server.Close()
-	client := newClientWithBaseURL(server.Client(), server.URL+"/2.0", "operator-token")
+	client := newTestClient(server.Client(), server.URL+"/2.0")
 	client.now = func() time.Time { return now }
 
-	_, err := client.Fetch(context.Background(), "user-a")
+	_, err := client.Fetch(context.Background(), "token-a")
 
 	var rateLimit *entity.ChunirecDateRateLimitError
 	require.ErrorAs(t, err, &rateLimit)
@@ -176,13 +278,13 @@ func TestClientFetch_429の後はリセット時刻までAPIを呼ばない(t *t
 	assert.Equal(t, 1, calls.total())
 
 	limited.Store(false)
-	_, err = client.Fetch(context.Background(), "user-b")
+	_, err = client.Fetch(context.Background(), "token-b")
 	require.ErrorAs(t, err, &rateLimit)
 	assert.True(t, rateLimit.RetryAt.Equal(reset))
 	assert.Equal(t, 1, calls.total())
 
 	now = reset
-	_, err = client.Fetch(context.Background(), "user-b")
+	_, err = client.Fetch(context.Background(), "token-b")
 	require.NoError(t, err)
 	assert.Equal(t, 4, calls.total())
 }
@@ -213,10 +315,10 @@ func TestClientFetch_429のリセット時刻を集計期間の範囲に収め�
 				return true
 			})
 			defer server.Close()
-			client := newClientWithBaseURL(server.Client(), server.URL+"/2.0", "operator-token")
+			client := newTestClient(server.Client(), server.URL+"/2.0")
 			client.now = func() time.Time { return now }
 
-			_, err := client.Fetch(context.Background(), "chunirec-user")
+			_, err := client.Fetch(context.Background(), "user-token")
 
 			var rateLimit *entity.ChunirecDateRateLimitError
 			require.ErrorAs(t, err, &rateLimit)
@@ -228,11 +330,11 @@ func TestClientFetch_429のリセット時刻を集計期間の範囲に収め�
 func TestClientFetch_トークンをエラーへ含めない(t *testing.T) {
 	t.Parallel()
 
-	client := newClientWithBaseURL(&http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
+	client := newTestClient(&http.Client{Transport: roundTripFunc(func(request *http.Request) (*http.Response, error) {
 		return nil, errors.New("upstream unavailable")
-	})}, "http://example.test", "super-secret-token")
+	})}, "http://example.test")
 
-	_, err := client.Fetch(context.Background(), "chunirec-user")
+	_, err := client.Fetch(context.Background(), "super-secret-token")
 
 	require.Error(t, err)
 	assert.ErrorIs(t, err, entity.ErrChunirecDateSource)
@@ -244,9 +346,9 @@ func TestClientFetch_キャンセル時にトークンを漏らさずコンテ�
 
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	client := newClientWithBaseURL(http.DefaultClient, "http://example.test", "super-secret-token")
+	client := newTestClient(http.DefaultClient, "http://example.test")
 
-	_, err := client.Fetch(ctx, "chunirec-user")
+	_, err := client.Fetch(ctx, "super-secret-token")
 
 	assert.ErrorIs(t, err, context.Canceled)
 	assert.NotContains(t, err.Error(), "super-secret-token")
@@ -256,15 +358,15 @@ func TestClientGetJSON_レスポンス読み込み中のキャンセルを保持
 	t.Parallel()
 
 	ctx, cancel := context.WithCancel(context.Background())
-	client := newClientWithBaseURL(&http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
+	client := newTestClient(&http.Client{Transport: roundTripFunc(func(*http.Request) (*http.Response, error) {
 		return &http.Response{
 			StatusCode: http.StatusOK,
 			Body:       cancelingBody{cancel: cancel},
 		}, nil
-	})}, "http://example.test", "super-secret-token")
+	})}, "http://example.test")
 
 	var output any
-	err := client.getJSON(ctx, "records/showall.json", nil, &output)
+	err := client.getJSON(ctx, "records/showall.json", "super-secret-token", &output)
 
 	assert.ErrorIs(t, err, context.Canceled)
 	assert.NotContains(t, err.Error(), "super-secret-token")

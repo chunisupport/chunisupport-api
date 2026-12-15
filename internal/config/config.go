@@ -112,12 +112,10 @@ type Config struct {
 	XAPI                   XAPI
 	OpenAI                 OpenAI
 	ChartConstantResearch  ChartConstantResearch
-	// ChunirecAPIToken は chunirec からの記録日時補正で使う運営者のトークンです。空なら補正APIは503を返します。
-	ChunirecAPIToken string `json:"-"`
-	Database         Database
-	SongBatch        SongBatchConfig   `json:"-"`
-	FeatureFlags     featureflag.Flags `json:"-"`
-	loggingSet       bool
+	Database               Database
+	SongBatch              SongBatchConfig   `json:"-"`
+	FeatureFlags           featureflag.Flags `json:"-"`
+	loggingSet             bool
 }
 
 func (c *Config) UnmarshalJSON(data []byte) error {
@@ -317,8 +315,6 @@ func loadConfig(loadApplicationSecrets bool, minOpenConns int) (Config, error) {
 		if err := normalizeAndValidateChartConstantResearchConfig(&config.ChartConstantResearch); err != nil {
 			errors = append(errors, err.Error())
 		}
-
-		config.ChunirecAPIToken = strings.TrimSpace(os.Getenv("CHUNIREC_API_TOKEN"))
 	}
 	dataTransferSecret, err := decodeDataTransferHMACSecret(os.Getenv("DATA_TRANSFER_HMAC_SECRET"), loadApplicationSecrets)
 	if err != nil {

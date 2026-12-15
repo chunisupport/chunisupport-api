@@ -23,8 +23,8 @@ var (
 )
 
 type ChunirecDateSource interface {
-	// Fetch は chunirec の公開ユーザーの記録を、運営者のトークンで取得する。
-	Fetch(ctx context.Context, userName string) ([]entity.ChunirecDateRecord, error)
+	// Fetch は利用者本人の chunirec API トークンでプレイ記録を取得する。
+	Fetch(ctx context.Context, token string) ([]entity.ChunirecDateRecord, error)
 }
 
 type ChunirecDatePreview struct {
@@ -45,31 +45,30 @@ func NewChunirecDateUsecase(tm TransactionManager, players repository.PlayerRepo
 	return &ChunirecDateUsecase{tm: tm, players: players, users: users, records: records, source: source, secret: secret}
 }
 
-func (u *ChunirecDateUsecase) Preview(ctx context.Context, userID int, userName string) (ChunirecDatePreview, error) {
-	return u.run(ctx, userID, userName, "")
+func (u *ChunirecDateUsecase) Preview(ctx context.Context, userID int, token string) (ChunirecDatePreview, error) {
+	return u.run(ctx, userID, token, "")
 }
 
-func (u *ChunirecDateUsecase) Apply(ctx context.Context, userID int, userName, previewID string) (int, error) {
+func (u *ChunirecDateUsecase) Apply(ctx context.Context, userID int, token, previewID string) (int, error) {
 	if len(previewID) != hex.EncodedLen(sha256.Size) {
 		return 0, ErrChunirecDatePreview
 	}
-	result, err := u.run(ctx, userID, userName, previewID)
+	result, err := u.run(ctx, userID, token, previewID)
 	if err != nil {
 		return 0, err
 	}
 	return len(result.Changes), nil
 }
 
-// run は本人確認をしない。補正は chunirec と成績が完全に一致する自分の行の日時だけを動かし、
-// 確定前にプレビューで対象を確認できるため、他人のユーザー名を指定しても影響は依頼者のデータに留まる。
-// ただし chunirec に自分の最高スコアを上回る記録があれば止める。ChuniSupport に最新のスコアを同期していれば
-// 本人の記録では起きないため、同期漏れか別人のユーザー名と考えられ、どちらも利用者に直してもらう必要がある。
-func (u *ChunirecDateUsecase) run(ctx context.Context, userID int, userName, expectedID string) (ChunirecDatePreview, error) {
-	userName = strings.TrimSpace(userName)
-	if userName == "" || utf8.RuneCountInString(userName) > info.ChunirecDateMaxUserNameLength {
-		return ChunirecDatePreview{}, entity.ErrChunirecDateUserName
+// run は利用者本人の chunirec API トークンで記録を取得し、初回同期時の日時補正を計画または適用する。
+// chunirec に自分の最高スコアを上回る記録があれば止める。ChuniSupport に最新のスコアを同期していれば
+// 本人の記録では起きないため、同期漏れか別アカウントのトークンと考えられ、どちらも利用者に直してもらう必要がある。
+func (u *ChunirecDateUsecase) run(ctx context.Context, userID int, token, expectedID string) (ChunirecDatePreview, error) {
+	token = strings.TrimSpace(token)
+	if token == "" || utf8.RuneCountInString(token) > info.ChunirecDateMaxTokenLength {
+		return ChunirecDatePreview{}, entity.ErrChunirecDateToken
 	}
-	source, err := u.source.Fetch(ctx, userName)
+	source, err := u.source.Fetch(ctx, token)
 	if err != nil {
 		return ChunirecDatePreview{}, err
 	}

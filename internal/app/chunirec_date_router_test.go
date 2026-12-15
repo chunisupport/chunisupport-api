@@ -18,18 +18,18 @@ import (
 
 func TestRegisterRoutesChunirecDateCorrectionSharesPerUserRateLimit(t *testing.T) {
 	handlers := newAuthorizationTestHandlers()
-	// トークン未設定のクライアントは chunirec を呼ばずに503を返すため、制限枠だけを確かめられる。
-	handlers.ChunirecDate = internalhandler.NewChunirecDateHandler(usecase.NewChunirecDateUsecase(nil, nil, nil, nil, chunirecimport.NewClient(""), nil))
+	// 空トークンは chunirec を呼ばずに400を返すため、制限枠だけを確かめられる。
+	handlers.ChunirecDate = internalhandler.NewChunirecDateHandler(usecase.NewChunirecDateUsecase(nil, nil, nil, nil, chunirecimport.NewClient(), nil))
 	e := echo.New()
 	e.HTTPErrorHandler = appmiddleware.CustomHTTPErrorHandler
 	registerRoutes(e, handlers, stubFirebaseAuthenticator{}, stubFirebaseAuthenticator{}, nil, stubMaintenanceUsecase{}, config.Config{})
 
 	for index := range info.ChunirecDateRateLimitRequests + 1 {
 		path := "/internal/me/chunirec-date-correction/preview"
-		body := `{"user_name":"chunirec-user"}`
+		body := `{"token":""}`
 		if index%2 == 1 {
 			path = "/internal/me/chunirec-date-correction/apply"
-			body = `{"user_name":"chunirec-user","preview_id":"x"}`
+			body = `{"token":"","preview_id":"x"}`
 		}
 		req := httptest.NewRequest(http.MethodPost, path, bytes.NewBufferString(body))
 		req.Header.Set(echo.HeaderAuthorization, "Bearer player-token")
