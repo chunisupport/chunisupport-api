@@ -20,7 +20,7 @@
 ## CORS
 
 すべてのエンドポイントでCORSが有効です。基本設定は `cors.*` を参照してください（設定方法は `docs/configuration.md` を参照）。
-ただし `GET /healthz`、`OPTIONS /healthz`、`POST /internal/player-data/temp`、`OPTIONS /internal/player-data/temp`、`GET /internal/system/status`、`OPTIONS /internal/system/status` は、設定された許可オリジンに加えて `https://new.chunithm-net.com` も常に許可します。
+ただし `GET /healthz`、`OPTIONS /healthz`、`POST /internal/player-data/temp`、`OPTIONS /internal/player-data/temp`、`GET /internal/player-data/missing-notes-charts`、`OPTIONS /internal/player-data/missing-notes-charts`、`GET /internal/system/status`、`OPTIONS /internal/system/status` は、設定された許可オリジンに加えて `https://new.chunithm-net.com` も常に許可します。
 
 メンテナンス中の待機時間をブラウザから参照できるよう、CORSの公開レスポンスヘッダーには `Retry-After` を含みます。
 ブラウザから相関IDを送受信できるよう、`X-Request-ID` を許可リクエストヘッダーおよび公開レスポンスヘッダーに含みます。
@@ -52,6 +52,7 @@
 - `/internal/me/data-transfer/*`: **1分あたり5回/ユーザー**
 - `PUT /internal/me/x-account`: **1分あたり10回/ユーザー**
 - `PUT /internal/me/comment`: **1分あたり10回/ユーザー**
+- `/internal/player-data/missing-notes-charts`: **1分あたり60回/IP**（認証不要のため常にIP単位。公開参照系の匿名IP枠と共有）
 - `/internal/player-data/temp`: **1分あたり30回/IP**
 - `/internal/player-data/commit`: **30秒あたり1回/ユーザー**（本人確認を求める `409 confirmation_required` は数えません）。確認要求も含めた試行回数は **30秒あたり10回/ユーザー** までです
 - `/internal/users/*`、`/internal/songs/*`、`/internal/worldsend-songs/*`、`/internal/courses` の公開参照系、および `/internal/best-slot-rankings`（Firebase Bearer任意）: **未認証時のみ1分あたり60回/IP**
@@ -318,6 +319,7 @@ Content-Type: application/json
 | `/internal/friend-rankings/courses/:id` | GET | Firebase Bearer | コースのフレンドランキング取得 |
 | `/internal/friend-comparisons/:username/charts/:difficulty` | GET | Firebase Bearer | 承認済みフレンドとの指定難易度スコア比較 |
 | `/internal/friend-comparisons/:username/worldsend` | GET | Firebase Bearer | 承認済みフレンドとのWORLD'S ENDスコア比較 |
+| `/internal/player-data/missing-notes-charts` | GET | なし | ノーツ数が未設定または0の譜面一覧を取得 |
 | `/internal/player-data/temp` | POST | なし | 未ログインでプレイヤーデータを一時受付（gzip JSON） |
 | `/internal/player-data/commit` | POST | Firebase Bearer | 一時受付したプレイヤーデータを確定保存 |
 | `/internal/me/rating-rank/neighbors` | GET | Firebase Bearer | 自分の計算レート順位と前後のプレイヤーを取得 |
@@ -2764,6 +2766,49 @@ schema version 1の保存済み結果も取得できますが、`metric_diffs` �
 ---
 
 ## `/internal/player-data` グループ
+
+### GET `/internal/player-data/missing-notes-charts`
+
+有効な楽曲（削除済み除く）の通常譜面および WORLD'S END 譜面のうち、`notes` が未設定（`NULL`）または `0` の譜面を、ジャケットIDと難易度の組で返します。ジャケットIDが未設定の楽曲は対象外です。
+
+ブックマークレットがプレイ履歴の詳細取得対象を絞り込む用途を想定しています。通常はプロセス内の共有楽曲カタログから返すため、DB へは問い合わせません。
+
+- **認証**: 不要
+- **レート制限**: 60 req/IP/min（内部API公開参照系の匿名IP枠と共有）
+- **CORS**:
+  - `https://new.chunithm-net.com` からの `GET` / `OPTIONS` を許可します。
+  - それ以外の許可オリジンは通常どおり `cors.allow_origins` に従います。
+- **レスポンスヘッダー**: `Cache-Control: no-store`
+
+#### レスポンス（200 OK）
+
+```json
+{
+  "charts": [
+    {
+      "jacket_img_id": "abc123def456",
+      "difficulty": "MASTER"
+    },
+    {
+      "jacket_img_id": "999888777666",
+      "difficulty": "WORLDSEND"
+    }
+  ]
+}
+```
+
+| フィールド | 型 | 説明 |
+| ---------- | -- | ---- |
+| `charts` | array | ノーツ数不足譜面の一覧。対象がない場合は空配列 `[]` |
+| `charts[].jacket_img_id` | string | 楽曲のジャケットID（`songs.jacket`） |
+| `charts[].difficulty` | string | 難易度（大文字統一：`BASIC` / `ADVANCED` / `EXPERT` / `MASTER` / `ULTIMA` / `WORLDSEND`） |
+
+#### 主なエラー
+
+- `429 Too Many Requests` (`too_many_requests`): レート制限超過
+- `503 Service Unavailable` (`maintenance_mode`): メンテナンス中
+
+---
 
 ### POST `/internal/player-data/temp`
 

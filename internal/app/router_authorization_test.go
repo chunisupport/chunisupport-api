@@ -1124,6 +1124,7 @@ func newAuthorizationTestHandlers() *Handlers {
 		SystemMaintenance:   internalhandler.NewSystemMaintenanceHandler(stubMaintenanceUsecase{}),
 		AppAnnouncement:     new(internalhandler.AppAnnouncementHandler),
 		TemporaryPlayerData: new(internalhandler.TemporaryPlayerDataHandler),
+		MissingNotesChart:   new(internalhandler.MissingNotesChartHandler),
 		V1Song:              new(api_v1.V1SongHandler),
 		V1Worldsend:         new(api_v1.V1WorldsendHandler),
 		V1User:              new(api_v1.V1UserHandler),

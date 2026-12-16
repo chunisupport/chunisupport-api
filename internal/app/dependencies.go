@@ -55,6 +55,7 @@ type Handlers struct {
 	XAccount                     *api_internal.XAccountHandler
 	UserProfileComment           *api_internal.UserProfileCommentHandler
 	TemporaryPlayerData          *api_internal.TemporaryPlayerDataHandler
+	MissingNotesChart            *api_internal.MissingNotesChartHandler
 	PlayerLockedSong             *api_internal.PlayerLockedSongHandler
 	PlayerFavoriteSong           *api_internal.PlayerFavoriteSongHandler
 	Friendship                   *api_internal.FriendshipHandler
@@ -283,6 +284,7 @@ func buildRouterDependencies(startupCtx, ctx context.Context, db *sqlx.DB, cfg c
 		XAccount:                     api_internal.NewXAccountHandler(xAccountUsecase),
 		UserProfileComment:           userProfileCommentHandler,
 		TemporaryPlayerData:          api_internal.NewTemporaryPlayerDataHandler(temporaryPlayerDataUsecase),
+		MissingNotesChart:            api_internal.NewMissingNotesChartHandler(usecase.NewMissingNotesChartUsecase(songCatalogProvider)),
 		PlayerLockedSong:             api_internal.NewPlayerLockedSongHandler(playerLockedSongUsecase),
 		PlayerFavoriteSong:           api_internal.NewPlayerFavoriteSongHandler(playerFavoriteSongUsecase),
 		Friendship:                   api_internal.NewFriendshipHandler(friendshipUsecase),

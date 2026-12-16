@@ -190,7 +190,7 @@ Linux の logrotate 設定は [logrotate設定手順](logrotate.md) を参照し
 オリジンには `https://*.example.pages.dev` のような `*` を含むパターンを指定できます。
 この場合、許可された実際のリクエスト元オリジンが `Access-Control-Allow-Origin` に返されます。
 `cors.allow_credentials` が `true` の場合、`*` や `https://*` のようなホストを限定しない設定は使用できません。
-ただし `/healthz` の `GET` と `OPTIONS`、`/internal/player-data/temp` の `POST` と `OPTIONS`、および `/internal/system/status` の `GET` と `OPTIONS` に限っては、固定で `https://new.chunithm-net.com` も追加許可されます。
+ただし `/healthz` の `GET` と `OPTIONS`、`/internal/player-data/temp` の `POST` と `OPTIONS`、`/internal/player-data/missing-notes-charts` の `GET` と `OPTIONS`、および `/internal/system/status` の `GET` と `OPTIONS` に限っては、固定で `https://new.chunithm-net.com` も追加許可されます。
 
 ## feature-flag（機能のリリース切り替え）
 
