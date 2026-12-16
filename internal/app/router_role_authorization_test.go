@@ -93,6 +93,8 @@ func routeRolePolicies() map[string]string {
 		"GET /internal/friend-rankings/courses/:id":                          "",
 		"GET /internal/friend-comparisons/:username/charts/:difficulty":      "",
 		"GET /internal/friend-comparisons/:username/worldsend":               "",
+		"OPTIONS /internal/player-data/missing-notes-charts":                 "",
+		"GET /internal/player-data/missing-notes-charts":                     "",
 		"OPTIONS /internal/player-data/temp":                                 "",
 		"POST /internal/player-data/temp":                                    "",
 		"POST /internal/player-data/commit":                                  "",

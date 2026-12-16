@@ -200,6 +200,10 @@ func registerInternalFriendRoutes(internal *echo.Group, handlers *Handlers, mw i
 // registerInternalTemporaryPlayerDataRoutes は外部サイトからのプレイデータ一時保存と確定のルートを登録します。
 func registerInternalTemporaryPlayerDataRoutes(internal *echo.Group, handlers *Handlers, mw internalRouteMiddlewares) {
 	temporaryPlayerDataGroup := internal.Group("/player-data")
+	temporaryPlayerDataGroup.OPTIONS("/missing-notes-charts", func(c *echo.Context) error {
+		return c.NoContent(http.StatusNoContent)
+	})
+	temporaryPlayerDataGroup.GET("/missing-notes-charts", handlers.MissingNotesChart.List, mw.anonymousRateLimit)
 	temporaryPlayerDataGroup.OPTIONS("/temp", func(c *echo.Context) error {
 		return c.NoContent(http.StatusNoContent)
 	})
