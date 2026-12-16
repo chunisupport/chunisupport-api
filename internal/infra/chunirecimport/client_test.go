@@ -251,15 +251,13 @@ func TestClientFetch_リクエスト間隔を空けて直列に送信する(t *t
 	}, slept)
 }
 
-func TestClientFetch_429の後はリセット時刻までAPIを呼ばない(t *testing.T) {
+func TestClientFetch_429は受けたリクエストだけに返し他のトークンを止めない(t *testing.T) {
 	t.Parallel()
 
 	now := time.Date(2026, time.December, 14, 12, 0, 0, 0, time.UTC)
 	reset := now.Add(7 * time.Minute)
-	var limited atomic.Bool
-	limited.Store(true)
-	server, calls := newRecordingServerWith(t, func(response http.ResponseWriter, _ *http.Request) bool {
-		if !limited.Load() {
+	server, calls := newRecordingServerWith(t, func(response http.ResponseWriter, request *http.Request) bool {
+		if request.URL.Query().Get("token") != "limited-token" {
 			return false
 		}
 		response.Header().Set("X-Rate-Limit-Reset", strconv.FormatInt(reset.Unix(), 10))
@@ -270,23 +268,23 @@ func TestClientFetch_429の後はリセット時刻までAPIを呼ばない(t *t
 	client := newTestClient(server.Client(), server.URL+"/2.0")
 	client.now = func() time.Time { return now }
 
-	_, err := client.Fetch(context.Background(), "token-a")
-
+	// chunirec 側で上限に達したトークンは、リセット時刻を再試行時刻とする429用エラーになる。
+	_, err := client.Fetch(context.Background(), "limited-token")
 	var rateLimit *entity.ChunirecDateRateLimitError
 	require.ErrorAs(t, err, &rateLimit)
 	assert.True(t, rateLimit.RetryAt.Equal(reset))
 	assert.Equal(t, 1, calls.total())
 
-	limited.Store(false)
-	_, err = client.Fetch(context.Background(), "token-b")
-	require.ErrorAs(t, err, &rateLimit)
-	assert.True(t, rateLimit.RetryAt.Equal(reset))
-	assert.Equal(t, 1, calls.total())
-
-	now = reset
+	// 別トークンはリセット時刻を待たずに取得できる（music + showall + worldsend = 3回増える）。
 	_, err = client.Fetch(context.Background(), "token-b")
 	require.NoError(t, err)
 	assert.Equal(t, 4, calls.total())
+
+	// 429を受けたトークンも特別扱いせず、全体の自主上限の範囲で再び送信する（楽曲はキャッシュ済み）。
+	_, err = client.Fetch(context.Background(), "limited-token")
+	require.ErrorAs(t, err, &rateLimit)
+	assert.True(t, rateLimit.RetryAt.Equal(reset))
+	assert.Equal(t, 5, calls.total())
 }
 
 func TestClientFetch_429のリセット時刻を集計期間の範囲に収める(t *testing.T) {
@@ -298,9 +296,9 @@ func TestClientFetch_429のリセット時刻を集計期間の範囲に収め�
 		reset   string
 		wantGap time.Duration
 	}{
-		{name: "リセット時刻がなければ集計期間だけ止める", reset: "", wantGap: info.ChunirecAPIRateLimitWindow},
-		{name: "過去のリセット時刻でも1秒は止める", reset: strconv.FormatInt(now.Add(-time.Minute).Unix(), 10), wantGap: time.Second},
-		{name: "遠い未来のリセット時刻は集計期間で打ち切る", reset: strconv.FormatInt(now.Add(24*time.Hour).Unix(), 10), wantGap: info.ChunirecAPIRateLimitWindow},
+		{name: "リセット時刻がなければ集計期間後を再試行時刻にする", reset: "", wantGap: info.ChunirecAPIRateLimitWindow},
+		{name: "過去のリセット時刻でも1秒後を再試行時刻にする", reset: strconv.FormatInt(now.Add(-time.Minute).Unix(), 10), wantGap: time.Second},
+		{name: "遠い未来のリセット時刻は集計期間後で打ち切る", reset: strconv.FormatInt(now.Add(24*time.Hour).Unix(), 10), wantGap: info.ChunirecAPIRateLimitWindow},
 	}
 
 	for _, tt := range tests {
