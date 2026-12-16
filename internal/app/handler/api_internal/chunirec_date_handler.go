@@ -99,7 +99,7 @@ func mapChunirecDateError(c *echo.Context, err error) error {
 	var rateLimit *entity.ChunirecDateRateLimitError
 	switch {
 	case errors.As(err, &rateLimit):
-		// 上限は全利用者で共有するため、再試行してよい時刻をクライアントへ伝える。
+		// 流量上限に達したため、再試行してよい時刻をクライアントへ伝える。
 		c.Response().Header().Set(echo.HeaderRetryAfter, strconv.Itoa(retryAfterSeconds(rateLimit.RetryAt, time.Now())))
 		return apierror.ErrTooManyRequests.WithInternal(err)
 	case errors.Is(err, entity.ErrChunirecDateToken):

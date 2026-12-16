@@ -10,7 +10,7 @@ const (
 	// ChunirecDateRecordsCacheTTL はプレビューから確定までの再取得を避けるため記録を使い回す期間。
 	ChunirecDateRecordsCacheTTL = 15 * time.Minute
 	// ChunirecAPIRateLimitWindow は chunirec API の上限（120回/15分）および自主規制の集計期間。
-	// 429 にリセット時刻が付かない場合や、リセット時刻が不自然な場合も、この期間を基準に呼び出しを止める。
+	// 429 にリセット時刻が付かない場合や、リセット時刻が不自然な場合も、この期間を基準に再試行時刻を決める。
 	ChunirecAPIRateLimitWindow = 15 * time.Minute
 	// ChunirecAPIGlobalMaxRequests は ChuniSupport 全体で集計期間内に chunirec API へ送信する自主上限。
 	// 利用者自身のトークンを使う場合でも、サーバー側で総流量を絞って相手サーバーへの負荷集中を防ぐ。

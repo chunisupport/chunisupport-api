@@ -47,7 +47,6 @@ type Client struct {
 	// records は全体の自主上限により集計期間あたり最大でも上限の半分程度の件数しか増えないため、件数の上限は設けない。
 	// メモリ上に生トークンを保持しないよう、キーにはトークンの SHA-256 ハッシュを使う。
 	records       map[[sha256.Size]byte]cachedRecords
-	blockedUntil  time.Time
 	requestTimes  []time.Time
 	lastRequestAt time.Time
 }
@@ -296,7 +295,7 @@ func (c *Client) getJSONLocked(ctx context.Context, path, token string, output a
 		return entity.ErrChunirecDateToken
 	}
 	if response.StatusCode == http.StatusTooManyRequests {
-		return c.block(response.Header.Get("X-Rate-Limit-Reset"))
+		return c.rateLimitError(response.Header.Get("X-Rate-Limit-Reset"))
 	}
 	if response.StatusCode != http.StatusOK {
 		return fmt.Errorf("%w: HTTP status %d", entity.ErrChunirecDateSource, response.StatusCode)
@@ -349,9 +348,6 @@ func (c *Client) reserveQuota() time.Time {
 }
 
 func (c *Client) rateLimitRetryAtLocked(now time.Time) time.Time {
-	if now.Before(c.blockedUntil) {
-		return c.blockedUntil
-	}
 	cutoff := now.Add(-info.ChunirecAPIRateLimitWindow)
 	validFrom := 0
 	for validFrom < len(c.requestTimes) && !c.requestTimes[validFrom].After(cutoff) {
@@ -372,18 +368,17 @@ func (c *Client) markRequestDone() {
 	c.mu.Unlock()
 }
 
-// block は上限超過を受けて、リセット時刻（Unix秒）まで以後の呼び出しを止めます。
-func (c *Client) block(reset string) error {
+// rateLimitError は chunirec の上限超過応答を、リセット時刻（Unix秒）を再試行時刻とするエラーに変換します。
+// ChuniSupport 全体の送信量は直列化と自主上限で抑えているため、429 を受けても以後の呼び出しは止めず、
+// 受けたリクエストにだけ返します（1人のトークンの上限超過で他の利用者を巻き込まないため）。
+func (c *Client) rateLimitError(reset string) error {
 	now := c.now()
 	retryAt := now.Add(info.ChunirecAPIRateLimitWindow)
 	if seconds, err := strconv.ParseInt(reset, 10, 64); err == nil && seconds > 0 {
-		// 時計のずれで過去や遠い未来を指しても、止めすぎず連打もしないよう集計期間の範囲に収める。
+		// 時計のずれで過去や遠い未来を指しても、待たせすぎず即時の再試行も促さないよう集計期間の範囲に収める。
 		wait := time.Unix(seconds, 0).Sub(now)
 		retryAt = now.Add(min(max(wait, time.Second), info.ChunirecAPIRateLimitWindow))
 	}
-	c.mu.Lock()
-	c.blockedUntil = retryAt
-	c.mu.Unlock()
 	return &entity.ChunirecDateRateLimitError{RetryAt: retryAt}
 }
 

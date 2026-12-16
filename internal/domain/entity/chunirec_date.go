@@ -11,7 +11,7 @@ var (
 )
 
 // ChunirecDateRateLimitError は chunirec API 向けの流量上限に達したことを表す。
-// 上限は全利用者で共有するため、利用者に再試行できる時刻を伝える。
+// 全体の自主上限または chunirec 側の上限に達したため、利用者に再試行できる時刻を伝える。
 type ChunirecDateRateLimitError struct {
 	RetryAt time.Time
 }
