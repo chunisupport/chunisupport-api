@@ -77,6 +77,19 @@ func TestPlayerDataUsecase_Register_不正な名前はフィールド付き検�
 	assert.Error(t, errors.Unwrap(validationErr))
 }
 
+func TestPlayerDataUsecase_Register_payloadがnilなら検証エラーを返す(t *testing.T) {
+	// Given
+	uc := &playerDataUsecase{}
+
+	// When
+	_, err := uc.Register(context.Background(), &entity.User{ID: 123}, nil, "hash")
+
+	// Then
+	var validationErr *PlayerDataValidationError
+	require.ErrorAs(t, err, &validationErr)
+	assert.Equal(t, "payload", validationErr.Field)
+}
+
 func TestWithPlayerDataRegistrationContext_識別情報を付加して原因を保持する(t *testing.T) {
 	sentinel := errors.New("database failure")
 

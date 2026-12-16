@@ -251,6 +251,8 @@ func (r *playerDataRepository) SavePlayerData(ctx context.Context, exec reposito
 }
 
 // FindRankedPlayerRecordChartIDs は入力外の枠解除対象も同じトランザクションで取得します。
+// 外側の FOR UPDATE はサブクエリ内のテーブルの行をロックしないため、全プレイヤー共有の slots はロックされません。
+// slots を JOIN に書き換えると slots 行まで排他ロックし、別プレイヤーの登録と競合するため避けてください。
 func (r *playerDataRepository) FindRankedPlayerRecordChartIDs(ctx context.Context, exec repository.Executor, playerID int) ([]int, error) {
 	if exec == nil {
 		return nil, fmt.Errorf("FindRankedPlayerRecordChartIDs requires a non-nil executor")

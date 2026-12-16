@@ -132,3 +132,30 @@ func TestPlayerDataBatchJobMySQL_同値の保存も既存行として扱う(t *t
 	require.NoError(t, db.Get(&count, "SELECT COUNT(*) FROM player_data_batch_jobs"))
 	assert.Equal(t, 1, count)
 }
+
+// 登録時の枠解除対象の取得は全プレイヤー共有の slots マスタをロックしないことを検証します。
+// slots まで排他ロックすると、別プレイヤーのデータ登録が slots 行で直列化されデッドロックの要因になります。
+func TestPlayerDataMySQL_枠解除対象の取得はslotsをロックしない(t *testing.T) {
+	// Given
+	db := setupPlayerPersistenceMySQL(t)
+	ctx := context.Background()
+	tx, err := db.BeginTxx(ctx, nil)
+	require.NoError(t, err)
+	defer func() { _ = tx.Rollback() }()
+	repo := NewPlayerDataRepository(db)
+
+	// When
+	ids, err := repo.FindRankedPlayerRecordChartIDs(ctx, tx, 1)
+
+	// Then
+	require.NoError(t, err)
+	assert.Equal(t, []int{10}, ids)
+	var slotLocks int
+	require.NoError(t, db.GetContext(ctx, &slotLocks, `SELECT COUNT(*) FROM performance_schema.data_locks
+   WHERE OBJECT_SCHEMA = DATABASE() AND OBJECT_NAME = 'slots' AND LOCK_TYPE = 'RECORD'`))
+	assert.Zero(t, slotLocks)
+	var recordLocks int
+	require.NoError(t, db.GetContext(ctx, &recordLocks, `SELECT COUNT(*) FROM performance_schema.data_locks
+   WHERE OBJECT_SCHEMA = DATABASE() AND OBJECT_NAME = 'player_records' AND LOCK_TYPE = 'RECORD' AND LOCK_MODE LIKE 'X%'`))
+	assert.Positive(t, recordLocks, "成績行は同じトランザクション内で排他ロックすること")
+}

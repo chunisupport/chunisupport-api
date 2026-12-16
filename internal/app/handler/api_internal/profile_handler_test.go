@@ -2,6 +2,9 @@ package api_internal_test
 
 import (
 	"bytes"
+	"context"
+	"errors"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -380,4 +383,54 @@ func TestProfileHandler_ChangeFirebaseAccount(t *testing.T) {
 		assert.Equal(t, http.StatusConflict, apiErr.HTTPStatus)
 		assert.Equal(t, apierror.CodeFirebaseUIDAlreadyLinked, apiErr.Code)
 	})
+}
+
+func TestProfileHandler_UpdateUsername_失敗ログの出力レベル(t *testing.T) {
+	tests := []struct {
+		name          string
+		cause         error
+		wantLevel     string
+		unwantedLevel string
+	}{
+		{
+			name:          "クライアント切断はサーバー障害ではないためERRORで記録しない",
+			cause:         errors.Join(usecase.ErrInternalError, context.Canceled),
+			wantLevel:     "level=INFO",
+			unwantedLevel: "level=ERROR",
+		},
+		{
+			name:          "想定外のサーバーエラーはERRORで記録する",
+			cause:         errors.Join(usecase.ErrInternalError, errors.New("database unavailable")),
+			wantLevel:     "level=ERROR",
+			unwantedLevel: "level=INFO",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Given
+			var output bytes.Buffer
+			original := slog.Default()
+			slog.SetDefault(slog.New(slog.NewTextHandler(&output, nil)))
+			t.Cleanup(func() { slog.SetDefault(original) })
+			e := newTestEcho()
+			h, userCredentialMock := newProfileHandlerWithMocks()
+			userCredentialMock.On("UpdateUsername", mock.Anything, 10, "newname", reauthtokentest.New(t, "reauth-token")).Return("", tt.cause).Once()
+			req := httptest.NewRequest(http.MethodPut, "/internal/me/username", bytes.NewBufferString(`{"username":"newname"}`))
+			req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+			req.Header.Set("X-Reauth-Token", "reauth-token")
+			c := e.NewContext(req, httptest.NewRecorder())
+			c.Set("userEntity", &entity.User{ID: 10})
+
+			// When
+			err := h.UpdateUsername(c)
+
+			// Then
+			require.ErrorIs(t, err, tt.cause)
+			assert.Contains(t, output.String(), "Failed to update username")
+			assert.Contains(t, output.String(), tt.wantLevel)
+			assert.NotContains(t, output.String(), tt.unwantedLevel)
+			userCredentialMock.AssertExpectations(t)
+		})
+	}
 }

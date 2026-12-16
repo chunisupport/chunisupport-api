@@ -12,6 +12,8 @@ import (
 	firebaseauthsdk "firebase.google.com/go/v4/auth"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/chunisupport/chunisupport-api/internal/usecase"
 )
 
 type stubFirebaseUserGetter struct {
@@ -135,4 +137,35 @@ func TestProviderAccountFinder_FindProviderUID_ユーザーが存在しない場
 	assert.Empty(t, got)
 	assert.Equal(t, "firebase-uid", stub.gotUID)
 	assert.Equal(t, "caller", stub.gotCtx.Value(finderCtxKey{}))
+}
+
+func TestProviderAccountFinder_FindProviderUID_クライアント切断を判定できるようcontextのエラーを保持する(t *testing.T) {
+	// Given
+	// Firebase Admin SDK は通信エラーを元のエラーを保持しない FirebaseError に変換するため、SDK のエラーには context.Canceled が含まれない。
+	sdkErr := errors.New("firebase http request failed")
+	stub := &stubFirebaseUserGetter{err: sdkErr}
+	finder := &providerAccountFinder{client: stub}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+
+	// When
+	got, err := finder.FindProviderUID(ctx, "firebase-uid", "twitter.com")
+
+	// Then
+	assert.ErrorIs(t, err, context.Canceled)
+	assert.ErrorIs(t, err, sdkErr)
+	assert.ErrorIs(t, err, usecase.ErrInternalError)
+	assert.Empty(t, got)
+}
+
+func TestProviderAccountFinder_FindProviderUID_クライアント未設定なら内部エラーを返す(t *testing.T) {
+	// Given
+	finder := NewProviderAccountFinder(nil)
+
+	// When
+	got, err := finder.FindProviderUID(context.Background(), "firebase-uid", "twitter.com")
+
+	// Then
+	assert.ErrorIs(t, err, usecase.ErrInternalError)
+	assert.Empty(t, got)
 }
