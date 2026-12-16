@@ -7,6 +7,7 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	"github.com/chunisupport/chunisupport-api/internal/domain/service"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/chartconstant"
+	"github.com/chunisupport/chunisupport-api/internal/domain/vo/notes"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -185,4 +186,104 @@ func TestCatalog_OverpowerDenominator(t *testing.T) {
 		2: {All: service.CalcSongMaxOP(14.0), WithoutUltima: service.CalcSongMaxOP(14.0)},
 	}, got)
 	assert.InDelta(t, service.CalcSongMaxOP(15.0)+service.CalcSongMaxOP(14.0), catalog.OverpowerTotal(), 1e-9)
+}
+
+func TestCatalog_MissingNotesCharts(t *testing.T) {
+	zeroNotes, err := notes.NewNotes(0)
+	require.NoError(t, err)
+	filledNotes, err := notes.NewNotes(2017)
+	require.NoError(t, err)
+
+	jacketA := "jacket_a"
+	jacketB := "jacket_b"
+	jacketDeleted := "jacket_deleted"
+	jacketBlank := "   "
+	jacketWE1 := "jacket_we_1"
+	jacketWE2 := "jacket_we_2"
+	jacketWEDeleted := "jacket_we_deleted"
+
+	// Given
+	songs := []*entity.Song{
+		{
+			ID:     1,
+			Jacket: &jacketA,
+			Charts: []*entity.Chart{
+				// 難易度IDの並びが昇順でなくても、出力は難易度ID昇順になる
+				{ID: 14, SongID: 1, DifficultyID: entity.DifficultyIDUltima, Notes: &zeroNotes},
+				{ID: 11, SongID: 1, DifficultyID: entity.DifficultyIDBasic, Notes: nil},
+				{ID: 12, SongID: 1, DifficultyID: entity.DifficultyIDAdvanced, Notes: &filledNotes},
+				{ID: 13, SongID: 1, DifficultyID: entity.DifficultyIDMaster, Notes: nil},
+			},
+		},
+		{
+			ID:     2,
+			Jacket: &jacketB,
+			Charts: []*entity.Chart{
+				{ID: 21, SongID: 2, DifficultyID: entity.DifficultyIDExpert, Notes: &filledNotes},
+			},
+		},
+		{
+			ID:        3,
+			IsDeleted: true,
+			Jacket:    &jacketDeleted,
+			Charts: []*entity.Chart{
+				{ID: 31, SongID: 3, DifficultyID: entity.DifficultyIDMaster, Notes: nil},
+			},
+		},
+		{
+			ID:     4,
+			Jacket: nil,
+			Charts: []*entity.Chart{
+				{ID: 41, SongID: 4, DifficultyID: entity.DifficultyIDMaster, Notes: nil},
+			},
+		},
+		{
+			ID:     5,
+			Jacket: &jacketBlank,
+			Charts: []*entity.Chart{
+				{ID: 51, SongID: 5, DifficultyID: entity.DifficultyIDMaster, Notes: nil},
+			},
+		},
+	}
+	worldsendSongs := []*entity.WorldsendSongWithChart{
+		{
+			Song:  &entity.Song{ID: 10, Jacket: &jacketWE1, Charts: []*entity.Chart{}},
+			Chart: &entity.WorldsendChart{ID: 100, SongID: 10, Notes: nil},
+		},
+		{
+			Song:  &entity.Song{ID: 11, Jacket: &jacketWE2, Charts: []*entity.Chart{}},
+			Chart: &entity.WorldsendChart{ID: 110, SongID: 11, Notes: &zeroNotes},
+		},
+		{
+			Song:  &entity.Song{ID: 12, Jacket: &jacketB, Charts: []*entity.Chart{}},
+			Chart: &entity.WorldsendChart{ID: 120, SongID: 12, Notes: &filledNotes},
+		},
+		{
+			Song:  &entity.Song{ID: 13, IsDeleted: true, Jacket: &jacketWEDeleted, Charts: []*entity.Chart{}},
+			Chart: &entity.WorldsendChart{ID: 130, SongID: 13, Notes: nil},
+		},
+	}
+
+	// When
+	catalog := New(1, songs, worldsendSongs, nil)
+	got := catalog.MissingNotesCharts()
+
+	// Then
+	assert.Equal(t, []MissingNotesChart{
+		{JacketImgID: "jacket_a", Difficulty: "BASIC"},
+		{JacketImgID: "jacket_a", Difficulty: "MASTER"},
+		{JacketImgID: "jacket_a", Difficulty: "ULTIMA"},
+		{JacketImgID: "jacket_we_1", Difficulty: "WORLDSEND"},
+		{JacketImgID: "jacket_we_2", Difficulty: "WORLDSEND"},
+	}, got)
+
+	// 取得結果を書き換えても共有データが汚染されない
+	got[0].JacketImgID = "mutated"
+	assert.Equal(t, "jacket_a", catalog.MissingNotesCharts()[0].JacketImgID)
+
+	// 該当なしの場合は非nilの空スライスを返す
+	emptyCatalog := New(2, nil, nil, nil)
+	emptyGot := emptyCatalog.MissingNotesCharts()
+	assert.NotNil(t, emptyGot)
+	assert.Empty(t, emptyGot)
 }

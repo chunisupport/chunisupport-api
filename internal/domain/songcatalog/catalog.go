@@ -6,11 +6,21 @@ import (
 	"iter"
 	"maps"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	"github.com/chunisupport/chunisupport-api/internal/domain/service"
 )
+
+// MissingNotesWorldsendDifficulty はノーツ数不足譜面一覧で WORLD'S END 譜面を表す難易度名です。
+const MissingNotesWorldsendDifficulty = "WORLDSEND"
+
+// MissingNotesChart はノーツ数が未設定または0の譜面を、ジャケットIDと難易度の組で表します。
+type MissingNotesChart struct {
+	JacketImgID string
+	Difficulty  string
+}
 
 // Catalog はDBの同一時点から読み取った楽曲・譜面と、その世代の更新時刻をまとめた不変のスナップショットです。
 // プロセス内で共有するため、構築時と取得時の両方で複製し、利用側の変更が他のリクエストへ伝わらないようにします。
@@ -22,8 +32,9 @@ type Catalog struct {
 	updatedAt      *time.Time
 	// overpowerTotal と songMaxOverpowers は OVER POWER 割合の分母です。
 	// 楽曲と同じ世代で算出するため、楽曲の差し替えと分母の更新がずれません。
-	overpowerTotal    float64
-	songMaxOverpowers map[int]SongMaxOverpower
+	overpowerTotal     float64
+	songMaxOverpowers  map[int]SongMaxOverpower
+	missingNotesCharts []MissingNotesChart
 }
 
 // SongMaxOverpower は有効な通常楽曲1曲の理論値OVER POWERです。
@@ -48,11 +59,12 @@ func New(revision uint64, songs []*entity.Song, worldsendSongs []*entity.Worldse
 		return cmp.Compare(a.Song.ID, b.Song.ID)
 	})
 	catalog := &Catalog{
-		revision:          revision,
-		songs:             clonedSongs,
-		worldsendSongs:    clonedWorldsendSongs,
-		updatedAt:         cloneTime(updatedAt),
-		songMaxOverpowers: make(map[int]SongMaxOverpower, len(clonedSongs)),
+		revision:           revision,
+		songs:              clonedSongs,
+		worldsendSongs:     clonedWorldsendSongs,
+		updatedAt:          cloneTime(updatedAt),
+		songMaxOverpowers:  make(map[int]SongMaxOverpower, len(clonedSongs)),
+		missingNotesCharts: buildMissingNotesCharts(clonedSongs, clonedWorldsendSongs),
 	}
 	for _, song := range clonedSongs {
 		if !song.IsActive() {
@@ -107,6 +119,74 @@ func (c *Catalog) Songs(includeDeleted bool) []*entity.Song {
 // includeDeleted が false の場合、削除済み楽曲は除外します。
 func (c *Catalog) WorldsendSongs(includeDeleted bool) []*entity.WorldsendSongWithChart {
 	return cloneWorldsendSongs(c.worldsendSongs, includeDeleted)
+}
+
+// MissingNotesCharts は有効な楽曲のうちノーツ数が未設定または0の譜面一覧を複製して返します。
+// ジャケットIDを持たない楽曲は照合できないため除外します。
+func (c *Catalog) MissingNotesCharts() []MissingNotesChart {
+	if len(c.missingNotesCharts) == 0 {
+		return []MissingNotesChart{}
+	}
+	return slices.Clone(c.missingNotesCharts)
+}
+
+func buildMissingNotesCharts(songs []*entity.Song, worldsendSongs []*entity.WorldsendSongWithChart) []MissingNotesChart {
+	result := make([]MissingNotesChart, 0)
+	for _, song := range songs {
+		if song == nil || !song.IsActive() || song.Jacket == nil {
+			continue
+		}
+		jacketID := strings.TrimSpace(*song.Jacket)
+		if jacketID == "" {
+			continue
+		}
+		charts := slices.Clone(song.Charts)
+		slices.SortStableFunc(charts, func(a, b *entity.Chart) int {
+			if a == nil && b == nil {
+				return 0
+			}
+			if a == nil {
+				return 1
+			}
+			if b == nil {
+				return -1
+			}
+			return cmp.Compare(a.DifficultyID, b.DifficultyID)
+		})
+		for _, chart := range charts {
+			if chart == nil {
+				continue
+			}
+			if chart.Notes != nil && int(*chart.Notes) > 0 {
+				continue
+			}
+			difficulty, ok := service.DifficultyNameByID(chart.DifficultyID)
+			if !ok {
+				continue
+			}
+			result = append(result, MissingNotesChart{
+				JacketImgID: jacketID,
+				Difficulty:  difficulty,
+			})
+		}
+	}
+	for _, ws := range worldsendSongs {
+		if ws == nil || ws.Song == nil || !ws.Song.IsActive() || ws.Song.Jacket == nil || ws.Chart == nil {
+			continue
+		}
+		jacketID := strings.TrimSpace(*ws.Song.Jacket)
+		if jacketID == "" {
+			continue
+		}
+		if ws.Chart.Notes != nil && int(*ws.Chart.Notes) > 0 {
+			continue
+		}
+		result = append(result, MissingNotesChart{
+			JacketImgID: jacketID,
+			Difficulty:  MissingNotesWorldsendDifficulty,
+		})
+	}
+	return result
 }
 
 func cloneSongs(songs []*entity.Song, includeDeleted bool) []*entity.Song {

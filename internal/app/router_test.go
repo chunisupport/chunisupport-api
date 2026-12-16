@@ -127,6 +127,9 @@ func TestTemporaryPlayerDataCORS_内部グループでも対象パスだけ追�
 	e.Use(echoMiddleware.CORSWithConfig(newDefaultCORSConfig(cfg)))
 	internal := e.Group("/internal")
 	internal.Use(echoMiddleware.CORSWithConfig(newTemporaryPlayerDataCORSConfig(cfg)))
+	internal.OPTIONS("/player-data/missing-notes-charts", func(c *echo.Context) error {
+		return c.NoContent(http.StatusNoContent)
+	})
 	internal.OPTIONS("/player-data/temp", func(c *echo.Context) error {
 		return c.NoContent(http.StatusNoContent)
 	})
@@ -138,23 +141,33 @@ func TestTemporaryPlayerDataCORS_内部グループでも対象パスだけ追�
 	})
 
 	tests := []struct {
-		name      string
-		path      string
-		wantAllow string
+		name          string
+		path          string
+		requestMethod string
+		wantAllow     string
 	}{
 		{
-			name:      "一時保存APIは追加オリジンを許可する",
-			path:      "/internal/player-data/temp",
-			wantAllow: info.ExternalCORSAllowOrigin,
+			name:          "ノーツ数不足譜面一覧APIは追加オリジンを許可する",
+			path:          "/internal/player-data/missing-notes-charts",
+			requestMethod: http.MethodGet,
+			wantAllow:     info.ExternalCORSAllowOrigin,
 		},
 		{
-			name:      "システム状態のプリフライトも追加オリジンを許可する",
-			path:      "/internal/system/status",
-			wantAllow: info.ExternalCORSAllowOrigin,
+			name:          "一時保存APIは追加オリジンを許可する",
+			path:          "/internal/player-data/temp",
+			requestMethod: http.MethodPost,
+			wantAllow:     info.ExternalCORSAllowOrigin,
 		},
 		{
-			name: "他の内部APIへ追加オリジンを広げない",
-			path: "/internal/me",
+			name:          "システム状態のプリフライトも追加オリジンを許可する",
+			path:          "/internal/system/status",
+			requestMethod: http.MethodGet,
+			wantAllow:     info.ExternalCORSAllowOrigin,
+		},
+		{
+			name:          "他の内部APIへ追加オリジンを広げない",
+			path:          "/internal/me",
+			requestMethod: http.MethodPost,
 		},
 	}
 
@@ -162,7 +175,7 @@ func TestTemporaryPlayerDataCORS_内部グループでも対象パスだけ追�
 		t.Run(tt.name, func(t *testing.T) {
 			req := httptest.NewRequest(http.MethodOptions, tt.path, nil)
 			req.Header.Set(echo.HeaderOrigin, info.ExternalCORSAllowOrigin)
-			req.Header.Set(echo.HeaderAccessControlRequestMethod, http.MethodPost)
+			req.Header.Set(echo.HeaderAccessControlRequestMethod, tt.requestMethod)
 			rec := httptest.NewRecorder()
 
 			// When

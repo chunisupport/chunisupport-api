@@ -32,14 +32,19 @@ func newExternalCORSConfig(cfg config.Config) echoMiddleware.CORSConfig {
 func newTemporaryPlayerDataCORSConfig(cfg config.Config) echoMiddleware.CORSConfig {
 	corsConfig := newExternalCORSConfig(cfg)
 	corsConfig.Skipper = func(c *echo.Context) bool {
-		path := c.Request().URL.Path
-		return path != "/internal/player-data/temp" && path != "/internal/system/status"
+		return !isInternalExternalCORSPath(c.Request().URL.Path)
 	}
 	return corsConfig
 }
 
+func isInternalExternalCORSPath(path string) bool {
+	return path == "/internal/player-data/temp" ||
+		path == "/internal/player-data/missing-notes-charts" ||
+		path == "/internal/system/status"
+}
+
 func isExternalCORSPath(path string) bool {
-	return path == "/healthz" || path == "/internal/player-data/temp" || path == "/internal/system/status"
+	return path == "/healthz" || isInternalExternalCORSPath(path)
 }
 
 func newCORSConfig(allowOrigins []string, cfg config.Config, skipper echoMiddleware.Skipper) echoMiddleware.CORSConfig {
