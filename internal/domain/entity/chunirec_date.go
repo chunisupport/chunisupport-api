@@ -55,3 +55,14 @@ type ChunirecDateChange struct {
 	Score                            int
 	Before, After                    time.Time
 }
+
+// ChunirecDateHistory は、ChuniSupport の最古の記録より前の chunirec の記録から追加する履歴行。
+// chunirec はランプを真偽値でしか持たないため、確実に言える最低の段階（CLEAR・FULL CHAIN GOLD）で表す。
+type ChunirecDateHistory struct {
+	ChartID                          int
+	Worldsend                        bool
+	ID, Title, Difficulty, Attribute string
+	Score                            int
+	ClearLamp, ComboLamp, FullChain  string
+	UpdatedAt                        time.Time
+}

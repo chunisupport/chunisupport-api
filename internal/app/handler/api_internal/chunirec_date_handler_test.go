@@ -10,7 +10,6 @@ import (
 
 	"github.com/chunisupport/chunisupport-api/internal/app/apierror"
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
-	"github.com/chunisupport/chunisupport-api/internal/usecase"
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -25,7 +24,6 @@ func TestMapChunirecDateError_chunirecの状態を利用者が対処できるエ
 		wantRetryAfter string
 	}{
 		{name: "不正なトークンは400", err: entity.ErrChunirecDateToken, wantCode: apierror.CodeBadRequest, wantStatus: http.StatusBadRequest},
-		{name: "自分の最高スコアを上回る記録があれば409", err: usecase.ErrChunirecDateScoreHigher, wantCode: apierror.CodeChunirecScoreHigher, wantStatus: http.StatusConflict},
 		{name: "取得失敗は502", err: entity.ErrChunirecDateSource, wantCode: apierror.CodeInternalError, wantStatus: http.StatusBadGateway},
 		{
 			// 秒数の計算は TestRetryAfterSeconds で固定時刻を使って確かめる。

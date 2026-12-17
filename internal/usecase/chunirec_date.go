@@ -17,9 +17,8 @@ import (
 )
 
 var (
-	ErrChunirecDatePlayer      = errors.New("chunirec date correction requires player data")
-	ErrChunirecDatePreview     = errors.New("chunirec date preview is stale or already applied")
-	ErrChunirecDateScoreHigher = errors.New("chunirec has higher scores than player records")
+	ErrChunirecDatePlayer  = errors.New("chunirec date correction requires player data")
+	ErrChunirecDatePreview = errors.New("chunirec date preview is stale or already applied")
 )
 
 type ChunirecDateSource interface {
@@ -49,20 +48,16 @@ func (u *ChunirecDateUsecase) Preview(ctx context.Context, userID int, token str
 	return u.run(ctx, userID, token, "")
 }
 
-func (u *ChunirecDateUsecase) Apply(ctx context.Context, userID int, token, previewID string) (int, error) {
+// Apply はプレビューと同じ計画を適用し、適用した計画を返す。
+func (u *ChunirecDateUsecase) Apply(ctx context.Context, userID int, token, previewID string) (ChunirecDatePreview, error) {
 	if len(previewID) != hex.EncodedLen(sha256.Size) {
-		return 0, ErrChunirecDatePreview
+		return ChunirecDatePreview{}, ErrChunirecDatePreview
 	}
-	result, err := u.run(ctx, userID, token, previewID)
-	if err != nil {
-		return 0, err
-	}
-	return len(result.Changes), nil
+	return u.run(ctx, userID, token, previewID)
 }
 
-// run は利用者本人の chunirec API トークンで記録を取得し、初回同期時の日時補正を計画または適用する。
-// chunirec に自分の最高スコアを上回る記録があれば止める。ChuniSupport に最新のスコアを同期していれば
-// 本人の記録では起きないため、同期漏れか別アカウントのトークンと考えられ、どちらも利用者に直してもらう必要がある。
+// run は利用者本人の chunirec API トークンで記録を取得し、初回同期時の日時補正と履歴の追加を計画または適用する。
+// 利用者が自分で発行したトークンを使うため、取得した記録は本人のものとして扱い、本人確認はしない。
 func (u *ChunirecDateUsecase) run(ctx context.Context, userID int, token, expectedID string) (ChunirecDatePreview, error) {
 	token = strings.TrimSpace(token)
 	if token == "" || utf8.RuneCountInString(token) > info.ChunirecDateMaxTokenLength {
@@ -97,9 +92,6 @@ func (u *ChunirecDateUsecase) run(ctx context.Context, userID int, token, expect
 			return err
 		}
 		result.ChunirecDatePlan = entity.PlanChunirecDates(snapshot, source, info.ChunirecDateMinimumSyncCharts)
-		if result.HigherScoreCount > 0 {
-			return fmt.Errorf("%w: charts=%d", ErrChunirecDateScoreHigher, result.HigherScoreCount)
-		}
 		result.ID, err = u.previewID(player.ID, result.ChunirecDatePlan)
 		if err != nil {
 			return err
@@ -107,10 +99,11 @@ func (u *ChunirecDateUsecase) run(ctx context.Context, userID int, token, expect
 		if expectedID == "" {
 			return nil
 		}
-		if len(result.Changes) == 0 || !hmac.Equal([]byte(expectedID), []byte(result.ID)) {
+		empty := len(result.Changes) == 0 && len(result.Histories) == 0
+		if empty || !hmac.Equal([]byte(expectedID), []byte(result.ID)) {
 			return ErrChunirecDatePreview
 		}
-		return u.records.Apply(ctx, tx, player.ID, result.Changes)
+		return u.records.Apply(ctx, tx, player.ID, result.ChunirecDatePlan)
 	})
 	return result, err
 }

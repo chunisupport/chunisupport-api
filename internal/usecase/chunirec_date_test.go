@@ -38,11 +38,11 @@ func TestChunirecDateUsecase_同じプレビューを適用するとプレビュ
 	preview, err := uc.Preview(context.Background(), 7, "chunirec-user")
 	require.NoError(t, err)
 
-	count, err := uc.Apply(context.Background(), 7, "chunirec-user", preview.ID)
+	applied, err := uc.Apply(context.Background(), 7, "chunirec-user", preview.ID)
 
 	require.NoError(t, err)
-	assert.Equal(t, len(preview.Changes), count)
-	assert.Equal(t, preview.Changes, records.applied)
+	assert.Equal(t, preview, applied)
+	assert.Equal(t, preview.ChunirecDatePlan, records.applied)
 	assert.Equal(t, 1, records.applyCalls)
 	assert.Equal(t, 1, users.lockCalls)
 	require.NotNil(t, records.snapshot.InitialSyncAt)
@@ -57,7 +57,6 @@ func TestChunirecDateUsecase_プレビュー後にソースまたはスナップ
 		{
 			name: "ソースが変わる",
 			mutate: func(source *chunirecDateSourceStub, _ *chunirecDateRepositoryStub) {
-				// 上げると自分の最高スコアを上回り、別のエラーになるため下げる。
 				source.records[0].Score--
 			},
 		},
@@ -98,19 +97,24 @@ func TestChunirecDateUsecase_適用済みプレビューは一度だけ再試行
 	assert.Equal(t, 1, records.applyCalls)
 }
 
-func TestChunirecDateUsecase_chunirecに自分の最高スコアを上回る記録があるとエラー(t *testing.T) {
+func TestChunirecDateUsecase_履歴の追加だけでも適用できる(t *testing.T) {
 	uc, records, source, _, _ := newChunirecDateUsecaseForTest()
-	higher := source.records[0]
-	higher.Title = "曲1"
-	higher.Score++
-	source.records = append(source.records, higher)
+	lower := source.records[0]
+	lower.Title = "曲1"
+	lower.Score--
+	source.records = []entity.ChunirecDateRecord{lower}
 
-	_, previewErr := uc.Preview(context.Background(), 7, "chunirec-user")
-	_, applyErr := uc.Apply(context.Background(), 7, "chunirec-user", strings.Repeat("0", 64))
+	preview, err := uc.Preview(context.Background(), 7, "chunirec-user")
+	require.NoError(t, err)
+	applied, err := uc.Apply(context.Background(), 7, "chunirec-user", preview.ID)
 
-	assert.ErrorIs(t, previewErr, ErrChunirecDateScoreHigher)
-	assert.ErrorIs(t, applyErr, ErrChunirecDateScoreHigher)
-	assert.Zero(t, records.applyCalls)
+	require.NoError(t, err)
+	assert.Empty(t, applied.Changes)
+	require.Len(t, applied.Histories, 1)
+	assert.Equal(t, "song-1", applied.Histories[0].ID)
+	assert.Equal(t, preview.ChunirecDatePlan, records.applied)
+	_, err = uc.Apply(context.Background(), 7, "chunirec-user", preview.ID)
+	assert.ErrorIs(t, err, ErrChunirecDatePreview)
 }
 
 func TestChunirecDateUsecase_トークンの前後の空白を除いて取得する(t *testing.T) {
@@ -193,7 +197,7 @@ type chunirecDateRepositoryStub struct {
 	snapshot   entity.ChunirecDateSnapshot
 	loadCalls  int
 	applyCalls int
-	applied    []entity.ChunirecDateChange
+	applied    entity.ChunirecDatePlan
 }
 
 func (s *chunirecDateRepositoryStub) Load(context.Context, repository.Executor, int) (entity.ChunirecDateSnapshot, error) {
@@ -201,16 +205,20 @@ func (s *chunirecDateRepositoryStub) Load(context.Context, repository.Executor, 
 	return s.snapshot, nil
 }
 
-func (s *chunirecDateRepositoryStub) Apply(_ context.Context, _ repository.Executor, _ int, changes []entity.ChunirecDateChange) error {
+func (s *chunirecDateRepositoryStub) Apply(_ context.Context, _ repository.Executor, _ int, plan entity.ChunirecDatePlan) error {
 	s.applyCalls++
-	s.applied = append([]entity.ChunirecDateChange(nil), changes...)
-	if len(changes) == 0 {
-		return nil
+	s.applied = plan
+	s.snapshot.InitialSyncAt = plan.InitialSyncAt
+	// 実装と同じく、追加した履歴を以後のスナップショットに含める。
+	s.snapshot.Records = append([]entity.ChunirecDateStored(nil), s.snapshot.Records...)
+	for _, history := range plan.Histories {
+		s.snapshot.Records = append(s.snapshot.Records, entity.ChunirecDateStored{
+			ChartID: history.ChartID, Worldsend: history.Worldsend, History: true, Score: history.Score,
+			ClearLamp: history.ClearLamp, ComboLamp: history.ComboLamp, FullChain: history.FullChain, UpdatedAt: history.UpdatedAt,
+		})
 	}
-	snapshotInitial := changes[0].Before
-	s.snapshot.InitialSyncAt = &snapshotInitial
 	for i := range s.snapshot.Records {
-		for _, change := range changes {
+		for _, change := range plan.Changes {
 			if s.snapshot.Records[i].ChartID == change.ChartID && s.snapshot.Records[i].Worldsend == change.Worldsend && s.snapshot.Records[i].UpdatedAt.Equal(change.Before) {
 				s.snapshot.Records[i].UpdatedAt = change.After
 			}
