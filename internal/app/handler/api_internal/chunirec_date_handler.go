@@ -39,9 +39,24 @@ type chunirecDateHistoryDTO struct {
 	Attribute  string    `json:"attribute,omitempty"`
 	Score      int       `json:"score"`
 	ClearLamp  string    `json:"clear_lamp"`
-	ComboLamp  string    `json:"combo_lamp"`
-	FullChain  string    `json:"full_chain"`
+	ComboLamp  *string   `json:"combo_lamp"`
+	FullChain  *string   `json:"full_chain"`
 	UpdatedAt  time.Time `json:"updated_at"`
+}
+
+// toChunirecDateHistoryDTO は追加する履歴を応答へ変換する。
+// スコア履歴APIと同じく、コンボランプとFULL CHAINがない場合は null で返す。
+func toChunirecDateHistoryDTO(row entity.ChunirecDateHistory) chunirecDateHistoryDTO {
+	lamp := func(name string) *string {
+		if name == "NONE" {
+			return nil
+		}
+		return &name
+	}
+	return chunirecDateHistoryDTO{
+		ID: row.ID, Title: row.Title, Difficulty: row.Difficulty, Attribute: row.Attribute, Score: row.Score,
+		ClearLamp: row.ClearLamp, ComboLamp: lamp(row.ComboLamp), FullChain: lamp(row.FullChain), UpdatedAt: row.UpdatedAt,
+	}
 }
 
 type chunirecDatePreviewDTO struct {
@@ -77,10 +92,7 @@ func (h *ChunirecDateHandler) Preview(c *echo.Context) error {
 	}
 	histories := make([]chunirecDateHistoryDTO, 0, len(preview.Histories))
 	for _, row := range preview.Histories {
-		histories = append(histories, chunirecDateHistoryDTO{
-			ID: row.ID, Title: row.Title, Difficulty: row.Difficulty, Attribute: row.Attribute, Score: row.Score,
-			ClearLamp: row.ClearLamp, ComboLamp: row.ComboLamp, FullChain: row.FullChain, UpdatedAt: row.UpdatedAt,
-		})
+		histories = append(histories, toChunirecDateHistoryDTO(row))
 	}
 	c.Response().Header().Set(echo.HeaderCacheControl, "no-store")
 	return c.JSON(http.StatusOK, chunirecDatePreviewDTO{

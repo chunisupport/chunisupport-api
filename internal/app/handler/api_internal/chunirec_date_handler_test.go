@@ -71,3 +71,33 @@ func TestRetryAfterSeconds_リセットまでの秒数を切り上げ最小1秒�
 		})
 	}
 }
+
+func TestToChunirecDateHistoryDTO_ランプがなければnullにする(t *testing.T) {
+	updatedAt := time.Date(2021, 3, 4, 5, 6, 7, 0, time.UTC)
+	tests := []struct {
+		name string
+		// Given: 追加する履歴のランプ
+		comboLamp, fullChain string
+		// Then: 応答のランプ
+		wantComboLamp, wantFullChain *string
+	}{
+		{name: "NONEはnullにする", comboLamp: "NONE", fullChain: "NONE"},
+		{name: "ランプがあれば名前を返す", comboLamp: "FULL COMBO", fullChain: "FULL CHAIN GOLD", wantComboLamp: new("FULL COMBO"), wantFullChain: new("FULL CHAIN GOLD")},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// When
+			got := toChunirecDateHistoryDTO(entity.ChunirecDateHistory{
+				ID: "song", Title: "曲", Difficulty: "MASTER", Score: 1000000,
+				ClearLamp: "CLEAR", ComboLamp: tt.comboLamp, FullChain: tt.fullChain, UpdatedAt: updatedAt,
+			})
+
+			// Then
+			assert.Equal(t, chunirecDateHistoryDTO{
+				ID: "song", Title: "曲", Difficulty: "MASTER", Score: 1000000,
+				ClearLamp: "CLEAR", ComboLamp: tt.wantComboLamp, FullChain: tt.wantFullChain, UpdatedAt: updatedAt,
+			}, got)
+		})
+	}
+}

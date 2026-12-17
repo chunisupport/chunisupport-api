@@ -7437,7 +7437,7 @@ interface SkippedRecord {
 
 ### POST `/internal/me/chunirec-date-correction/preview`
 
-JSON本文の `token` にchunirec APIトークン（前後の空白を除いて1〜256文字）を指定します。成功レスポンスの `initial_sync_at` は判定した日時（該当なしの場合は `null`）、`preview_id` は確定用の識別子、`unknown_date_count` はchunirec側の日時不明件数です。`changes` の各要素は `id`（楽曲ID）、`title`、`difficulty`、`score`、`before`、`after` を持ちます。`histories` は追加する履歴で、各要素は `id`、`title`、`difficulty`、`score`、`clear_lamp`、`combo_lamp`、`full_chain`、`updated_at` を持ちます。どちらもWORLD’S ENDでは存在する場合に `attribute` も返します。各日時はRFC3339です。
+JSON本文の `token` にchunirec APIトークン（前後の空白を除いて1〜256文字）を指定します。成功レスポンスの `initial_sync_at` は判定した日時（該当なしの場合は `null`）、`preview_id` は確定用の識別子、`unknown_date_count` はchunirec側の日時不明件数です。`changes` の各要素は `id`（楽曲ID）、`title`、`difficulty`、`score`、`before`、`after` を持ちます。`histories` は追加する履歴で、各要素は `id`、`title`、`difficulty`、`score`、`clear_lamp`（`CLEAR` / `FAILED`）、`combo_lamp`、`full_chain`、`updated_at` を持ちます。`combo_lamp` と `full_chain` は、ランプがない場合に `null` です（スコア履歴APIと同じ）。どちらもWORLD’S ENDでは存在する場合に `attribute` も返します。各日時はRFC3339です。
 
 ### POST `/internal/me/chunirec-date-correction/apply`
 
