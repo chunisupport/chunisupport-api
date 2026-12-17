@@ -38,11 +38,11 @@ func TestChunirecDateUsecase_同じプレビューを適用するとプレビュ
 	preview, err := uc.Preview(context.Background(), 7, "chunirec-user")
 	require.NoError(t, err)
 
-	applied, err := uc.Apply(context.Background(), 7, "chunirec-user", preview.ID)
+	count, err := uc.Apply(context.Background(), 7, "chunirec-user", preview.ID)
 
 	require.NoError(t, err)
-	assert.Equal(t, preview, applied)
-	assert.Equal(t, preview.ChunirecDatePlan, records.applied)
+	assert.Equal(t, len(preview.Changes), count)
+	assert.Equal(t, preview.Changes, records.applied)
 	assert.Equal(t, 1, records.applyCalls)
 	assert.Equal(t, 1, users.lockCalls)
 	require.NotNil(t, records.snapshot.InitialSyncAt)
@@ -97,24 +97,21 @@ func TestChunirecDateUsecase_適用済みプレビューは一度だけ再試行
 	assert.Equal(t, 1, records.applyCalls)
 }
 
-func TestChunirecDateUsecase_履歴の追加だけでも適用できる(t *testing.T) {
-	uc, records, source, _, _ := newChunirecDateUsecaseForTest()
-	lower := source.records[0]
-	lower.Title = "曲1"
-	lower.Score--
-	source.records = []entity.ChunirecDateRecord{lower}
+func TestChunirecDateUsecase_chunirecに自分の最高スコアを上回る記録があっても他の譜面を補正する(t *testing.T) {
+	uc, _, source, _, _ := newChunirecDateUsecaseForTest()
+	higher := source.records[0]
+	higher.Title = "曲1"
+	higher.Score++
+	source.records = append(source.records, higher)
 
-	preview, err := uc.Preview(context.Background(), 7, "chunirec-user")
-	require.NoError(t, err)
-	applied, err := uc.Apply(context.Background(), 7, "chunirec-user", preview.ID)
+	preview, previewErr := uc.Preview(context.Background(), 7, "chunirec-user")
+	require.NoError(t, previewErr)
+	updated, applyErr := uc.Apply(context.Background(), 7, "chunirec-user", preview.ID)
 
-	require.NoError(t, err)
-	assert.Empty(t, applied.Changes)
-	require.Len(t, applied.Histories, 1)
-	assert.Equal(t, "song-1", applied.Histories[0].ID)
-	assert.Equal(t, preview.ChunirecDatePlan, records.applied)
-	_, err = uc.Apply(context.Background(), 7, "chunirec-user", preview.ID)
-	assert.ErrorIs(t, err, ErrChunirecDatePreview)
+	require.NoError(t, applyErr)
+	require.Len(t, preview.Changes, 1)
+	assert.Equal(t, "song-0", preview.Changes[0].ID)
+	assert.Equal(t, 1, updated)
 }
 
 func TestChunirecDateUsecase_トークンの前後の空白を除いて取得する(t *testing.T) {
@@ -197,7 +194,7 @@ type chunirecDateRepositoryStub struct {
 	snapshot   entity.ChunirecDateSnapshot
 	loadCalls  int
 	applyCalls int
-	applied    entity.ChunirecDatePlan
+	applied    []entity.ChunirecDateChange
 }
 
 func (s *chunirecDateRepositoryStub) Load(context.Context, repository.Executor, int) (entity.ChunirecDateSnapshot, error) {
@@ -205,20 +202,16 @@ func (s *chunirecDateRepositoryStub) Load(context.Context, repository.Executor, 
 	return s.snapshot, nil
 }
 
-func (s *chunirecDateRepositoryStub) Apply(_ context.Context, _ repository.Executor, _ int, plan entity.ChunirecDatePlan) error {
+func (s *chunirecDateRepositoryStub) Apply(_ context.Context, _ repository.Executor, _ int, changes []entity.ChunirecDateChange) error {
 	s.applyCalls++
-	s.applied = plan
-	s.snapshot.InitialSyncAt = plan.InitialSyncAt
-	// 実装と同じく、追加した履歴を以後のスナップショットに含める。
-	s.snapshot.Records = append([]entity.ChunirecDateStored(nil), s.snapshot.Records...)
-	for _, history := range plan.Histories {
-		s.snapshot.Records = append(s.snapshot.Records, entity.ChunirecDateStored{
-			ChartID: history.ChartID, Worldsend: history.Worldsend, History: true, Score: history.Score,
-			ClearLamp: history.ClearLamp, ComboLamp: history.ComboLamp, FullChain: history.FullChain, UpdatedAt: history.UpdatedAt,
-		})
+	s.applied = append([]entity.ChunirecDateChange(nil), changes...)
+	if len(changes) == 0 {
+		return nil
 	}
+	snapshotInitial := changes[0].Before
+	s.snapshot.InitialSyncAt = &snapshotInitial
 	for i := range s.snapshot.Records {
-		for _, change := range plan.Changes {
+		for _, change := range changes {
 			if s.snapshot.Records[i].ChartID == change.ChartID && s.snapshot.Records[i].Worldsend == change.Worldsend && s.snapshot.Records[i].UpdatedAt.Equal(change.Before) {
 				s.snapshot.Records[i].UpdatedAt = change.After
 			}

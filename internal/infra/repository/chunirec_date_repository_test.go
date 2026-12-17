@@ -11,13 +11,13 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-func TestChunirecDateRepositoryMySQL_LoadApply_通常譜面とWORLDSEENDの現行履歴を補正し履歴を追加してマーカーを保存する(t *testing.T) {
+func TestChunirecDateRepositoryMySQL_LoadApply_通常譜面とWORLDSEENDの現行履歴を補正してマーカーを保存する(t *testing.T) {
 	ctx := context.Background()
 	db := mysqltest.NewDatabase(t, "")
 	const playerID = 77
 	seedPlayers(t, db, playerID)
-	seedCharts(t, db, 101, 102, 103)
-	seedWorldsendCharts(t, db, 201, 202, 203)
+	seedCharts(t, db, 101, 102)
+	seedWorldsendCharts(t, db, 201, 202)
 
 	initial := time.Date(2026, 6, 22, 7, 5, 13, 0, time.UTC)
 	updates := map[int]time.Time{
@@ -77,11 +77,7 @@ func TestChunirecDateRepositoryMySQL_LoadApply_通常譜面とWORLDSEENDの現�
 			Before: initial, After: updates[row.chartID],
 		})
 	}
-	histories := []entity.ChunirecDateHistory{
-		{ChartID: 103, Score: 1000000, ClearLamp: "CLEAR", ComboLamp: "FULL COMBO", FullChain: "FULL CHAIN GOLD", UpdatedAt: initial.Add(-120 * time.Hour)},
-		{ChartID: 203, Worldsend: true, Score: 990000, ClearLamp: "FAILED", ComboLamp: "NONE", FullChain: "NONE", UpdatedAt: initial.Add(-144 * time.Hour)},
-	}
-	require.NoError(t, repo.Apply(ctx, db, playerID, entity.ChunirecDatePlan{InitialSyncAt: &initial, Changes: changes, Histories: histories}))
+	require.NoError(t, repo.Apply(ctx, db, playerID, changes))
 
 	snapshot, err = repo.Load(ctx, db, playerID)
 	require.NoError(t, err)
@@ -96,21 +92,11 @@ func TestChunirecDateRepositoryMySQL_LoadApply_通常譜面とWORLDSEENDの現�
 		201: {worldsend: true, history: false},
 		202: {worldsend: true, history: true},
 	}
-	inserted := make([]entity.ChunirecDateStored, 0, len(histories))
 	for _, row := range snapshot.Records {
-		if row.ChartID == 103 || row.ChartID == 203 {
-			inserted = append(inserted, row)
-			continue
-		}
 		assert.Equal(t, updates[row.ChartID], row.UpdatedAt)
 		assert.Equal(t, expectedKinds[row.ChartID].worldsend, row.Worldsend)
 		assert.Equal(t, expectedKinds[row.ChartID].history, row.History)
 	}
-
-	assert.ElementsMatch(t, []entity.ChunirecDateStored{
-		{ChartID: 103, History: true, Score: 1000000, ClearLamp: "CLEAR", ComboLamp: "FULL COMBO", FullChain: "FULL CHAIN GOLD", UpdatedAt: histories[0].UpdatedAt},
-		{ChartID: 203, Worldsend: true, History: true, Score: 990000, ClearLamp: "FAILED", ComboLamp: "NONE", FullChain: "NONE", UpdatedAt: histories[1].UpdatedAt},
-	}, inserted)
 
 	var marker struct {
 		InitialSyncAt time.Time `db:"initial_sync_at"`
