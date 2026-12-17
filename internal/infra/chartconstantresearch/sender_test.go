@@ -16,7 +16,7 @@ import (
 func TestNewSender_Timeout(t *testing.T) {
 	s, ok := NewSender("https://example.com", "token").(*sender)
 	require.True(t, ok)
-	assert.Equal(t, 15*time.Second, s.client.Timeout)
+	assert.Equal(t, 60*time.Second, s.client.Timeout)
 }
 
 func TestSender_Send(t *testing.T) {
