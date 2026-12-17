@@ -251,7 +251,7 @@ const (
 	OpenAIModerationRequestTimeout = 5 * time.Second
 	// ChartConstantResearchRequestTimeout は譜面定数調査サイトへの送信1回あたりの上限時間です。
 	// バックグラウンド送信のゴルーチンが滞留しないよう上限を設けます。
-	ChartConstantResearchRequestTimeout = 15 * time.Second
+	ChartConstantResearchRequestTimeout = 60 * time.Second
 	// XAccountSyncRateLimitRequests は X アカウント情報の取得し直しを許す回数です。
 	// ログインや連携の直後にだけ呼ばれるため、X 側の回数制限に触れない程度に絞ります。
 	XAccountSyncRateLimitRequests = 10
