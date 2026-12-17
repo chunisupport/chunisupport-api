@@ -2,6 +2,7 @@ package api_internal
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 
@@ -150,8 +151,9 @@ func (h *ProfileHandler) ChangeFirebaseAccount(c *echo.Context) error {
 // 禁止語・使用済み・バリデーションなどの想定内クライアントエラー（4xx系）は
 // Error通知の対象にしないためInfoに落とし、想定外のサーバーエラー（5xx系）のみErrorとします。
 // 4xx系の詳細は共通エラーハンドラー側でもWarnログとして記録されます。
+// クライアント切断は内部エラーに変換されていてもサーバー障害ではなく、共通エラーハンドラーも499として扱うため、Errorにしません。
 func logProfileUpdateFailure(ctx context.Context, message string, userID int, apiErr *apierror.APIError) {
-	if apiErr.HTTPStatus >= http.StatusInternalServerError {
+	if apiErr.HTTPStatus >= http.StatusInternalServerError && !errors.Is(apiErr, context.Canceled) {
 		slog.ErrorContext(ctx, message, "user_id", userID, "code", apiErr.Code, "error", apiErr.Internal)
 		return
 	}

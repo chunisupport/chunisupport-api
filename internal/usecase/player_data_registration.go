@@ -78,6 +78,10 @@ func (us *playerDataUsecase) Register(ctx context.Context, user *entity.User, pa
 	if user == nil {
 		return nil, errors.New("invalid request: user is nil")
 	}
+	// 名前や日時の検証で payload のフィールドを参照するため、validatePlayerDataPayload より先に nil を弾きます。
+	if payload == nil {
+		return nil, &PlayerDataValidationError{Field: "payload", Message: "payload cannot be nil"}
+	}
 
 	nameVO, err := playername.NewPlayerName(payload.Name)
 	if err != nil {
