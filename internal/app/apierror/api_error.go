@@ -97,8 +97,6 @@ var (
 	ErrDataTransferUnresolvedReference = New(CodeDataTransferUnresolvedReference, http.StatusBadRequest)
 	ErrDataTransferDestinationNotEmpty = New(CodeDataTransferDestinationNotEmpty, http.StatusConflict)
 
-	ErrChunirecScoreHigher = New(CodeChunirecScoreHigher, http.StatusConflict)
-
 	// 楽曲・譜面関連エラー
 	ErrSongNotFound                      = New(CodeSongNotFound, http.StatusNotFound)
 	ErrChartNotFound                     = New(CodeChartNotFound, http.StatusNotFound)

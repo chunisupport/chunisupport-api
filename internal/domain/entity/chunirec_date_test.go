@@ -4,6 +4,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/chunisupport/chunisupport-api/internal/domain/constants"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -113,72 +114,146 @@ func TestPlanChunirecDatesKeepsConfirmedInitialSync(t *testing.T) {
 	assert.Equal(t, 1, got.Changes[0].ChartID)
 }
 
-func TestPlanChunirecDatesCountsHigherScores(t *testing.T) {
+func TestPlanChunirecDatesPlansHistories(t *testing.T) {
 	initial := time.Date(2026, 6, 22, 7, 5, 13, 0, time.UTC)
 	before := initial.Add(-time.Hour)
+	older := initial.Add(-2 * time.Hour)
 	after := initial.Add(time.Hour)
-	higher := ChunirecDateRecord{Title: "曲1", Difficulty: "MASTER", Score: 1000001, UpdatedAt: before}
-	synced := []ChunirecDateStored{{ChartID: 1, Score: 1000000, UpdatedAt: initial}}
+	current := ChunirecDateStored{ChartID: 1, Score: 1005000, ClearLamp: "CLEAR", ComboLamp: "FULL COMBO", FullChain: "FULL CHAIN PLATINUM", UpdatedAt: initial}
+	lower := ChunirecDateRecord{Title: "曲1", Difficulty: "MASTER", Score: 1000000, Clear: true, FullCombo: true, FullChain: true, UpdatedAt: before}
+	inserted := ChunirecDateHistory{
+		ChartID: 1, ID: "one", Title: "曲1", Difficulty: "MASTER",
+		Score: 1000000, ClearLamp: "CLEAR", ComboLamp: "FULL COMBO", FullChain: "FULL CHAIN GOLD", UpdatedAt: before,
+	}
+	fullHistories := make([]ChunirecDateStored, 0, constants.MaxScoreHistoryEntriesPerChart+1)
+	for i := range constants.MaxScoreHistoryEntriesPerChart {
+		fullHistories = append(fullHistories, ChunirecDateStored{ChartID: 1, History: true, Score: 1004000 + i, ClearLamp: "CLEAR", ComboLamp: "FULL COMBO", FullChain: "FULL CHAIN GOLD", UpdatedAt: initial.Add(time.Duration(i+1) * time.Second)})
+	}
+	fullHistories = append(fullHistories, current)
+	with := func(change func(*ChunirecDateRecord)) []ChunirecDateRecord {
+		record := lower
+		change(&record)
+		return []ChunirecDateRecord{record}
+	}
 	tests := []struct {
 		name string
 		// Given: 自分の記録と chunirec の記録
 		records []ChunirecDateStored
 		source  []ChunirecDateRecord
-		// Then: 自分の最高スコアを上回る件数
-		expected int
+		// Then: 追加する履歴
+		expected []ChunirecDateHistory
 	}{
 		{
-			name:     "自分の最高スコアを上回る記録を数える",
-			records:  synced,
-			source:   []ChunirecDateRecord{higher},
-			expected: 1,
+			name:     "最古の記録より古く成績が低いchunirecの記録を履歴として追加する",
+			records:  []ChunirecDateStored{current},
+			source:   []ChunirecDateRecord{lower},
+			expected: []ChunirecDateHistory{inserted},
 		},
 		{
-			name:     "初回同期より後の日時の記録も比べる",
-			records:  synced,
-			source:   []ChunirecDateRecord{{Title: "曲1", Difficulty: "MASTER", Score: 1000001, UpdatedAt: after}},
-			expected: 1,
+			name:    "chunirecのランプがなければFAILED・NONEで追加する",
+			records: []ChunirecDateStored{current},
+			source: with(func(r *ChunirecDateRecord) {
+				r.Clear, r.FullCombo, r.FullChain = false, false, false
+			}),
+			expected: []ChunirecDateHistory{{
+				ChartID: 1, ID: "one", Title: "曲1", Difficulty: "MASTER",
+				Score: 1000000, ClearLamp: "FAILED", ComboLamp: "NONE", FullChain: "NONE", UpdatedAt: before,
+			}},
 		},
 		{
-			name:     "日時不明の記録も比べる",
-			records:  synced,
-			source:   []ChunirecDateRecord{{Title: "曲1", Difficulty: "MASTER", Score: 1000001, UpdatedAt: time.Unix(0, 0)}},
-			expected: 1,
+			name:    "ALL JUSTICEはALL JUSTICEとして追加する",
+			records: []ChunirecDateStored{{ChartID: 1, Score: 1009000, ClearLamp: "CLEAR", ComboLamp: "ALL JUSTICE", FullChain: "NONE", UpdatedAt: initial}},
+			source: with(func(r *ChunirecDateRecord) {
+				r.AllJustice, r.FullChain = true, false
+			}),
+			expected: []ChunirecDateHistory{{
+				ChartID: 1, ID: "one", Title: "曲1", Difficulty: "MASTER",
+				Score: 1000000, ClearLamp: "CLEAR", ComboLamp: "ALL JUSTICE", FullChain: "NONE", UpdatedAt: before,
+			}},
 		},
 		{
-			name:     "自分の最高スコアと同じ記録は数えない",
-			records:  []ChunirecDateStored{{ChartID: 1, Score: 1000001, UpdatedAt: initial}},
-			source:   []ChunirecDateRecord{higher},
-			expected: 0,
+			name:     "最古の記録と成績が同じなら追加しない",
+			records:  []ChunirecDateStored{{ChartID: 1, Score: 1000000, ClearLamp: "CLEAR", ComboLamp: "FULL COMBO", FullChain: "FULL CHAIN GOLD", UpdatedAt: after}},
+			source:   []ChunirecDateRecord{lower},
+			expected: []ChunirecDateHistory{},
 		},
 		{
-			name:     "初回同期より後に伸ばしたスコアも最高スコアに含める",
-			records:  []ChunirecDateStored{{ChartID: 1, History: true, Score: 1000000, UpdatedAt: initial}, {ChartID: 1, Score: 1000002, UpdatedAt: after}},
-			source:   []ChunirecDateRecord{higher},
-			expected: 0,
+			name:     "スコアが最古の記録を上回るなら追加しない",
+			records:  []ChunirecDateStored{current},
+			source:   with(func(r *ChunirecDateRecord) { r.Score = 1005001 }),
+			expected: []ChunirecDateHistory{},
 		},
 		{
-			name:     "現行レコードより高いスコア履歴も最高スコアに含める",
-			records:  []ChunirecDateStored{{ChartID: 1, History: true, Score: 1000002, UpdatedAt: before}, {ChartID: 1, Score: 1000000, UpdatedAt: initial}},
-			source:   []ChunirecDateRecord{higher},
-			expected: 0,
+			name:     "クリアが最古の記録を上回るなら追加しない",
+			records:  []ChunirecDateStored{{ChartID: 1, Score: 1005000, ClearLamp: "FAILED", ComboLamp: "FULL COMBO", FullChain: "FULL CHAIN GOLD", UpdatedAt: initial}},
+			source:   []ChunirecDateRecord{lower},
+			expected: []ChunirecDateHistory{},
 		},
 		{
-			name:     "日時不明の自分の行も最高スコアに含める",
-			records:  []ChunirecDateStored{{ChartID: 1, History: true, Score: 1000000, UpdatedAt: initial}, {ChartID: 1, Score: 1000002, UpdatedAt: time.Unix(0, 0)}},
-			source:   []ChunirecDateRecord{higher},
-			expected: 0,
+			name:     "コンボランプが最古の記録を上回るなら追加しない",
+			records:  []ChunirecDateStored{{ChartID: 1, Score: 1005000, ClearLamp: "CLEAR", ComboLamp: "FULL COMBO", FullChain: "FULL CHAIN GOLD", UpdatedAt: initial}},
+			source:   with(func(r *ChunirecDateRecord) { r.AllJustice = true }),
+			expected: []ChunirecDateHistory{},
 		},
 		{
-			name:     "自分の記録がない譜面は比べない",
-			source:   []ChunirecDateRecord{higher},
-			expected: 0,
+			name:     "最古の記録にFULL CHAINがなければ追加しない",
+			records:  []ChunirecDateStored{{ChartID: 1, Score: 1005000, ClearLamp: "CLEAR", ComboLamp: "FULL COMBO", FullChain: "NONE", UpdatedAt: initial}},
+			source:   []ChunirecDateRecord{lower},
+			expected: []ChunirecDateHistory{},
 		},
 		{
-			name:     "照合先が一意でない譜面は数えない",
-			records:  synced,
-			source:   []ChunirecDateRecord{higher, higher},
-			expected: 0,
+			name:     "chunirecの日時が最古の記録以降なら追加しない",
+			records:  []ChunirecDateStored{{ChartID: 1, History: true, Score: 990000, ClearLamp: "CLEAR", ComboLamp: "NONE", FullChain: "NONE", UpdatedAt: older}, current},
+			source:   []ChunirecDateRecord{lower},
+			expected: []ChunirecDateHistory{},
+		},
+		{
+			name:     "chunirecの日時が初回同期以降なら追加しない",
+			records:  []ChunirecDateStored{{ChartID: 1, Score: 1005000, ClearLamp: "CLEAR", ComboLamp: "FULL COMBO", FullChain: "FULL CHAIN GOLD", UpdatedAt: after.Add(time.Hour)}},
+			source:   with(func(r *ChunirecDateRecord) { r.UpdatedAt = after }),
+			expected: []ChunirecDateHistory{},
+		},
+		{
+			name:     "chunirecの日時が不明なら追加しない",
+			records:  []ChunirecDateStored{current},
+			source:   with(func(r *ChunirecDateRecord) { r.UpdatedAt = time.Unix(0, 0) }),
+			expected: []ChunirecDateHistory{},
+		},
+		{
+			name:     "現行レコードがない譜面には追加しない",
+			records:  []ChunirecDateStored{{ChartID: 1, History: true, Score: 1005000, ClearLamp: "CLEAR", ComboLamp: "FULL COMBO", FullChain: "FULL CHAIN GOLD", UpdatedAt: initial}},
+			source:   []ChunirecDateRecord{lower},
+			expected: []ChunirecDateHistory{},
+		},
+		{
+			name:     "日時不明の自分の行がある譜面には追加しない",
+			records:  []ChunirecDateStored{{ChartID: 1, History: true, Score: 990000, ClearLamp: "CLEAR", ComboLamp: "NONE", FullChain: "NONE", UpdatedAt: time.Unix(0, 0)}, current},
+			source:   []ChunirecDateRecord{lower},
+			expected: []ChunirecDateHistory{},
+		},
+		{
+			name:     "履歴が上限に達した譜面には追加しない",
+			records:  fullHistories,
+			source:   []ChunirecDateRecord{lower},
+			expected: []ChunirecDateHistory{},
+		},
+		{
+			name:     "移行で扱えないランプの組み合わせになる記録は追加しない",
+			records:  []ChunirecDateStored{current},
+			source:   with(func(r *ChunirecDateRecord) { r.FullCombo = false }),
+			expected: []ChunirecDateHistory{},
+		},
+		{
+			name:     "照合先が一意でない譜面には追加しない",
+			records:  []ChunirecDateStored{current},
+			source:   []ChunirecDateRecord{lower, lower},
+			expected: []ChunirecDateHistory{},
+		},
+		{
+			name:     "追加済みの履歴と同じ記録は再び追加しない",
+			records:  []ChunirecDateStored{{ChartID: 1, History: true, Score: 1000000, ClearLamp: "CLEAR", ComboLamp: "FULL COMBO", FullChain: "FULL CHAIN GOLD", UpdatedAt: before}, current},
+			source:   []ChunirecDateRecord{lower},
+			expected: []ChunirecDateHistory{},
 		},
 	}
 
@@ -195,7 +270,8 @@ func TestPlanChunirecDatesCountsHigherScores(t *testing.T) {
 			got := PlanChunirecDates(snapshot, tt.source, 1)
 
 			// Then
-			assert.Equal(t, tt.expected, got.HigherScoreCount)
+			assert.Equal(t, tt.expected, got.Histories)
+			assert.Empty(t, got.Changes)
 		})
 	}
 }

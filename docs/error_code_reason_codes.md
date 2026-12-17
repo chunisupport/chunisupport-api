@@ -48,7 +48,6 @@
 | `data_transfer_invalid_data` | 移行データの値域、件数、重複、順序が不正 |
 | `data_transfer_unresolved_reference` | 移行先マスターへ参照を解決できない |
 | `data_transfer_destination_not_empty` | 移行先アカウントに移行対象データが存在する |
-| `chunirec_score_higher` | 記録日時補正で取得したchunirecの記録に、自分の最高スコアを上回るものがある |
 | `validation_failed` | バリデーション失敗 |
 | `resource_not_found` | リソース未検出 |
 | `conflict` | 競合 |

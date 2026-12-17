@@ -32,11 +32,24 @@ type chunirecDateChangeDTO struct {
 	After      time.Time `json:"after"`
 }
 
+type chunirecDateHistoryDTO struct {
+	ID         string    `json:"id"`
+	Title      string    `json:"title"`
+	Difficulty string    `json:"difficulty"`
+	Attribute  string    `json:"attribute,omitempty"`
+	Score      int       `json:"score"`
+	ClearLamp  string    `json:"clear_lamp"`
+	ComboLamp  string    `json:"combo_lamp"`
+	FullChain  string    `json:"full_chain"`
+	UpdatedAt  time.Time `json:"updated_at"`
+}
+
 type chunirecDatePreviewDTO struct {
-	InitialSyncAt    *time.Time              `json:"initial_sync_at"`
-	PreviewID        string                  `json:"preview_id"`
-	Changes          []chunirecDateChangeDTO `json:"changes"`
-	UnknownDateCount int                     `json:"unknown_date_count"`
+	InitialSyncAt    *time.Time               `json:"initial_sync_at"`
+	PreviewID        string                   `json:"preview_id"`
+	Changes          []chunirecDateChangeDTO  `json:"changes"`
+	Histories        []chunirecDateHistoryDTO `json:"histories"`
+	UnknownDateCount int                      `json:"unknown_date_count"`
 }
 
 func (h *ChunirecDateHandler) Preview(c *echo.Context) error {
@@ -62,9 +75,16 @@ func (h *ChunirecDateHandler) Preview(c *echo.Context) error {
 			Score: row.Score, Before: row.Before, After: row.After,
 		})
 	}
+	histories := make([]chunirecDateHistoryDTO, 0, len(preview.Histories))
+	for _, row := range preview.Histories {
+		histories = append(histories, chunirecDateHistoryDTO{
+			ID: row.ID, Title: row.Title, Difficulty: row.Difficulty, Attribute: row.Attribute, Score: row.Score,
+			ClearLamp: row.ClearLamp, ComboLamp: row.ComboLamp, FullChain: row.FullChain, UpdatedAt: row.UpdatedAt,
+		})
+	}
 	c.Response().Header().Set(echo.HeaderCacheControl, "no-store")
 	return c.JSON(http.StatusOK, chunirecDatePreviewDTO{
-		InitialSyncAt: preview.InitialSyncAt, PreviewID: preview.ID, Changes: changes, UnknownDateCount: preview.UnknownDateCount,
+		InitialSyncAt: preview.InitialSyncAt, PreviewID: preview.ID, Changes: changes, Histories: histories, UnknownDateCount: preview.UnknownDateCount,
 	})
 }
 
@@ -80,14 +100,15 @@ func (h *ChunirecDateHandler) Apply(c *echo.Context) error {
 	if err := apphandler.BindStrictJSON(c, &req); err != nil {
 		return apierror.ErrBadRequest.WithInternal(err)
 	}
-	updated, err := h.usecase.Apply(c.Request().Context(), user.ID, req.Token, req.PreviewID)
+	applied, err := h.usecase.Apply(c.Request().Context(), user.ID, req.Token, req.PreviewID)
 	if err != nil {
 		return mapChunirecDateError(c, err)
 	}
 	c.Response().Header().Set(echo.HeaderCacheControl, "no-store")
 	return c.JSON(http.StatusOK, struct {
-		Updated int `json:"updated"`
-	}{Updated: updated})
+		Updated  int `json:"updated"`
+		Inserted int `json:"inserted"`
+	}{Updated: len(applied.Changes), Inserted: len(applied.Histories)})
 }
 
 // retryAfterSeconds は Retry-After に返す秒数を、切り上げて最小1秒で求める。
@@ -104,8 +125,6 @@ func mapChunirecDateError(c *echo.Context, err error) error {
 		return apierror.ErrTooManyRequests.WithInternal(err)
 	case errors.Is(err, entity.ErrChunirecDateToken):
 		return apierror.ErrBadRequest.WithInternal(err)
-	case errors.Is(err, usecase.ErrChunirecDateScoreHigher):
-		return apierror.ErrChunirecScoreHigher.WithInternal(err)
 	case errors.Is(err, usecase.ErrChunirecDatePlayer):
 		return apierror.ErrPlayerNotLinked.WithInternal(err)
 	case errors.Is(err, usecase.ErrChunirecDatePreview):
