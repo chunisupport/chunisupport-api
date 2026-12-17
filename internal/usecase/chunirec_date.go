@@ -48,15 +48,18 @@ func (u *ChunirecDateUsecase) Preview(ctx context.Context, userID int, token str
 	return u.run(ctx, userID, token, "")
 }
 
-// Apply はプレビューと同じ計画を適用し、適用した計画を返す。
-func (u *ChunirecDateUsecase) Apply(ctx context.Context, userID int, token, previewID string) (ChunirecDatePreview, error) {
+func (u *ChunirecDateUsecase) Apply(ctx context.Context, userID int, token, previewID string) (int, error) {
 	if len(previewID) != hex.EncodedLen(sha256.Size) {
-		return ChunirecDatePreview{}, ErrChunirecDatePreview
+		return 0, ErrChunirecDatePreview
 	}
-	return u.run(ctx, userID, token, previewID)
+	result, err := u.run(ctx, userID, token, previewID)
+	if err != nil {
+		return 0, err
+	}
+	return len(result.Changes), nil
 }
 
-// run は利用者本人の chunirec API トークンで記録を取得し、初回同期時の日時補正と履歴の追加を計画または適用する。
+// run は利用者本人の chunirec API トークンで記録を取得し、初回同期時の日時補正を計画または適用する。
 // 利用者が自分で発行したトークンを使うため、取得した記録は本人のものとして扱い、本人確認はしない。
 func (u *ChunirecDateUsecase) run(ctx context.Context, userID int, token, expectedID string) (ChunirecDatePreview, error) {
 	token = strings.TrimSpace(token)
@@ -99,11 +102,10 @@ func (u *ChunirecDateUsecase) run(ctx context.Context, userID int, token, expect
 		if expectedID == "" {
 			return nil
 		}
-		empty := len(result.Changes) == 0 && len(result.Histories) == 0
-		if empty || !hmac.Equal([]byte(expectedID), []byte(result.ID)) {
+		if len(result.Changes) == 0 || !hmac.Equal([]byte(expectedID), []byte(result.ID)) {
 			return ErrChunirecDatePreview
 		}
-		return u.records.Apply(ctx, tx, player.ID, result.ChunirecDatePlan)
+		return u.records.Apply(ctx, tx, player.ID, result.Changes)
 	})
 	return result, err
 }
