@@ -220,7 +220,7 @@ const (
 	DataTransferFormat                    = "chunisupport-user-transfer"
 	DataTransferSchemaVersion             = 4
 	DataTransferMinSupportedSchemaVersion = 1
-	DataTransferHMACSecretMinBytes        = 32
+	HMACSecretMinBytes                    = 32
 	DataTransferEnvelopeMaxBytes          = 32 * 1024 * 1024
 	DataTransferCompressedPayloadMaxBytes = 24 * 1024 * 1024
 	DataTransferPayloadMaxBytes           = 128 * 1024 * 1024

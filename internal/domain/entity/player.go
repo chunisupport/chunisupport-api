@@ -1,11 +1,16 @@
 package entity
 
 import (
+	"errors"
 	"time"
 
+	"github.com/chunisupport/chunisupport-api/internal/domain/vo/friendcodehash"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/masterfingerprint"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/playername"
 )
+
+// ErrPlayerAccountMismatch は保存済みと異なるCHUNITHMアカウントのデータを登録しようとした場合に返されます。
+var ErrPlayerAccountMismatch = errors.New("player account mismatch")
 
 // Player はプレイヤーのエンティティを表します。
 // 称号情報は player_honors テーブルで管理されるため、このエンティティには含まれません。
@@ -31,6 +36,7 @@ type Player struct {
 	CreatedAt                     time.Time                      // 作成日時
 	UpdatedAt                     time.Time                      // 更新日時
 	RecalculatedMasterFingerprint *masterfingerprint.Fingerprint // 直近の再計算に使ったマスタと計算ロジックのフィンガープリント（nilは次回の再計算バッチで再計算が必要）
+	FriendCodeHash                *friendcodehash.Hash           // 登録元CHUNITHMアカウントを識別するフレンドコード由来のハッシュ（nilは未記録）
 	metricHistoryToAppend         *PlayerMetricHistoryEntry      // 今回の集約保存で追記する公式指標履歴
 }
 
@@ -137,4 +143,17 @@ func (p *Player) ChangeOverpower(value, percent *float64) {
 // ChangeCalculatedRatings と ChangeOverpower は記録を無効にするため、再計算バッチはそれらの後に呼び出します。
 func (p *Player) MarkRecalculated(fingerprint masterfingerprint.Fingerprint) {
 	p.RecalculatedMasterFingerprint = &fingerprint
+}
+
+// VerifyOrSetFriendCodeHash は登録元のCHUNITHMアカウントが保存済みのものと同じかを確かめます。
+// 未記録なら最初の登録元として記録し、記録済みで一致しない場合は別アカウントのデータとして ErrPlayerAccountMismatch を返します。
+func (p *Player) VerifyOrSetFriendCodeHash(hash friendcodehash.Hash) error {
+	if p.FriendCodeHash == nil {
+		p.FriendCodeHash = &hash
+		return nil
+	}
+	if !p.FriendCodeHash.Equal(hash) {
+		return ErrPlayerAccountMismatch
+	}
+	return nil
 }

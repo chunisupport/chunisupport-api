@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
+	"github.com/chunisupport/chunisupport-api/internal/domain/vo/friendcodehash"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/masterfingerprint"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/playername"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/teamcode"
@@ -33,6 +34,7 @@ type PlayerModel struct {
 	CreatedAt                     time.Time                      `db:"created_at"`
 	UpdatedAt                     time.Time                      `db:"updated_at"`
 	RecalculatedMasterFingerprint *masterfingerprint.Fingerprint `db:"recalculated_master_fingerprint"`
+	FriendCodeHash                *friendcodehash.Hash           `db:"friend_code_hash"`
 }
 
 func (m *PlayerModel) ToEntity() (*entity.Player, error) {
@@ -67,6 +69,7 @@ func (m *PlayerModel) ToEntity() (*entity.Player, error) {
 		CreatedAt:                     m.CreatedAt,
 		UpdatedAt:                     m.UpdatedAt,
 		RecalculatedMasterFingerprint: m.RecalculatedMasterFingerprint,
+		FriendCodeHash:                m.FriendCodeHash,
 	}, nil
 }
 
@@ -125,5 +128,6 @@ func FromPlayerEntity(e *entity.Player) *PlayerModel {
 		CreatedAt:                     e.CreatedAt,
 		UpdatedAt:                     e.UpdatedAt,
 		RecalculatedMasterFingerprint: e.RecalculatedMasterFingerprint,
+		FriendCodeHash:                e.FriendCodeHash,
 	}
 }

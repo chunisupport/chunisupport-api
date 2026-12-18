@@ -2469,7 +2469,7 @@ curl -X POST \
 | `scores.course` | array | | コーススコア配列。省略時は空配列として扱う |
 | `score_history` | array | ✓ | 直近のプレイ履歴。新しい順で1〜50件 |
 | `updated_at` | string | ✓ | 更新日時 (ISO8601) |
-| `research_player_id` | string | | 譜面定数調査用ID。ブックマークレットがブラウザー内でフレンドコードから作るSHA-256の16進表記（小文字64文字）。プレイヤーデータとしては保存せず、[譜面定数調査サイトへの送信](#譜面定数調査サイトへの送信)にだけ使います（`POST /internal/player-data/temp` では本文ごと一時データに含まれ、commit または有効期限切れで消えます）。形式が違う場合は送信しないだけでエラーにしません |
+| `research_player_id` | string | | 譜面定数調査用ID。ブックマークレットがブラウザー内でフレンドコードから作るSHA-256の16進表記（小文字64文字）。値そのものはプレイヤーデータとして保存せず、[譜面定数調査サイトへの送信](#譜面定数調査サイトへの送信)と[CHUNITHMアカウントの切り替え検知](#chunithmアカウントの切り替え検知)にだけ使います（`POST /internal/player-data/temp` では本文ごと一時データに含まれ、commit または有効期限切れで消えます）。切り替え検知のため、サーバーの秘密鍵でHMAC-SHA256した不可逆なハッシュだけを保存します。省略時や形式が違う場合は、送信と切り替え検知を行わないだけでエラーにしません |
 
 `rating`、`overpower.value`、`overpower.percentage`は常にセットかつ小数第2位までの値として必要です。いずれかの省略・`null`・小数第3位以下を含む値は`422 validation_failed`となり、既存の公式値を更新しません。`overpower.percentage`は0以上100以下です。既存の`data_collected_at`より古い`updated_at`、同一`updated_at`で異なる公式指標を送信した場合、または同一`updated_at`で保存済み本文と異なる本文を送信した場合は`409 conflict`となり、現在値と履歴の時系列を維持します。同一`updated_at`の再送は、本文のSHA-256ハッシュも一致する場合のみ冪等な入力として受け付けます。
 
@@ -2492,6 +2492,16 @@ curl -X POST \
 通常譜面または WORLD'S END 譜面が新規登録または成績更新される際、同じ譜面に一意に照合できた `is_new: true` かつスコア一致の履歴があり、その `played_at` が `TIMESTAMP` の有効範囲内かつリクエストの `updated_at` 以下（既存レコード更新時は前回 `updated_at` より新しい場合）であれば、その最新の `played_at` をレコードの `updated_at` に採用します。条件を満たさない場合は従来どおりリクエストの `updated_at` を使用します。成績変化のない既存レコードの `updated_at` は更新しません。
 
 `score_history` の欠落、`null`、空配列、51件以上、または不正な項目を含む配列は `422 validation_failed` となります。履歴の保存に失敗したときはスコアを含めて登録全体をロールバックします。直近のプレイ履歴はユーザーデータ移行の対象外です。
+
+#### CHUNITHMアカウントの切り替え検知
+
+別のCHUNITHMアカウントのデータで既存のプレイヤーデータを上書きしないよう、`research_player_id` から登録元のアカウントを照合します。
+
+- `research_player_id` が小文字16進64文字の場合だけ、`HMAC-SHA256(サーバーの秘密鍵, "player-friend-code:v1:" + research_player_id)` を小文字16進64文字で求めます。フレンドコードと `research_player_id` そのものは保存しません
+- プレイヤーにハッシュが記録されていなければ（新規プレイヤーを含む）、そのハッシュを記録して登録します
+- 記録済みのハッシュと一致すれば登録します。一致しない場合は `409 player_account_mismatch` を返し、登録全体をロールバックします。この場合は譜面定数調査サイトへも送信しません。記録済みのハッシュを置き換えるオプションはありません
+- `research_player_id` がない、または形式が違う場合は照合せず、記録済みのハッシュもそのまま維持します（古いブックマークレットとの互換のため）
+- `POST /internal/player-data/commit` と `POST /internal/me/register-data` のどちらの登録でも照合します。記録したハッシュはユーザーデータ移行の対象外です
 
 #### 所属チーム
 
@@ -2717,6 +2727,7 @@ curl -X POST \
   - 400 Bad Request (`bad_request` / `resource_not_found`): JSON構文不備・楽曲マスタ未登録など
   - 401 Unauthorized (`missing_token` / `invalid_token`): Bearerトークン欠如または無効
   - 409 Conflict (`conflict`): 別ユーザーのプレイヤーデータと競合
+  - 409 Conflict (`player_account_mismatch`): `research_player_id` が記録済みのCHUNITHMアカウントと一致しない（[CHUNITHMアカウントの切り替え検知](#chunithmアカウントの切り替え検知)）
   - 413 Request Entity Too Large (`payload_too_large`): ボディサイズ5MiB超過
   - 422 Unprocessable Entity (`validation_failed`): バリデーションエラー（スコア範囲外など）
 
@@ -2928,7 +2939,7 @@ schema version 1の保存済み結果も取得できますが、`metric_diffs` �
 - `401 Unauthorized`: 未認証
 - `400 Bad Request`: 保存済み本文がJSONとして解釈できない（再送しても結果が変わらないため、この時点で一時データは削除されます）
 - `404 Not Found`: token期限切れ / 未存在（登録成功後、または本文を解釈できず削除された後のtokenを含む）
-- `409 Conflict`: 同じ `uploadToken` の確定処理が実行中（`conflict`）、または本人確認が必要（`confirmation_required`、上記参照）
+- `409 Conflict`: 同じ `uploadToken` の確定処理が実行中（`conflict`）、本人確認が必要（`confirmation_required`、上記参照）、または `research_player_id` が記録済みのCHUNITHMアカウントと一致しない（`player_account_mismatch`。一時データは残るが、同じ本文では再試行しても拒否される）
 - `422 Unprocessable Entity`: `uploadToken` の形式不正、プレイヤー名・日時形式・スコア整合性など `PlayerDataPayload` のバリデーション不正
 - `500 Internal Server Error`: DB保存失敗などの想定外エラー（有効期限内であれば同じ `uploadToken` で再試行できる）
 

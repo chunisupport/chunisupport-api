@@ -88,6 +88,7 @@ var (
 	ErrPlayerNotLinked             = New(CodePlayerNotLinked, http.StatusNotFound)
 	ErrPlayerNotFound              = New(CodePlayerNotFound, http.StatusNotFound)
 	ErrPlayerMetricHistoryNotFound = New(CodePlayerMetricHistoryNotFound, http.StatusNotFound)
+	ErrPlayerAccountMismatch       = New(CodePlayerAccountMismatch, http.StatusConflict)
 
 	ErrDataTransferPlayerNotFound      = New(CodeDataTransferPlayerNotFound, http.StatusBadRequest)
 	ErrDataTransferInvalidFile         = New(CodeDataTransferInvalidFile, http.StatusBadRequest)

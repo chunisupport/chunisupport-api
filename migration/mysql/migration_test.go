@@ -1142,3 +1142,22 @@ func TestAddKiwamiPossessionDown_極のプレイヤーを虹へ戻してから�
 	assert.True(t, strings.HasPrefix(downSQL, "START TRANSACTION;"))
 	assert.True(t, strings.HasSuffix(downSQL, "COMMIT;"))
 }
+
+func TestAddFriendCodeHashToPlayersUp_一意制約なしのハッシュ列を追加する(t *testing.T) {
+	// Given
+	upSQL := readNormalizedMigrationSQL(t, "000090_add_friend_code_hash_to_players.up.sql")
+	schemaSQL := readNormalizedMigrationSQL(t, "../schema_mysql.sql")
+
+	// Then
+	assert.Equal(t, "ALTER TABLE players ADD COLUMN friend_code_hash CHAR(64) CHARACTER SET ascii COLLATE ascii_bin NULL;", upSQL)
+	assert.Contains(t, schemaSQL, "`friend_code_hash` char(64) CHARACTER SET ascii COLLATE ascii_bin DEFAULT NULL,")
+	assert.NotContains(t, schemaSQL, "KEY `uq_players_friend_code_hash`")
+}
+
+func TestAddFriendCodeHashToPlayersDown_ハッシュ列を削除する(t *testing.T) {
+	// Given
+	downSQL := readNormalizedMigrationSQL(t, "000090_add_friend_code_hash_to_players.down.sql")
+
+	// Then
+	assert.Equal(t, "ALTER TABLE players DROP COLUMN friend_code_hash;", downSQL)
+}

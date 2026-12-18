@@ -169,6 +169,7 @@ func TestLoadConfig_プロフィールコメントの環境とOpenAIキー(t *te
 			t.Setenv("X_API_KEY_SECRET", "x-secret")
 			t.Setenv("OPENAI_API_KEY", tt.apiKey)
 			t.Setenv("DATA_TRANSFER_HMAC_SECRET", base64.StdEncoding.EncodeToString(bytes.Repeat([]byte("a"), 32)))
+			t.Setenv("APP_HMAC_SECRET", base64.StdEncoding.EncodeToString(bytes.Repeat([]byte("b"), 32)))
 
 			// When
 			cfg, err := LoadConfig()
@@ -182,6 +183,7 @@ func TestLoadConfig_プロフィールコメントの環境とOpenAIキー(t *te
 			require.NoError(t, err)
 			assert.Equal(t, tt.wantEnabled, cfg.FeatureFlags.Enabled(featureflag.ProfileComment))
 			assert.Equal(t, tt.wantKey, cfg.OpenAI.APIKey)
+			assert.Equal(t, bytes.Repeat([]byte("b"), 32), cfg.AppHMACSecret)
 		})
 	}
 }

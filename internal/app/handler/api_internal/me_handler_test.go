@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -23,6 +24,7 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 )
 
 // mockPlayerDataUsecase は usecase.PlayerDataUsecase のモックです。
@@ -487,4 +489,31 @@ func TestMeHandler_RegisterData(t *testing.T) {
 		assert.Error(t, err)
 		assert.Equal(t, apierror.ErrUnauthorized, err)
 	})
+}
+
+func TestMeHandler_RegisterData_登録元アカウント不一致は409のplayer_account_mismatchを返す(t *testing.T) {
+	// Given
+	e := echo.New()
+	e.Validator = app.NewCustomValidator()
+	mockUsecase := new(mockPlayerDataUsecase)
+	testUser := &entity.User{ID: 1, Username: usernametest.New(t, "testuser")}
+	mismatchErr := fmt.Errorf("player data registration failed (user_id=1, player_id=1): %w", entity.ErrPlayerAccountMismatch)
+	mockUsecase.On("Register", mock.Anything, testUser, mock.Anything, mock.Anything).Return(nil, mismatchErr)
+	h := api_internal.NewMeHandler(mockUsecase)
+	jsonData, err := json.Marshal(map[string]any{"name": "テストプレイヤー", "level": 100})
+	require.NoError(t, err)
+	req := httptest.NewRequest(http.MethodPost, "/internal/me/register-data?format=json", bytes.NewBuffer(jsonData))
+	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+	c := e.NewContext(req, httptest.NewRecorder())
+	c.Set("userEntity", testUser)
+
+	// When
+	err = h.RegisterData(c)
+
+	// Then
+	apiErr, ok := errors.AsType[*apierror.APIError](err)
+	require.True(t, ok)
+	assert.Equal(t, http.StatusConflict, apiErr.HTTPStatus)
+	assert.Equal(t, apierror.CodePlayerAccountMismatch, apiErr.Code)
+	assert.ErrorIs(t, err, entity.ErrPlayerAccountMismatch)
 }

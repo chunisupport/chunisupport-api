@@ -64,7 +64,7 @@ func (r *playerRepository) findByID(ctx context.Context, exec repository.Executo
 			overpower_value, official_overpower, official_overpower_percent,
 			data_collected_at,
 			created_at, updated_at,
-			recalculated_master_fingerprint
+			recalculated_master_fingerprint, friend_code_hash
 		FROM players
 		WHERE id = ?
 	`
@@ -90,7 +90,7 @@ func (r *playerRepository) FindByIDWithHonors(ctx context.Context, exec reposito
 			p.overpower_value, p.official_overpower, p.official_overpower_percent,
 			p.data_collected_at,
 			p.created_at, p.updated_at,
-			p.recalculated_master_fingerprint,
+			p.recalculated_master_fingerprint, p.friend_code_hash,
 			ph.slot AS honor_slot,
 			h.name AS honor_name,
 			ht.name AS honor_type_name,
@@ -168,7 +168,7 @@ func (r *playerRepository) findByUserID(ctx context.Context, exec repository.Exe
 			overpower_value, official_overpower, official_overpower_percent,
 			data_collected_at,
 			created_at, updated_at,
-			recalculated_master_fingerprint
+			recalculated_master_fingerprint, friend_code_hash
 		FROM players
 		WHERE user_id = ?
 	`
@@ -204,8 +204,8 @@ func (r *playerRepository) insert(ctx context.Context, exec repository.Executor,
 			calculated_player_rating, best_average_rating, new_average_rating,
 			class_emblem_id, class_emblem_base_id, possession_id, team_code, team_name, team_color, last_played_at,
 			overpower_value, official_overpower, official_overpower_percent, data_collected_at, created_at, updated_at,
-			recalculated_master_fingerprint
-		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+			recalculated_master_fingerprint, friend_code_hash
+		) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	`
 	teamCode, teamName, teamColor := models.PlayerTeamColumns(player.Team)
 	result, err := exec.ExecContext(ctx, query,
@@ -213,7 +213,7 @@ func (r *playerRepository) insert(ctx context.Context, exec repository.Executor,
 		player.CalculatedRating, player.BestAverageRating, player.NewAverageRating,
 		player.ClassEmblemID, player.ClassEmblemBaseID, player.PossessionID, teamCode, teamName, teamColor, player.LastPlayedAt,
 		player.OverpowerValue, player.OfficialOverpower, player.OfficialOverpowerPercent, player.DataCollectedAt, player.CreatedAt, player.UpdatedAt,
-		player.RecalculatedMasterFingerprint,
+		player.RecalculatedMasterFingerprint, player.FriendCodeHash,
 	)
 	if err != nil {
 		return err
@@ -257,7 +257,8 @@ func (r *playerRepository) update(ctx context.Context, exec repository.Executor,
 		    official_overpower_percent = ?,
 		    data_collected_at = ?,
 		    updated_at = ?,
-		    recalculated_master_fingerprint = ?
+		    recalculated_master_fingerprint = ?,
+		    friend_code_hash = ?
 		WHERE id = ?
 	`
 	teamCode, teamName, teamColor := models.PlayerTeamColumns(player.Team)
@@ -266,7 +267,7 @@ func (r *playerRepository) update(ctx context.Context, exec repository.Executor,
 		player.CalculatedRating, player.BestAverageRating, player.NewAverageRating,
 		player.ClassEmblemID, player.ClassEmblemBaseID, player.PossessionID, teamCode, teamName, teamColor, player.LastPlayedAt,
 		player.OverpowerValue, player.OfficialOverpower, player.OfficialOverpowerPercent, player.DataCollectedAt, player.UpdatedAt,
-		player.RecalculatedMasterFingerprint,
+		player.RecalculatedMasterFingerprint, player.FriendCodeHash,
 		player.ID,
 	)
 	return err

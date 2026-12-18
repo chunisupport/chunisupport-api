@@ -107,15 +107,17 @@ type Config struct {
 	TempData               TempData       `json:"temp_data"`
 	UsernamePolicy         UsernamePolicy `json:"-"`
 	DataTransferHMACSecret []byte         `json:"-"`
-	Firebase               Firebase
-	Turnstile              Turnstile
-	XAPI                   XAPI
-	OpenAI                 OpenAI
-	ChartConstantResearch  ChartConstantResearch
-	Database               Database
-	SongBatch              SongBatchConfig   `json:"-"`
-	FeatureFlags           featureflag.Flags `json:"-"`
-	loggingSet             bool
+	// AppHMACSecret はアカウント切り替え検知用ハッシュなど、アプリ内で不可逆な値を作るための汎用秘密鍵です。
+	AppHMACSecret         []byte `json:"-"`
+	Firebase              Firebase
+	Turnstile             Turnstile
+	XAPI                  XAPI
+	OpenAI                OpenAI
+	ChartConstantResearch ChartConstantResearch
+	Database              Database
+	SongBatch             SongBatchConfig   `json:"-"`
+	FeatureFlags          featureflag.Flags `json:"-"`
+	loggingSet            bool
 }
 
 func (c *Config) UnmarshalJSON(data []byte) error {
@@ -316,11 +318,17 @@ func loadConfig(loadApplicationSecrets bool, minOpenConns int) (Config, error) {
 			errors = append(errors, err.Error())
 		}
 	}
-	dataTransferSecret, err := decodeDataTransferHMACSecret(os.Getenv("DATA_TRANSFER_HMAC_SECRET"), loadApplicationSecrets)
+	dataTransferSecret, err := decodeHMACSecret("DATA_TRANSFER_HMAC_SECRET", os.Getenv("DATA_TRANSFER_HMAC_SECRET"), loadApplicationSecrets)
 	if err != nil {
 		errors = append(errors, err.Error())
 	} else {
 		config.DataTransferHMACSecret = dataTransferSecret
+	}
+	appSecret, err := decodeHMACSecret("APP_HMAC_SECRET", os.Getenv("APP_HMAC_SECRET"), loadApplicationSecrets)
+	if err != nil {
+		errors = append(errors, err.Error())
+	} else {
+		config.AppHMACSecret = appSecret
 	}
 
 	config.SongBatch = loadSongBatchConfigFromEnv()

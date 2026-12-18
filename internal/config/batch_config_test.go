@@ -58,6 +58,7 @@ func TestLoadBatchConfig_HTTPサーバー固有設定を要求しない(t *testi
 	t.Setenv("DB_PASS", "password")
 	t.Setenv("FIREBASE_CREDENTIALS_FILE", "")
 	t.Setenv("TURNSTILE_SECRET_KEY", "")
+	t.Setenv("APP_HMAC_SECRET", "")
 
 	// When
 	cfg, err := LoadBatchConfig()
@@ -67,6 +68,7 @@ func TestLoadBatchConfig_HTTPサーバー固有設定を要求しない(t *testi
 	assert.Equal(t, "chunisupport", cfg.Database.DbConfig.DbName)
 	assert.Empty(t, cfg.Firebase.CredentialsFile)
 	assert.Empty(t, cfg.Turnstile.SecretKey)
+	assert.Nil(t, cfg.AppHMACSecret)
 
 	// APIは同時にロックを3つ保持できるため、バッチで使える2接続でも足りません。
 	require.NoError(t, os.WriteFile(filepath.Join(info.ConfigDir, info.UsernameForbiddenWordsFile), []byte(`{"exact":[],"contains":[]}`), 0o600))

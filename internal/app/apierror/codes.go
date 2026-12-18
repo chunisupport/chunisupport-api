@@ -29,6 +29,7 @@ const (
 	CodePlayerNotLinked             = "player_not_linked"
 	CodePlayerNotFound              = "player_not_found"
 	CodePlayerMetricHistoryNotFound = "player_metric_history_not_found"
+	CodePlayerAccountMismatch       = "player_account_mismatch" // 保存済みと異なるCHUNITHMアカウントのデータを登録しようとした
 
 	// ユーザーデータ移行関連エラー
 	CodeDataTransferPlayerNotFound      = "data_transfer_player_not_found"
