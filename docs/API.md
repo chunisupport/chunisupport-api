@@ -2711,7 +2711,7 @@ curl -X POST \
 | `before` | object \| null | 更新前状態。`change_type=new` では `null` |
 | `after` | object | 登録後状態 |
 
-通常譜面とWORLD'S ENDの`before` / `after` は常に `score`, `clear_lamp`, `combo_lamp`, `full_chain` を含みます。コースではこれに`is_clear`を追加し、`course_class`でクラスを返します。ランプ名はマスタの `Name` を返し、`none`相当・未設定は`null`です。`slot` / `order`は保存されますが、差分判定および`changes`には含めません。同一payload内で同じ対象キーが複数回現れた場合は、最後の1件を保存・差分表示の対象にします。`changes`は`idx`を数値として昇順に並べ、同一`idx`の場合は`record_type`、`diff`の順で並びます。`idx`を数値として解釈できない値は末尾に並びます。`counts.*_actually_changed`は実際に変化した全件数で、`changes`はレスポンスサイズ抑制のため最大100件です。
+通常譜面とWORLD'S ENDの`before` / `after` は常に `score`, `clear_lamp`, `combo_lamp`, `full_chain` を含みます。コースではこれに`is_clear`を追加し、`course_class`でクラスを返します。ランプ名はマスタの `Name` を返し、`none`相当・未設定は`null`です。`slot` / `order`は保存されますが、差分判定および`changes`には含めません。同一payload内で同じ対象キーが複数回現れた場合は、最後の1件を保存・差分表示の対象にします。`changes`は`idx`を数値として昇順に並べ、同一`idx`の場合は`record_type`、`diff`（`BASIC`→`ADVANCED`→`EXPERT`→`MASTER`→`ULTIMA`→`WE`、定義外の値は末尾に文字列昇順）の順で並びます。`idx`を数値として解釈できない値は末尾に並びます。`counts.*_actually_changed`は実際に変化した全件数で、`changes`はレスポンスサイズ抑制のため最大100件です。
 
 - **主なエラー**:
   - 400 Bad Request (`bad_request` / `resource_not_found`): JSON構文不備・楽曲マスタ未登録など
