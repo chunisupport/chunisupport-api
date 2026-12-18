@@ -308,9 +308,25 @@ func comparePlayerDataRecordChange(a, b api_internal.PlayerDataRecordChange) int
 		return strings.Compare(a.RecordType, b.RecordType)
 	}
 	if a.Diff != b.Diff {
-		return strings.Compare(a.Diff, b.Diff)
+		return comparePlayerDataRecordChangeDiff(a.Diff, b.Diff)
 	}
 	return strings.Compare(a.ChangeType, b.ChangeType)
+}
+
+// comparePlayerDataRecordChangeDiff は同一楽曲内の差分を辞書順ではなく正規の難易度順で並べます。
+func comparePlayerDataRecordChangeDiff(a, b string) int {
+	aOrder, aOK := service.DifficultySortOrder(a)
+	bOrder, bOK := service.DifficultySortOrder(b)
+	if aOK != bOK {
+		if aOK {
+			return -1
+		}
+		return 1
+	}
+	if aOK && aOrder != bOrder {
+		return aOrder - bOrder
+	}
+	return strings.Compare(a, b)
 }
 
 func parseChangeIdx(idx string) (int, bool) {

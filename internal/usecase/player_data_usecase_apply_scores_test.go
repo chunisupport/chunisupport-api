@@ -1332,6 +1332,50 @@ func TestSortAndLimitRecordChanges_idx数値順で並べ最大100件に制限す
 	assert.Equal(t, "99", limited[99].Idx)
 }
 
+func TestSortAndLimitRecordChanges_同一楽曲内は難易度順で並べる(t *testing.T) {
+	tests := []struct {
+		name      string
+		input     []string
+		wantDiffs []string
+	}{
+		{
+			name:      "通常難易度は辞書順ではなくBASICからULTIMAの順で並ぶ",
+			input:     []string{"ULTIMA", "EXPERT", "ADVANCED", "MASTER", "BASIC"},
+			wantDiffs: []string{"BASIC", "ADVANCED", "EXPERT", "MASTER", "ULTIMA"},
+		},
+		{
+			name:      "定義外の難易度は既知の難易度の後ろに文字列昇順で並ぶ",
+			input:     []string{"9", "ADVANCED", "2", "BASIC", "WE"},
+			wantDiffs: []string{"BASIC", "ADVANCED", "WE", "2", "9"},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Given
+			changes := make([]api_internal.PlayerDataRecordChange, 0, len(tt.input))
+			for _, diff := range tt.input {
+				changes = append(changes, api_internal.PlayerDataRecordChange{
+					RecordType: "standard",
+					ChangeType: "updated",
+					Idx:        "10",
+					Diff:       diff,
+				})
+			}
+
+			// When
+			sorted := sortAndLimitRecordChanges(changes)
+
+			// Then
+			gotDiffs := make([]string, 0, len(sorted))
+			for _, change := range sorted {
+				gotDiffs = append(gotDiffs, change.Diff)
+			}
+			assert.Equal(t, tt.wantDiffs, gotDiffs)
+		})
+	}
+}
+
 // stubScoreHistoryRepositoryForApplyScoresTest は履歴の保存と上限整理の呼び出しを記録します。
 // BulkInsertへ渡る行の中身とPruneへ渡る譜面IDを確かめるための差し替えです。
 type stubScoreHistoryRepositoryForApplyScoresTest struct {
