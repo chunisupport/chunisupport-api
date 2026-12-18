@@ -112,7 +112,7 @@ DBの数値IDはレスポンスに含めない。`profile` のマスタ参照は
 1. `idx` の数値
 2. `idx` の文字列
 3. `record_type`
-4. `diff`
+4. `diff`（`BASIC` → `ADVANCED` → `EXPERT` → `MASTER` → `ULTIMA` → `WE` の順。定義外の値は末尾に文字列昇順）
 5. `change_type`
 
 数値として解釈できる `idx` は、解釈できない `idx` より前に並ぶ。レスポンスに含める詳細は先頭100件までである。実際の変更総数は後述の `counts.*_actually_changed` で確認する。

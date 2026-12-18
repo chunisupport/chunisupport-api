@@ -1,6 +1,8 @@
 package service
 
 import (
+	"slices"
+
 	"github.com/chunisupport/chunisupport-api/internal/domain/constants"
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 )
@@ -91,4 +93,11 @@ var difficultyNamesByID = map[int]string{
 func DifficultyNameByID(difficultyID int) (string, bool) {
 	name, ok := difficultyNamesByID[difficultyID]
 	return name, ok
+}
+
+// DifficultySortOrder は難易度名（BASIC〜ULTIMA、WE）の表示順を返します。
+// 定義外の値は ok=false を返します。
+func DifficultySortOrder(name string) (int, bool) {
+	idx := slices.Index(playerRecordStatisticsGroupNames[:], name)
+	return idx, idx >= 0
 }
