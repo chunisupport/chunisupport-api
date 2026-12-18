@@ -4,11 +4,14 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	domainrepo "github.com/chunisupport/chunisupport-api/internal/domain/repository"
+	"github.com/chunisupport/chunisupport-api/internal/domain/vo/friendcodehash"
+	"github.com/chunisupport/chunisupport-api/internal/domain/vo/friendcodehash/friendcodehashtest"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/masterfingerprint"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/playername/playernametest"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/teamcode/teamcodetest"
@@ -344,6 +347,64 @@ func TestPlayerRepository_Save_新規作成時に再計算済みフィンガー�
 	require.NoError(t, err)
 	require.NotNil(t, saved.RecalculatedMasterFingerprint)
 	assert.Equal(t, fingerprint, *saved.RecalculatedMasterFingerprint)
+}
+
+func TestPlayerRepository_Save_フレンドコードハッシュを保存して復元する(t *testing.T) {
+	hash := friendcodehashtest.New(t, strings.Repeat("c", 64))
+	tests := []struct {
+		name     string
+		expected *friendcodehash.Hash
+	}{
+		{name: "記録ありは値を復元する", expected: &hash},
+		{name: "記録なしはnilを復元する", expected: nil},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Given
+			db := setupTestDB(t)
+			seedUsers(t, db, 20)
+			seedPlayerWithHonors(t, db, 1, false)
+			_, err := db.Exec(`UPDATE players SET friend_code_hash = ? WHERE id = 1`, strings.Repeat("d", 64))
+			require.NoError(t, err)
+			repo := &playerRepository{}
+			player, err := repo.FindByID(context.Background(), db, 1)
+			require.NoError(t, err)
+			player.FriendCodeHash = tt.expected
+
+			// When
+			require.NoError(t, repo.Save(context.Background(), db, player))
+
+			// Then
+			byID, err := repo.FindByID(context.Background(), db, 1)
+			require.NoError(t, err)
+			assert.Equal(t, tt.expected, byID.FriendCodeHash)
+			byUserID, err := repo.FindByUserIDForUpdate(context.Background(), db, 20)
+			require.NoError(t, err)
+			assert.Equal(t, tt.expected, byUserID.FriendCodeHash)
+			withHonors, err := repo.FindByIDWithHonors(context.Background(), db, 1)
+			require.NoError(t, err)
+			assert.Equal(t, tt.expected, withHonors.Player.FriendCodeHash)
+		})
+	}
+}
+
+func TestPlayerRepository_Save_新規作成時にフレンドコードハッシュを保存する(t *testing.T) {
+	// Given
+	db := setupTestDB(t)
+	seedUsers(t, db, 30)
+	repo := &playerRepository{}
+	player := entity.NewPlayer(30, playernametest.New(t, "新規"))
+	hash := friendcodehashtest.New(t, strings.Repeat("e", 64))
+	require.NoError(t, player.VerifyOrSetFriendCodeHash(hash))
+
+	// When
+	require.NoError(t, repo.Save(context.Background(), db, player))
+
+	// Then
+	saved, err := repo.FindByID(context.Background(), db, player.ID)
+	require.NoError(t, err)
+	require.NotNil(t, saved.FriendCodeHash)
+	assert.Equal(t, hash, *saved.FriendCodeHash)
 }
 
 func seedPlayerWithHonors(t *testing.T, db *sqlx.DB, playerID int, withHonors bool) time.Time {

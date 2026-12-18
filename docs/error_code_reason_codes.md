@@ -1,6 +1,6 @@
 # エラーコード / 内部理由コード一覧
 
-最終更新: 2026-12-14
+最終更新: 2026-12-19
 
 ## 更新ルール
 
@@ -41,6 +41,7 @@
 | `score_history_not_found` | 指定譜面の現行スコア履歴が存在しない |
 | `score_history_unsupported_difficulty` | スコア履歴対象外のBASIC / ADVANCEDを指定 |
 | `player_metric_history_not_found` | プレイヤー未連携などにより公式RATING・公式OVER POWER・公式OP%履歴が存在しない |
+| `player_account_mismatch` | プレイヤーデータ登録時、`research_player_id` から求めたハッシュが記録済みのCHUNITHMアカウントと一致しない（409） |
 | `data_transfer_player_not_found` | 移行元にプレイヤーデータが存在しない |
 | `data_transfer_invalid_file` | 移行ファイルのJSON、Base64URL、gzip、必須項目が不正 |
 | `data_transfer_invalid_signature` | 移行ファイルのHMAC署名が一致しない |

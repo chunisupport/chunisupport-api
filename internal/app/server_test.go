@@ -21,6 +21,8 @@ import (
 
 var testDataTransferHMACSecret = []byte("0123456789abcdef0123456789abcdef")
 
+var testAppHMACSecret = []byte("fedcba9876543210fedcba9876543210")
+
 type shutdownTestDB struct {
 	closed atomic.Bool
 }
@@ -82,7 +84,7 @@ func TestNewServer_メンテナンス状態を復元できなければ起動準�
 		context.Background(),
 		context.Background(),
 		database,
-		config.Config{DataTransferHMACSecret: testDataTransferHMACSecret,
+		config.Config{DataTransferHMACSecret: testDataTransferHMACSecret, AppHMACSecret: testAppHMACSecret,
 			CORS: config.CORS{
 				AllowOrigins: []string{"https://example.com"},
 			},
@@ -113,7 +115,7 @@ func TestNewServer_起動期限が切れていたらメンテナンス状態を�
 		startupCtx,
 		lifetimeCtx,
 		database,
-		config.Config{DataTransferHMACSecret: testDataTransferHMACSecret,
+		config.Config{DataTransferHMACSecret: testDataTransferHMACSecret, AppHMACSecret: testAppHMACSecret,
 			CORS: config.CORS{
 				AllowOrigins: []string{"https://example.com"},
 			},
@@ -159,7 +161,7 @@ func TestNewRouter_永続化済みメンテナンス状態を全体へ適用す�
 		time.Date(2026, time.July, 26, 3, 30, 0, 0, time.UTC),
 	)
 	require.NoError(t, err)
-	cfg := config.Config{DataTransferHMACSecret: testDataTransferHMACSecret,
+	cfg := config.Config{DataTransferHMACSecret: testDataTransferHMACSecret, AppHMACSecret: testAppHMACSecret,
 		Location: time.FixedZone("JST", 9*60*60),
 		CORS: config.CORS{
 			AllowOrigins: []string{"https://example.com"},

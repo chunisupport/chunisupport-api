@@ -128,6 +128,8 @@ go install -tags mysql github.com/golang-migrate/migrate/v4/cmd/migrate@latest
     - `data_collected_at`: CHUNITHM-NETからのデータ取得完了日時。取得前の既存データはNULL。
     - `created_at`, `updated_at`: 作成日時、更新日時。
     - `recalculated_master_fingerprint`: プレイヤーデータ再計算バッチが直近の再計算に使ったマスタと計算ロジックのフィンガープリント（SHA-256の16進数小文字）。NULLは次回のバッチで再計算が必要であることを表す。
+    - `friend_code_hash`: 登録元CHUNITHMアカウントを識別するハッシュ。ブックマークレットがフレンドコードから作る譜面定数調査用IDを、`APP_HMAC_SECRET` でHMAC-SHA256した値（16進数小文字64文字、`ascii_bin`）。フレンドコード自体は保存しない。NULLは未記録。UNIQUE制約・インデックスなし。
+    - 追加マイグレーション: `000090_add_friend_code_hash_to_players`。
 
 #### `player_records`
 - **役割**: プレイヤーの通常譜面に対するスコア記録を格納します。

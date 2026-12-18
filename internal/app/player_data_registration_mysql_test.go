@@ -90,6 +90,7 @@ func TestPlayerDataRegistrationMySQL_全件取得1回でDB再取得版と一致�
 		masterCache,
 		scoreHistoryRepo,
 		courseRepo,
+		nil,
 	)
 
 	user, err := userRepo.FindByID(ctx, db, 101)

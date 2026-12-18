@@ -11,6 +11,7 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/chunisupport/chunisupport-api/internal/domain/service"
+	"github.com/chunisupport/chunisupport-api/internal/domain/vo/friendcodehash"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/playername"
 	api_internal "github.com/chunisupport/chunisupport-api/internal/usecase/playerdataresult"
 )
@@ -33,10 +34,13 @@ type playerDataUsecase struct {
 	masterCache      repository.PlayerDataMasterProvider
 	scoreHistoryRepo repository.ScoreHistoryRepository
 	courseRepo       repository.CourseRepository
+	// appHMACSecret は登録元アカウントを識別するハッシュの秘密鍵です。
+	appHMACSecret []byte
 }
 
 // NewPlayerDataUsecase は PlayerDataUsecase の実装を生成します。
 // scoreHistoryRepo はスコア履歴の保存、courseRepo はコース記録の保存に使います。
+// appHMACSecret は、譜面定数調査用IDから登録元のCHUNITHMアカウントを識別するハッシュを作るために使います。
 func NewPlayerDataUsecase(
 	tm TransactionManager,
 	userRepo repository.UserRepository,
@@ -49,6 +53,7 @@ func NewPlayerDataUsecase(
 	masterCache repository.PlayerDataMasterProvider,
 	scoreHistoryRepo repository.ScoreHistoryRepository,
 	courseRepo repository.CourseRepository,
+	appHMACSecret []byte,
 ) PlayerDataUsecase {
 	if playerRecRepo == nil {
 		panic("player record repository is required")
@@ -69,6 +74,7 @@ func NewPlayerDataUsecase(
 		masterCache:      masterCache,
 		scoreHistoryRepo: scoreHistoryRepo,
 		courseRepo:       courseRepo,
+		appHMACSecret:    appHMACSecret,
 	}
 }
 
@@ -116,6 +122,10 @@ func (us *playerDataUsecase) Register(ctx context.Context, user *entity.User, pa
 		LastPlayedAt:             lastPlayedAt,
 		TeamResolved:             teamObservation.resolved,
 		Team:                     teamObservation.team,
+	}
+	// 古いブックマークレットは調査用IDを送らないため、形式が正しい場合だけ登録元アカウントの照合に使います。
+	if hash, hashErr := friendcodehash.Compute(us.appHMACSecret, payload.ResearchPlayerID); hashErr == nil {
+		summaryInput.FriendCodeHash = &hash
 	}
 
 	result := &api_internal.PlayerDataResult{
@@ -374,6 +384,12 @@ func (us *playerDataUsecase) preparePlayer(ctx context.Context, tx repository.Ex
 	} else {
 		previous := *player
 		previousPlayer = &previous
+	}
+	// 別アカウントのデータで上書きしないよう、プロフィールを変える前に登録元アカウントを照合します。
+	if summary.FriendCodeHash != nil {
+		if err := player.VerifyOrSetFriendCodeHash(*summary.FriendCodeHash); err != nil {
+			return nil, nil, err
+		}
 	}
 	player.ChangeProfileWithPossession(playerName, summary.Level, summary.ClassEmblemID, summary.ClassBaseID, summary.PossessionID, summary.LastPlayedAt)
 	if summary.TeamResolved {

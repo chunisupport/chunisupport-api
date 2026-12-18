@@ -1,8 +1,11 @@
 package entity
 
 import (
+	"strings"
 	"testing"
 
+	"github.com/chunisupport/chunisupport-api/internal/domain/vo/friendcodehash"
+	"github.com/chunisupport/chunisupport-api/internal/domain/vo/friendcodehash/friendcodehashtest"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/masterfingerprint"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/playername/playernametest"
 	"github.com/stretchr/testify/assert"
@@ -69,6 +72,43 @@ func TestPlayer_計算入力や計算値の変更で再計算済みの記録を�
 
 			// Then
 			assert.Nil(t, player.RecalculatedMasterFingerprint)
+		})
+	}
+}
+
+func TestPlayer_VerifyOrSetFriendCodeHash(t *testing.T) {
+	stored := friendcodehashtest.New(t, strings.Repeat("a", 64))
+	other := friendcodehashtest.New(t, strings.Repeat("b", 64))
+	tests := []struct {
+		name string
+		// Given: 保存済みのハッシュ
+		current *friendcodehash.Hash
+		// When: 今回の登録元のハッシュ
+		input friendcodehash.Hash
+		// Then
+		wantErr  error
+		wantHash friendcodehash.Hash
+	}{
+		{name: "未記録なら今回のハッシュを記録する", current: nil, input: stored, wantHash: stored},
+		{name: "記録済みと一致すればそのまま受け付ける", current: &stored, input: stored, wantHash: stored},
+		{name: "記録済みと異なれば拒否して記録を変えない", current: &stored, input: other, wantErr: ErrPlayerAccountMismatch, wantHash: stored},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Given
+			player := &Player{FriendCodeHash: tt.current}
+
+			// When
+			err := player.VerifyOrSetFriendCodeHash(tt.input)
+
+			// Then
+			if tt.wantErr != nil {
+				assert.ErrorIs(t, err, tt.wantErr)
+			} else {
+				assert.NoError(t, err)
+			}
+			require.NotNil(t, player.FriendCodeHash)
+			assert.Equal(t, tt.wantHash, *player.FriendCodeHash)
 		})
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
+	"github.com/chunisupport/chunisupport-api/internal/domain/vo/friendcodehash"
 	playerdataresult "github.com/chunisupport/chunisupport-api/internal/usecase/playerdataresult"
 )
 
@@ -25,7 +26,8 @@ type PlayerDataPayload struct {
 	ScoreHistory []PlayerDataPlayLogEntry
 	UpdatedAt    string
 	// ResearchPlayerID はブラウザー内でフレンドコードから作った譜面定数調査用のIDです。
-	// サーバーがフレンドコードを知らずに済むよう、そのまま調査サイトへ渡すだけで保存しません。
+	// サーバーがフレンドコードを知らずに済むよう、値そのものは調査サイトへ渡すだけで保存せず、
+	// アカウント切り替えの検知には秘密鍵でHMACを取った不可逆なハッシュだけを保存します。
 	ResearchPlayerID string
 }
 
@@ -169,4 +171,6 @@ type PlayerDataSummaryInput struct {
 	TeamResolved bool
 	// Team は確定した所属チームです。nilはチーム未所属を表します。
 	Team *entity.PlayerTeam
+	// FriendCodeHash は登録元のCHUNITHMアカウントを識別するハッシュです。nilは照合しないことを表します。
+	FriendCodeHash *friendcodehash.Hash
 }

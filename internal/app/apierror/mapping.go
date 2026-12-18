@@ -34,6 +34,8 @@ func FromUsecaseError(err error) *APIError {
 
 	// セキュリティ上の理由により、詳細なエラーは汎用的なエラーにマッピングされます
 	switch {
+	case errors.Is(err, entity.ErrPlayerAccountMismatch):
+		return ErrPlayerAccountMismatch.WithInternal(err)
 	case errors.Is(err, usecase.ErrUsernameChangeConflict):
 		return ErrUsernameTaken.WithInternal(err)
 	case errors.Is(err, usecase.ErrUsernameChangeForbidden):

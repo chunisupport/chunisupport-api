@@ -25,6 +25,7 @@ API サーバーは、新規登録ユーザー名の禁止語を `.config/userna
 - `CHART_CONSTANT_RESEARCH_URL` (任意。譜面定数調査サイトのベスト枠提出APIのURL。`https` の絶対URL（`http` は localhost だけ）。未設定の環境では送信しません。送信するかどうかは管理画面で切り替えます)
 - `CHART_CONSTANT_RESEARCH_TOKEN` (`CHART_CONSTANT_RESEARCH_URL` を設定した環境では必須。譜面定数調査サイトの管理者が発行する Bearer トークン)
 - `DATA_TRANSFER_HMAC_SECRET` (必須。Base64で表現した32バイト以上のデータ移行用共有秘密鍵)
+- `APP_HMAC_SECRET` (必須。Base64で表現した32バイト以上のアプリ用秘密鍵。プレイヤーデータ登録時のCHUNITHMアカウント切り替え検知に使うハッシュの計算に使います。`DATA_TRANSFER_HMAC_SECRET` とは別の値を設定してください。変更すると保存済みのハッシュと一致しなくなり、既存プレイヤーの登録が `409 player_account_mismatch` で拒否されるため、運用開始後は変更しないでください。バッチでは不要です)
 
 `APP_ENV` は読み込む設定ファイル名を決める値で、`.config/<APP_ENV>.settings.json` が参照されます。
 
@@ -315,7 +316,7 @@ Firebase を使ったログイン・連携エンドポイントは常に有効�
 - 管理者が管理画面（`PUT /internal/admin/chart-constant-research`）で送信を有効にしていること。設定はDBの `chart_constant_research_setting` に保存し、初期状態は無効です。再起動や再ビルドなしで次の登録から反映されます。URLが未設定の環境では有効にできません
 - `Authorization: Bearer <トークン>` を付けて、本文 `{"playerKey": <調査用ID>, "best": [...], "new": [...], "bestCandidates": [...], "newCandidates": [...]}` を POST します。各要素は `{"officialIdx": "<公式ID>", "difficulty": "BAS"〜"ULT", "score": <スコア>}` で、CHUNITHM-NET の表示順のまま送ります
 - 応答が 200 で `status` が `failed` 以外（`applied` / `fallback`、提出済みの `duplicate`、保留受付の `held`）なら成功です。`failed`（保存されたが計算を適用できなかった）と 200 以外の応答はエラーとしてログに残します。受付停止中（503）の `Retry-After` には従わず、次の登録時に改めて送ります
-- `playerKey` はブックマークレットがブラウザー内でフレンドコードから作った SHA-256 です。サーバーはフレンドコードを受け取りません。調査用IDもプレイヤーデータとしては保存しません（一時データの本文には commit または有効期限切れまで残ります）
+- `playerKey` はブックマークレットがブラウザー内でフレンドコードから作った SHA-256 です。サーバーはフレンドコードを受け取りません。調査用IDもプレイヤーデータとしては保存しません（一時データの本文には commit または有効期限切れまで残ります）。アカウント切り替えの検知には、調査用IDを `APP_HMAC_SECRET` でHMAC-SHA256した不可逆なハッシュだけを保存します
 - 送信の失敗やタイムアウト（60秒）は登録結果に影響しません。詳細は [API.md](API.md#譜面定数調査サイトへの送信) を参照してください
 
 ## オブジェクトストレージ静的データ

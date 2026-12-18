@@ -37,6 +37,20 @@ func TestFromUsecaseError_公式指標履歴時刻競合を409へ変換する(t 
 	assert.Equal(t, CodeConflict, apiErr.Code)
 }
 
+func TestFromUsecaseError_登録元アカウント不一致をplayer_account_mismatchの409へ変換する(t *testing.T) {
+	// Given: 登録ユースケースは文脈を付けてラップしたエラーを返す
+	err := fmt.Errorf("player data registration failed (user_id=1, player_id=2): %w", entity.ErrPlayerAccountMismatch)
+
+	// When
+	apiErr := FromUsecaseError(err)
+
+	// Then
+	require.NotNil(t, apiErr)
+	assert.Equal(t, http.StatusConflict, apiErr.HTTPStatus)
+	assert.Equal(t, "player_account_mismatch", apiErr.Code)
+	assert.ErrorIs(t, apiErr, entity.ErrPlayerAccountMismatch)
+}
+
 func TestFromUsecaseError_フレンド比較対象なしを404へ変換する(t *testing.T) {
 	apiErr := FromUsecaseError(usecase.ErrFriendNotFound)
 

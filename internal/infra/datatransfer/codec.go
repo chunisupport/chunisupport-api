@@ -38,7 +38,7 @@ func NewCodec(secret []byte) (usecase.UserDataTransferCodec, error) {
 }
 
 func newCodec(secret []byte, limits codecLimits) (*Codec, error) {
-	if len(secret) < info.DataTransferHMACSecretMinBytes {
+	if len(secret) < info.HMACSecretMinBytes {
 		return nil, errors.New("data transfer HMAC secret is too short")
 	}
 	if limits.EnvelopeMaxBytes <= 0 || limits.CompressedPayloadMaxBytes <= 0 || limits.PayloadMaxBytes <= 0 {
