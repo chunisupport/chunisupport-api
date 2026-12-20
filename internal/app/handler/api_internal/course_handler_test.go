@@ -56,7 +56,7 @@ func TestCourseHandler_Get_DisplayIDを渡してレスポンスへ含める(t *t
 	handler := NewCourseHandler(&courseUsecaseStub{get: func(_ context.Context, value string, includeDeleted bool) (*usecase.CourseOutput, error) {
 		assert.Equal(t, displayID, value)
 		assert.False(t, includeDeleted)
-		return &usecase.CourseOutput{ID: 42, DisplayID: displayID, Idx: "50020", Name: "通常コース", Class: "1"}, nil
+		return &usecase.CourseOutput{DisplayID: displayID, Idx: "50020", Name: "通常コース", Class: "1"}, nil
 	}})
 	e := echo.New()
 	req := httptest.NewRequest(http.MethodGet, "/internal/courses/"+displayID, nil)

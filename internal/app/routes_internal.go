@@ -24,6 +24,7 @@ type internalRouteMiddlewares struct {
 	dataTransferRateLimit             echo.MiddlewareFunc
 	dataTransferConcurrencyLimit      echo.MiddlewareFunc
 	chunirecDateRateLimit             echo.MiddlewareFunc
+	chunirecDateConcurrencyLimit      echo.MiddlewareFunc
 	requireEditor                     echo.MiddlewareFunc
 	requireAdmin                      echo.MiddlewareFunc
 }
@@ -68,8 +69,9 @@ func registerInternalRoutes(
 			Requests: info.ChunirecDateRateLimitRequests,
 			Window:   info.ChunirecDateRateLimitWindow,
 		}),
-		requireEditor: middleware.RequireRole(info.AccountTypeEditor),
-		requireAdmin:  middleware.RequireRole(info.AccountTypeAdmin),
+		chunirecDateConcurrencyLimit: middleware.ConcurrencyLimitMiddleware(info.ChunirecDateConcurrencyPerClient, info.ChunirecDateConcurrencyGlobal),
+		requireEditor:                middleware.RequireRole(info.AccountTypeEditor),
+		requireAdmin:                 middleware.RequireRole(info.AccountTypeAdmin),
 	}
 
 	internal.OPTIONS("/system/status", func(c *echo.Context) error {
@@ -127,8 +129,8 @@ func registerInternalMeRoutes(internal *echo.Group, handlers *Handlers, mw inter
 	meGroup.POST("/data-transfer/export", handlers.DataTransfer.Export, mw.dataTransferRateLimit, mw.dataTransferConcurrencyLimit)
 	meGroup.POST("/data-transfer/validate", handlers.DataTransfer.Validate, mw.dataTransferRateLimit, mw.dataTransferConcurrencyLimit)
 	meGroup.POST("/data-transfer/import", handlers.DataTransfer.Import, mw.dataTransferRateLimit, mw.dataTransferConcurrencyLimit)
-	meGroup.POST("/chunirec-date-correction/preview", handlers.ChunirecDate.Preview, mw.chunirecDateRateLimit, mw.dataTransferConcurrencyLimit)
-	meGroup.POST("/chunirec-date-correction/apply", handlers.ChunirecDate.Apply, mw.chunirecDateRateLimit, mw.dataTransferConcurrencyLimit)
+	meGroup.POST("/chunirec-date-correction/preview", handlers.ChunirecDate.Preview, mw.chunirecDateRateLimit, mw.chunirecDateConcurrencyLimit)
+	meGroup.POST("/chunirec-date-correction/apply", handlers.ChunirecDate.Apply, mw.chunirecDateRateLimit, mw.chunirecDateConcurrencyLimit)
 	meGroup.PUT("/privacy", handlers.Profile.UpdatePrivacy)
 	meGroup.PUT("/username", handlers.Profile.UpdateUsername)
 	// 無効時は未登録パスと同じ404にするため、ルート自体を登録しません。

@@ -155,7 +155,7 @@ func TestScoreHistoryUsecase_GetCourse_現行ベストと過去ベストをコ�
 		{Score: 3_010_000, IsClear: true, ComboLampID: 3, UpdatedAt: now},
 		{Score: 2_900_000, IsClear: false, ComboLampID: 1, UpdatedAt: now.Add(-time.Hour)},
 	}, nil).Once()
-	uc := NewScoreHistoryUsecase(exec, userRepo, nil, nil, courseRepo, historyRepo, &stubFriendshipRepo{}, newCourseHistoryReadMasterProvider())
+	uc := NewScoreHistoryUsecase(exec, userRepo, nil, courseRepo, historyRepo, &stubFriendshipRepo{}, newCourseHistoryReadMasterProvider())
 
 	// When
 	got, err := uc.GetCourse(ctx, "testuser", nil, "0123456789abcdef")
@@ -206,7 +206,7 @@ func TestScoreHistoryUsecase_GetCourse_履歴を返さない分岐ごとのエ�
 			if tt.timeline != nil {
 				historyRepo.On("FindCourseTimeline", ctx, 10, 501).Return(tt.timeline, nil).Once()
 			}
-			uc := NewScoreHistoryUsecase(exec, userRepo, nil, nil, courseRepo, historyRepo, &stubFriendshipRepo{}, newCourseHistoryReadMasterProvider())
+			uc := NewScoreHistoryUsecase(exec, userRepo, nil, courseRepo, historyRepo, &stubFriendshipRepo{}, newCourseHistoryReadMasterProvider())
 
 			// When
 			got, err := uc.GetCourse(ctx, "testuser", nil, "0123456789abcdef")

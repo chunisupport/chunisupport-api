@@ -297,7 +297,7 @@ func (s *songUsecaseImpl) UpdateChartConstant(ctx context.Context, input UpdateC
 
 	constant, err := chartconstant.NewChartConstant(input.Const)
 	if err != nil {
-		return nil, fmt.Errorf("%w: %w", ErrInvalidDifficulty, err)
+		return nil, fmt.Errorf("%w: %w", ErrInvalidSongInput, err)
 	}
 
 	var updatedSong *entity.Song
@@ -449,7 +449,7 @@ func (s *songUsecaseImpl) CreateSong(ctx context.Context, input *CreateSongInput
 
 	genreItem, ok := masters.Genres[input.Genre]
 	if !ok {
-		return nil, fmt.Errorf("%w: genre=%s", ErrInvalidDifficulty, input.Genre)
+		return nil, fmt.Errorf("%w: genre=%s", ErrInvalidSongInput, input.Genre)
 	}
 	genreID := genreItem.ID
 
@@ -457,11 +457,11 @@ func (s *songUsecaseImpl) CreateSong(ctx context.Context, input *CreateSongInput
 	charts := make([]*entity.Chart, 0, len(input.Charts))
 	for _, chartInput := range input.Charts {
 		if chartInput == nil {
-			return nil, fmt.Errorf("%w: charts contains nil element", ErrInvalidDifficulty)
+			return nil, fmt.Errorf("%w: charts contains nil element", ErrInvalidSongInput)
 		}
 		diffKey := strings.ToUpper(chartInput.Difficulty)
 		if _, dup := seen[diffKey]; dup {
-			return nil, fmt.Errorf("%w: duplicate difficulty=%s", ErrInvalidDifficulty, chartInput.Difficulty)
+			return nil, fmt.Errorf("%w: duplicate difficulty=%s", ErrInvalidSongInput, chartInput.Difficulty)
 		}
 		seen[diffKey] = struct{}{}
 		item, ok := masters.Difficulties[diffKey]
@@ -471,14 +471,14 @@ func (s *songUsecaseImpl) CreateSong(ctx context.Context, input *CreateSongInput
 
 		cc, err := chartconstant.NewChartConstant(chartInput.Const)
 		if err != nil {
-			return nil, fmt.Errorf("invalid chart constant (difficulty: %s): %w", chartInput.Difficulty, err)
+			return nil, fmt.Errorf("%w: invalid chart constant (difficulty: %s): %w", ErrInvalidSongInput, chartInput.Difficulty, err)
 		}
 
 		var notesVO *notes.Notes
 		if chartInput.Notes != nil {
 			n, err := notes.NewNotes(*chartInput.Notes)
 			if err != nil {
-				return nil, fmt.Errorf("invalid notes (difficulty: %s): %w", chartInput.Difficulty, err)
+				return nil, fmt.Errorf("%w: invalid notes (difficulty: %s): %w", ErrInvalidSongInput, chartInput.Difficulty, err)
 			}
 			notesVO = &n
 		}

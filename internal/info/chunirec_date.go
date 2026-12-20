@@ -23,4 +23,8 @@ const (
 	// 全体の自主上限を1人で使い切れないよう制限する（1回の補正はプレビューと確定の2回）。
 	ChunirecDateRateLimitRequests = 6
 	ChunirecDateRateLimitWindow   = 15 * time.Minute
+	// ChunirecDateConcurrencyPerClient と ChunirecDateConcurrencyGlobal は補正API専用の同時実行上限。
+	// 外部の chunirec API 遅延時にデータ移行の同時実行枠を枯渇させないよう独立させる。
+	ChunirecDateConcurrencyPerClient = 2
+	ChunirecDateConcurrencyGlobal    = 2
 )

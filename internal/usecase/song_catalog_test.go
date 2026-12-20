@@ -11,15 +11,17 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/domain/songbatch"
 	"github.com/chunisupport/chunisupport-api/internal/domain/songcatalog"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
 // stubSongCatalogProvider は楽曲カタログの参照結果と再構築の呼び出し回数を制御します。
 type stubSongCatalogProvider struct {
-	catalog      *songcatalog.Catalog
-	snapshotErr  error
-	refreshErr   error
-	refreshCount int
+	catalog       *songcatalog.Catalog
+	snapshotErr   error
+	snapshotCount int
+	refreshErr    error
+	refreshCount  int
 	// refreshCtxErr と refreshHasDeadline は、最後の Refresh に渡された ctx の状態です。
 	refreshCtxErr      error
 	refreshHasDeadline bool
@@ -28,6 +30,7 @@ type stubSongCatalogProvider struct {
 }
 
 func (s *stubSongCatalogProvider) Snapshot(context.Context) (*songcatalog.Catalog, error) {
+	s.snapshotCount++
 	if s.snapshotErr != nil {
 		return nil, s.snapshotErr
 	}
@@ -310,4 +313,60 @@ func TestPublicSongLists_公開中の同じカタログ世代を返す(t *testin
 	require.NoError(t, err)
 	assert.Equal(t, uint64(3), meta.Revision)
 	assert.Equal(t, &updatedAt, meta.UpdatedAt)
+}
+
+func TestUserUsecase_単曲レコード取得は楽曲カタログから参照しDBを叩かない(t *testing.T) {
+	// Given: songRepo と worldsendChartRepo が未設定でも、楽曲カタログから単曲レコードを補完できる
+	ctx := context.Background()
+	playerID := 10
+	user := testUser(t, 1, "testuser")
+	user.PlayerID = &playerID
+	song := &entity.Song{
+		ID:        20,
+		DisplayID: "0123456789abcdef",
+		Title:     "カタログ通常曲",
+		Charts:    []*entity.Chart{{ID: 101, SongID: 20, DifficultyID: entity.DifficultyIDMaster}},
+	}
+	worldsend := &entity.WorldsendSongWithChart{
+		Song:  &entity.Song{ID: 30, DisplayID: "fedcba9876543210", Title: "カタログWE曲", IsWorldsend: true},
+		Chart: &entity.WorldsendChart{ID: 201, SongID: 30},
+	}
+	mockSongRepo := new(MockSongRepository)
+	mockWorldsendRepo := new(MockWorldsendChartRepository)
+	uc := NewUserUsecase(
+		nil,
+		&stubUserRepository{user: user},
+		&stubPlayerRepository{},
+		&stubPlayerRecordRepository{},
+		&stubWorldsendRecordRepository{},
+		mockSongRepo,
+		mockWorldsendRepo,
+		nil,
+		nil,
+		nil,
+		nil,
+		nil,
+		&stubSongCatalogProvider{catalog: songcatalog.New(1, []*entity.Song{song}, []*entity.WorldsendSongWithChart{worldsend}, nil)},
+		nil,
+		nil,
+		nil,
+		nil,
+	)
+
+	// When
+	standardOut, err := uc.GetUserSongRecord(ctx, "testuser", nil, song.DisplayID, "")
+	require.NoError(t, err)
+	worldsendOut, err := uc.GetUserWorldsendSongRecord(ctx, "testuser", nil, worldsend.Song.DisplayID)
+	require.NoError(t, err)
+
+	// Then
+	require.Len(t, standardOut.Standard, 1)
+	require.NotNil(t, standardOut.Standard[0].Song)
+	assert.Equal(t, song.DisplayID, standardOut.Standard[0].Song.DisplayID)
+	assert.False(t, standardOut.Standard[0].IsPlayed)
+	require.NotNil(t, worldsendOut.Worldsend)
+	assert.Equal(t, worldsend.Song.DisplayID, worldsendOut.Worldsend.ID)
+	assert.False(t, worldsendOut.Worldsend.IsPlayed)
+	mockSongRepo.AssertNotCalled(t, "FindByDisplayID", mock.Anything, mock.Anything, mock.Anything)
+	mockWorldsendRepo.AssertNotCalled(t, "FindByDisplayID", mock.Anything, mock.Anything, mock.Anything)
 }

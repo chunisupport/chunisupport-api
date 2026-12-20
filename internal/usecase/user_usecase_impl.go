@@ -540,15 +540,9 @@ func (s *userUsecase) GetUserSongRecord(ctx context.Context, username string, re
 		return nil, err
 	}
 
-	song, err := s.songRepo.FindByDisplayID(ctx, s.db, displayID)
+	song, err := s.findActiveStandardSong(ctx, displayID)
 	if err != nil {
-		if errors.Is(err, repository.ErrSongNotFound) {
-			return nil, repository.ErrSongNotFound
-		}
 		return nil, err
-	}
-	if song == nil || song.IsDeleted || song.IsWorldsend {
-		return nil, repository.ErrSongNotFound
 	}
 
 	difficultyID, err := s.resolveSongDifficulty(song, difficulty)
@@ -589,16 +583,9 @@ func (s *userUsecase) GetUserWorldsendSongRecord(ctx context.Context, username s
 		return nil, err
 	}
 
-	songChart, err := s.worldsendChartRepo.FindByDisplayID(ctx, s.db, displayID)
+	songChart, err := s.findActiveWorldsendSong(ctx, displayID)
 	if err != nil {
-		if errors.Is(err, repository.ErrSongNotFound) {
-			return nil, repository.ErrSongNotFound
-		}
 		return nil, err
-	}
-	if songChart == nil || songChart.Song == nil || songChart.Chart == nil ||
-		songChart.Song.IsDeleted || !songChart.Song.IsWorldsend {
-		return nil, repository.ErrSongNotFound
 	}
 
 	response := &UserWorldsendSongRecordOutput{Meta: &UserSongRecordMetaOutput{}}
@@ -623,6 +610,51 @@ func (s *userUsecase) GetUserWorldsendSongRecord(ctx context.Context, username s
 		response.Meta.UpdatedAt = &value
 	}
 	return response, nil
+}
+
+func (s *userUsecase) findActiveStandardSong(ctx context.Context, displayID string) (*entity.Song, error) {
+	if s.songCatalog != nil {
+		catalog, err := s.songCatalog.Snapshot(ctx)
+		if err != nil {
+			return nil, err
+		}
+		song, ok := catalog.SongByDisplayID(displayID, false)
+		if !ok || song.IsWorldsend {
+			return nil, repository.ErrSongNotFound
+		}
+		return song, nil
+	}
+	song, err := s.songRepo.FindByDisplayID(ctx, s.db, displayID)
+	if err != nil {
+		return nil, err
+	}
+	if song == nil || song.IsDeleted || song.IsWorldsend {
+		return nil, repository.ErrSongNotFound
+	}
+	return song, nil
+}
+
+func (s *userUsecase) findActiveWorldsendSong(ctx context.Context, displayID string) (*entity.WorldsendSongWithChart, error) {
+	if s.songCatalog != nil {
+		catalog, err := s.songCatalog.Snapshot(ctx)
+		if err != nil {
+			return nil, err
+		}
+		songChart, ok := catalog.WorldsendSongByDisplayID(displayID, false)
+		if !ok || songChart.Chart == nil || !songChart.Song.IsWorldsend {
+			return nil, repository.ErrSongNotFound
+		}
+		return songChart, nil
+	}
+	songChart, err := s.worldsendChartRepo.FindByDisplayID(ctx, s.db, displayID)
+	if err != nil {
+		return nil, err
+	}
+	if songChart == nil || songChart.Song == nil || songChart.Chart == nil ||
+		songChart.Song.IsDeleted || !songChart.Song.IsWorldsend {
+		return nil, repository.ErrSongNotFound
+	}
+	return songChart, nil
 }
 
 func (s *userUsecase) resolveSongDifficulty(song *entity.Song, difficulty string) (*int, error) {

@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"os"
 	"os/signal"
@@ -15,10 +16,24 @@ import (
 )
 
 func main() {
-	os.Exit(run())
+	os.Exit(run(os.Args[1:]))
 }
 
-func run() int {
+// validateArgs は引数がないことを確認します。
+// --dry-run などの未知の引数を無視すると、更新されないと誤認したままプレイヤーデータを書き換えるおそれがあるため、エラーにします。
+func validateArgs(args []string) error {
+	if len(args) != 0 {
+		return fmt.Errorf("unexpected arguments: %v", args)
+	}
+	return nil
+}
+
+func run(args []string) int {
+	if err := validateArgs(args); err != nil {
+		slog.Error("引数が不正です", "error", err)
+		return 2
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	cfg, err := config.LoadBatchConfig()

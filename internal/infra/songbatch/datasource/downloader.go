@@ -87,9 +87,13 @@ func (d *Downloader) downloadOne(ctx context.Context, ds Datasource) DownloadRes
 	err := retryDownload(ctx, ds.Type, func() error {
 		switch ds.Type {
 		case "mainframe":
-			return d.downloadMainframe(ctx, ds)
+			return d.downloadGoogleSheets(ctx, ds, func(apiKey, sheetID, baseURL string) error {
+				return NewMainframeDownloader(d.outputDir, apiKey, sheetID, baseURL).Download(ctx)
+			})
 		case "additional_songs":
-			return d.downloadAdditionalSongs(ctx, ds)
+			return d.downloadGoogleSheets(ctx, ds, func(apiKey, sheetID, baseURL string) error {
+				return NewAdditionalSongsDownloader(d.outputDir, apiKey, sheetID, baseURL).Download(ctx)
+			})
 		default:
 			return d.downloadDatasource(ctx, ds)
 		}
@@ -209,58 +213,18 @@ func (d *Downloader) buildURL(baseURL string, params any) (string, error) {
 	return parsedURL.String(), nil
 }
 
-// downloadMainframe はmainframeデータソース(Googleスプレッドシート)から専用の方法でダウンロードします
-func (d *Downloader) downloadMainframe(ctx context.Context, ds Datasource) error {
+// downloadGoogleSheets はGoogleスプレッドシート系データソースの必須パラメータを検証し、共有ゲート経由でダウンロードします。
+func (d *Downloader) downloadGoogleSheets(ctx context.Context, ds Datasource, download func(apiKey, sheetID, baseURL string) error) error {
 	paramsMap, ok := ds.Params.(map[string]string)
 	if !ok {
-		return fmt.Errorf("mainframe params must be map[string]string, got %T", ds.Params)
+		return fmt.Errorf("%s params must be map[string]string, got %T", ds.Type, ds.Params)
 	}
-
-	apiKey, ok := paramsMap["apiKey"]
-	if !ok || apiKey == "" {
-		return fmt.Errorf("apiKey not found in mainframe params")
+	for _, key := range []string{"apiKey", "sheetID", "baseURL"} {
+		if paramsMap[key] == "" {
+			return fmt.Errorf("%s not found in %s params", key, ds.Type)
+		}
 	}
-
-	sheetID, ok := paramsMap["sheetID"]
-	if !ok || sheetID == "" {
-		return fmt.Errorf("sheetID not found in mainframe params")
-	}
-
-	baseURL, ok := paramsMap["baseURL"]
-	if !ok || baseURL == "" {
-		return fmt.Errorf("baseURL not found in mainframe params")
-	}
-
 	return withGoogleSheetsGate(ctx, func() error {
-		mainframeDownloader := NewMainframeDownloader(d.outputDir, apiKey, sheetID, baseURL)
-		return mainframeDownloader.Download(ctx)
-	})
-}
-
-// downloadAdditionalSongs はadditional_songsデータソース(Googleスプレッドシート)から専用の方法でダウンロードします
-func (d *Downloader) downloadAdditionalSongs(ctx context.Context, ds Datasource) error {
-	paramsMap, ok := ds.Params.(map[string]string)
-	if !ok {
-		return fmt.Errorf("additional_songs params must be map[string]string, got %T", ds.Params)
-	}
-
-	apiKey, ok := paramsMap["apiKey"]
-	if !ok || apiKey == "" {
-		return fmt.Errorf("apiKey not found in additional_songs params")
-	}
-
-	sheetID, ok := paramsMap["sheetID"]
-	if !ok || sheetID == "" {
-		return fmt.Errorf("sheetID not found in additional_songs params")
-	}
-
-	baseURL, ok := paramsMap["baseURL"]
-	if !ok || baseURL == "" {
-		return fmt.Errorf("baseURL not found in additional_songs params")
-	}
-
-	return withGoogleSheetsGate(ctx, func() error {
-		additionalSongsDownloader := NewAdditionalSongsDownloader(d.outputDir, apiKey, sheetID, baseURL)
-		return additionalSongsDownloader.Download(ctx)
+		return download(paramsMap["apiKey"], paramsMap["sheetID"], paramsMap["baseURL"])
 	})
 }

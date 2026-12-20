@@ -140,6 +140,42 @@ func TestUpdateChartConstant_公式レベル帯から外れたの定数は保存
 	mockRepo.AssertNotCalled(t, "Save", mock.Anything, mock.Anything, mock.Anything)
 }
 
+func TestUpdateChartConstant_不正な譜面定数は入力不正エラーを返す(t *testing.T) {
+	tests := []struct {
+		name     string
+		constant float64
+	}{
+		{name: "下限未満", constant: 0},
+		{name: "上限超過", constant: 16.5},
+		{name: "小数第2位あり", constant: 14.55},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Given
+			mockRepo := new(MockSongRepository)
+			mockMasterCache := new(MockSongMasterProvider)
+			mockMasterCache.On("SongMasters").Return(&masterdata.SongMasters{
+				Difficulties: map[string]master.ChartDifficulty{
+					"MASTER": {ID: 4, Name: "MASTER", SortOrder: 4},
+				},
+			})
+			uc := NewSongUsecase(mockRepo, mockMasterCache, nil, nil)
+
+			// When
+			_, err := uc.UpdateChartConstant(context.Background(), UpdateChartConstantInput{
+				OfficialIdx: "123",
+				Difficulty:  "MAS",
+				Const:       tt.constant,
+			})
+
+			// Then
+			assert.ErrorIs(t, err, ErrInvalidSongInput)
+			assert.NotErrorIs(t, err, ErrInvalidDifficulty)
+		})
+	}
+}
+
 // MockSongRepository は SongRepository のモックです。
 type MockSongRepository struct {
 	mock.Mock
@@ -734,6 +770,87 @@ func TestCreateSong_数値として扱えない公式IDは登録しない(t *tes
 			song, err := uc.CreateSong(context.Background(), &CreateSongInput{OfficialIdx: officialIdx})
 			assert.ErrorIs(t, err, ErrInvalidSongInput)
 			assert.Nil(t, song)
+		})
+	}
+}
+
+func TestCreateSong_不正なジャンルや譜面定数やノーツ数は入力不正エラーを返す(t *testing.T) {
+	negativeNotes := -1
+	tests := []struct {
+		name    string
+		input   *CreateSongInput
+		wantErr error
+	}{
+		{
+			name: "存在しないジャンル",
+			input: &CreateSongInput{
+				OfficialIdx: "123",
+				Genre:       "UNKNOWN",
+			},
+			wantErr: ErrInvalidSongInput,
+		},
+		{
+			name: "範囲外の譜面定数",
+			input: &CreateSongInput{
+				OfficialIdx: "123",
+				Genre:       "ORIGINAL",
+				Charts: []*CreateChartInput{{
+					Difficulty: "MASTER",
+					Const:      0,
+				}},
+			},
+			wantErr: ErrInvalidSongInput,
+		},
+		{
+			name: "負のノーツ数",
+			input: &CreateSongInput{
+				OfficialIdx: "123",
+				Genre:       "ORIGINAL",
+				Charts: []*CreateChartInput{{
+					Difficulty: "MASTER",
+					Const:      14.5,
+					Notes:      &negativeNotes,
+				}},
+			},
+			wantErr: ErrInvalidSongInput,
+		},
+		{
+			name: "存在しない難易度はinvalid_difficultyを維持する",
+			input: &CreateSongInput{
+				OfficialIdx: "123",
+				Genre:       "ORIGINAL",
+				Charts: []*CreateChartInput{{
+					Difficulty: "UNKNOWN",
+					Const:      14.5,
+				}},
+			},
+			wantErr: ErrInvalidDifficulty,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Given
+			mockMasterCache := new(MockSongMasterProvider)
+			mockMasterCache.On("SongMasters").Return(&masterdata.SongMasters{
+				Genres: map[string]master.Genre{
+					"ORIGINAL": {ID: 1, Name: "ORIGINAL"},
+				},
+				Difficulties: map[string]master.ChartDifficulty{
+					"MASTER": {ID: 4, Name: "MASTER", SortOrder: 4},
+				},
+			})
+			uc := NewSongUsecase(nil, mockMasterCache, nil, nil)
+
+			// When
+			song, err := uc.CreateSong(context.Background(), tt.input)
+
+			// Then
+			assert.Nil(t, song)
+			assert.ErrorIs(t, err, tt.wantErr)
+			if tt.wantErr == ErrInvalidSongInput {
+				assert.NotErrorIs(t, err, ErrInvalidDifficulty)
+			}
 		})
 	}
 }

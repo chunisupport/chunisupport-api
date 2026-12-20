@@ -70,6 +70,7 @@ const (
 	PlayerRecalculationLogicVersion             = 8 // 再計算ロジックのバージョン。フィンガープリントに含めるため、Rating・OVER POWER・枠構築の計算結果が変わる修正では必ず値を上げる（次回バッチで全プレイヤーを再計算する）
 	StaticDataExportBatchLockName               = "chunisupport:export-static-data"
 	ChartStatsExportBatchLockName               = "chunisupport:export-chart-stats"
+	ImageBatchLockName                          = "chunisupport:image-batch"
 	AllRatingBandID                             = 0
 	AllRatingBandLabel                          = "ALL"
 	SongSnapshotObjectKey                       = "v1/songs.json"

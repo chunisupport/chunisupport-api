@@ -469,3 +469,55 @@ func TestDownloader_DownloadAll_SendsExistingQueryAndParams(t *testing.T) {
 		"path": "/data", "existing": "a b", "foo": "bar baz", "token": "a&b=c",
 	}, <-requests)
 }
+
+func TestDownloader_DownloadGoogleSheets_ValidatesParams(t *testing.T) {
+	tests := []struct {
+		name       string
+		sourceType string
+		params     any
+		wantErr    string
+	}{
+		{
+			name:       "mainframeでParams型が不正",
+			sourceType: "mainframe",
+			params:     123,
+			wantErr:    "mainframe params must be map[string]string",
+		},
+		{
+			name:       "mainframeでapiKeyが欠落",
+			sourceType: "mainframe",
+			params:     map[string]string{"sheetID": "s", "baseURL": "https://example.test"},
+			wantErr:    "apiKey not found in mainframe params",
+		},
+		{
+			name:       "additional_songsでsheetIDが欠落",
+			sourceType: "additional_songs",
+			params:     map[string]string{"apiKey": "k", "baseURL": "https://example.test"},
+			wantErr:    "sheetID not found in additional_songs params",
+		},
+		{
+			name:       "additional_songsでbaseURLが欠落",
+			sourceType: "additional_songs",
+			params:     map[string]string{"apiKey": "k", "sheetID": "s"},
+			wantErr:    "baseURL not found in additional_songs params",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Given
+			downloader := NewDownloader(t.TempDir())
+
+			// When
+			results, err := downloader.DownloadAll(context.Background(), []Datasource{
+				{Type: tt.sourceType, Params: tt.params},
+			})
+
+			// Then
+			require.NoError(t, err)
+			require.Len(t, results, 1)
+			assert.False(t, results[0].Success)
+			assert.Contains(t, results[0].Error, tt.wantErr)
+		})
+	}
+}

@@ -4497,7 +4497,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 ### GET `/internal/users/:username/record/courses/:id`
 - **認証**: Firebase Bearer (任意)
 - **レートリミット**: 認証なしで1分間60回/IP
-- **概要**: 指定したコースのユーザーレコード1件を返します。未プレイの場合も `is_played=false` のオブジェクトを返します。
+- **概要**: 指定したコースのユーザーレコード1件を返します。未プレイの場合やプレイヤー未連携の場合も、有効なコースであれば `is_played=false` のオブジェクトを返します。
 - **レスポンス**: `CourseRecordDTO`
 - **主なエラー**:
   - 404 Not Found (`user_not_found`): ユーザーが存在しない、または非公開で閲覧できない
@@ -5055,8 +5055,8 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 
 - **エラー**:
   - 400 Bad Request (`bad_request`): リクエスト形式が不正
-  - 422 Unprocessable Entity (`validation_failed`): バリデーションエラー
-  - 400 Bad Request (`invalid_difficulty`): 難易度またはジャンルが無効
+  - 422 Unprocessable Entity (`validation_failed`): バリデーションエラー（ジャンル、譜面定数、ノーツ数などの不正を含む）
+  - 400 Bad Request (`invalid_difficulty`): 難易度が無効
   - 401 Unauthorized (`unauthorized`): 認証が必要
   - 403 Forbidden (`forbidden`): 権限不足（ADMIN権限が必要）
   - 409 Conflict (`duplicate_official_idx`): `official_idx` が既に存在する
@@ -6112,12 +6112,13 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 - **主なエラー**:
   - 400 Bad Request (`bad_request`): JSON形式またはContent-Typeが不正
   - 400 Bad Request (`validation_failed`): 必須項目、文字数などが不正
-  - 400 Bad Request (`invalid_difficulty`): 難易度または譜面定数が不正
+  - 400 Bad Request (`invalid_difficulty`): 難易度が不正
   - 401 Unauthorized (`missing_token`): APIトークン未指定
   - 401 Unauthorized (`invalid_token`): 無効なAPIトークン
   - 403 Forbidden (`forbidden`): 権限不足
   - 404 Not Found (`song_not_found`): 公式IDに対応する通常楽曲が存在しない
   - 404 Not Found (`chart_not_found`): 対象難易度の譜面が存在しない
+  - 422 Unprocessable Entity (`validation_failed`): 譜面定数の範囲または刻みが不正
   - 422 Unprocessable Entity (`chart_constant_out_of_level`): 譜面定数が公式表示レベル帯から外れている
 
 ### GET `/v1/worldsend-songs`
