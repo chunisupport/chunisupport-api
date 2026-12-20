@@ -446,7 +446,7 @@ WORLD'S END 楽曲に対する専用譜面情報を表すエンティティ。�
 
 User集約やPlayerとは独立して、正の所有ユーザーIDと `profilecomment.ProfileComment` を保持します。コンストラクタ `NewUserProfile` で所有者とコメントを検証し、`UserID()` / `Comment()` で参照します。将来のプロフィール項目はこの集約に追加します。
 
-`user_profiles` の主キーは `user_id` です。未設定は行なしで表し、空文字やNULLのコメントは保存しません。ユーザー物理削除時は外部キーのCASCADEで削除し、プレイヤー連携解除では残します。既存Userの保存処理や `updated_at`、データ移行の対象には含めません。
+`user_profiles` の主キーは `user_id` です。未設定は行なしで表し、空文字やNULLのコメントは保存しません。ユーザー物理削除時は外部キーのCASCADEで削除し、プレイヤー連携解除では残します。既存Userの保存処理や `updated_at` の対象には含めません。
 
 閲覧時は既存プロフィール取得と共通の `usecase/user_access.go` の検索・認可処理を使います。非公開ユーザーの閲覧は本人と相互フレンドだけに許可し、非公開と未発見はAPIでは同じ404にします。
 
@@ -874,13 +874,6 @@ func CalcSingleOverpower(score uint32, chartConst float64, comboLampID int) floa
 - `Save(ctx, entity)` メソッドで集約全体を永続化（INSERT/UPDATE判定は内部で実施）
 - 状態変更はエンティティのコマンドメソッドで行い、`Save(ctx, entity)` で永続化
 
-## UserDataTransferSnapshot集約
-
-UserDataTransferSnapshotは、ユーザーに属するプレイヤー、通常譜面・WORLD'S ENDの現在レコードと履歴、公式指標履歴、コースの現在記録と履歴、称号、お気に入り、未解禁楽曲、目標、保存済みフィルタを一括移行する集約です。
-
-移行ファイルにはサーバー固有IDを含めません。楽曲とコースはofficial_idx、譜面はofficial_idxと大文字の難易度名、各種マスターは名称で参照します。目標属性のdiff、genre、verも名称へ外部化し、移行先で一括解決します。name_folderは楽曲名順フォルダのコードのまま移行します。称号タイプは移行先マスターから名称で解決し、称号本体が存在しない場合は移行データの名称、称号タイプ、画像URLから追加します。
-
-集約は件数上限、キーと時刻の重複、表示順、スロット順、値域、UTC時刻、非nil配列を検証します。移行先ではユーザー行をロックし、プレイヤー・目標・目標グループ・保存済みフィルタがないことを再確認してから、全セクションを一つのトランザクションで保存します。
 
 ### 楽曲名順フォルダマスタ（name_folders）
 

@@ -63,18 +63,13 @@ server {
     proxy_set_header X-Forwarded-For $remote_addr;
     proxy_set_header X-Forwarded-Proto $scheme;
 
-    location ~ ^/internal/me/data-transfer/(validate|import)$ {
-        client_max_body_size 32m;
-        proxy_pass http://127.0.0.1:<app_port>;
-    }
-
     location / {
         proxy_pass http://127.0.0.1:<app_port>;
     }
 }
 ```
 
-通常のリクエスト本文は 5 MiB、データ移行の検証・インポートだけは 32 MiB まで受け付けます。`nginx -t` で設定を確認して反映した後、有効な移行ファイル（5 MiB 超、32 MiB 以下）を nginx 経由で `/internal/me/data-transfer/validate` に送り、検証結果が返ることを確認してください。
+リクエスト本文は 5 MiB まで受け付けます。`nginx -t` で設定を確認してから反映してください。
 
 ## 3. アプリケーション
 

@@ -216,22 +216,10 @@ const (
 	AccountTypeExtDev = constants.AccountTypeExtDev
 
 	// リクエストボディサイズ上限
-	RequestBodyLimit                      = 5 * 1024 * 1024
-	DataTransferFormat                    = "chunisupport-user-transfer"
-	DataTransferSchemaVersion             = 4
-	DataTransferMinSupportedSchemaVersion = 1
-	HMACSecretMinBytes                    = 32
-	DataTransferEnvelopeMaxBytes          = 32 * 1024 * 1024
-	DataTransferCompressedPayloadMaxBytes = 24 * 1024 * 1024
-	DataTransferPayloadMaxBytes           = 128 * 1024 * 1024
-	DataTransferRateLimitRequests         = 5
-	DataTransferRateLimitWindow           = time.Minute
-	DataTransferConcurrencyPerClient      = 2
-	DataTransferConcurrencyGlobal         = 2
+	RequestBodyLimit = 5 * 1024 * 1024
 
-	// DataTransferCourseRecordHistoriesSchemaVersion は course_record_histories を持つ最初のスキーマバージョンです。
-	// これより古いファイルはコース履歴なしとして読み込みます。
-	DataTransferCourseRecordHistoriesSchemaVersion = 4
+	// HMACSecretMinBytes は環境変数で渡すHMAC秘密鍵の最小バイト数です。
+	HMACSecretMinBytes = 32
 
 	// FirebaseUserDeleteTimeout はアプリ側の削除をコミットした後に行う Firebase ユーザー削除1回あたりの上限時間です。
 	// リクエストのキャンセルとは切り離すため、代わりにこの期限で打ち切ります。

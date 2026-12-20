@@ -15,7 +15,6 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/info"
 	"github.com/chunisupport/chunisupport-api/internal/infra/chartconstantresearch"
 	"github.com/chunisupport/chunisupport-api/internal/infra/chunirecimport"
-	"github.com/chunisupport/chunisupport-api/internal/infra/datatransfer"
 	infradb "github.com/chunisupport/chunisupport-api/internal/infra/db"
 	"github.com/chunisupport/chunisupport-api/internal/infra/masterdata"
 	"github.com/chunisupport/chunisupport-api/internal/infra/openaimoderation"
@@ -46,7 +45,6 @@ type Handlers struct {
 	Worldsend                    *api_internal.WorldsendHandler
 	APIToken                     *api_internal.APITokenHandler
 	Me                           *api_internal.MeHandler
-	DataTransfer                 *api_internal.DataTransferHandler
 	ChunirecDate                 *api_internal.ChunirecDateHandler
 	MasterData                   *api_internal.MasterDataHandler
 	Goal                         *api_internal.GoalHandler
@@ -214,13 +212,7 @@ func buildRouterDependencies(startupCtx, ctx context.Context, db *sqlx.DB, cfg c
 	courseRankingUsecase := usecase.NewCourseRankingUsecase(db, courseRepo, infra.CourseRankingQueryService{})
 	bestSlotRankingUsecase := usecase.NewBestSlotRankingUsecase(bestSlotRankingQueryService, chartStatsMasterProvider)
 	masterDataUsecase := usecase.NewMasterDataUsecase(masterCache, chartStatsMasterProvider)
-	dataTransferCodec, err := datatransfer.NewCodec(cfg.DataTransferHMACSecret)
-	if err != nil {
-		return nil, fmt.Errorf("failed to initialize data transfer codec: %w", err)
-	}
-	dataTransferRepo := infra.NewUserDataTransferRepository(db)
-	dataTransferUsecase := usecase.NewUserDataTransferUsecase(dataTransferCodec, dataTransferRepo, goalUsecase)
-	chunirecDateUsecase := usecase.NewChunirecDateUsecase(tm, playerRepo, userRepo, infra.NewChunirecDateRepository(), chunirecimport.NewClient(), cfg.DataTransferHMACSecret)
+	chunirecDateUsecase := usecase.NewChunirecDateUsecase(tm, playerRepo, userRepo, infra.NewChunirecDateRepository(), chunirecimport.NewClient(), cfg.AppHMACSecret)
 	songBatchJobUsecase := usecase.NewSongBatchJobUsecase(
 		ctx,
 		infradb.NewAdvisoryLockProvider(db),
@@ -275,7 +267,6 @@ func buildRouterDependencies(startupCtx, ctx context.Context, db *sqlx.DB, cfg c
 		Worldsend:                    api_internal.NewWorldsendHandler(worldsendUsecase, masterCache),
 		APIToken:                     api_internal.NewAPITokenHandler(apiTokenUsecase),
 		Me:                           api_internal.NewMeHandler(playerDataUsecase),
-		DataTransfer:                 api_internal.NewDataTransferHandler(dataTransferUsecase),
 		ChunirecDate:                 api_internal.NewChunirecDateHandler(chunirecDateUsecase),
 		MasterData:                   api_internal.NewMasterDataHandler(masterDataUsecase),
 		Goal:                         api_internal.NewGoalHandler(goalUsecase),

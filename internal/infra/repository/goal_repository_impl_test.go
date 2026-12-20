@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"encoding/json"
 	"testing"
-	"time"
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	domainrepo "github.com/chunisupport/chunisupport-api/internal/domain/repository"
@@ -239,23 +238,6 @@ func TestGoalPersistence_JSON列へjsonRawMessageとして渡す(t *testing.T) {
 					return err
 				}
 				return repo.Save(ctx, exec, goal)
-			},
-		},
-		{
-			name: "データ移行での取り込み",
-			write: func(ctx context.Context, _ *goalRepository, exec domainrepo.Executor) error {
-				snapshot := &entity.UserDataTransferSnapshot{Goals: entity.UserDataTransferGoals{
-					Ungrouped: []entity.UserDataTransferGoal{{
-						Title:             "JSONテスト",
-						AchievementType:   "score_count",
-						AchievementParams: json.RawMessage(`{"count":1}`),
-						Attributes:        json.RawMessage(`{}`),
-						SortOrder:         1,
-						CreatedAt:         time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC),
-					}},
-				}}
-				masters := &transferMasterData{achievementTypeIDs: map[string]int{"score_count": 2}}
-				return saveTransferGoals(ctx, exec, 1, snapshot, masters)
 			},
 		},
 	}

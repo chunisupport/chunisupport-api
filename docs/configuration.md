@@ -24,8 +24,7 @@ API サーバーは、新規登録ユーザー名の禁止語を `.config/userna
 - `OPENAI_API_KEY` (フィーチャーフラグ `profile_comment` が有効な環境では必須。プロフィールコメントの内容判定に使う OpenAI の API キー。無効な環境では未設定でも起動できます)
 - `CHART_CONSTANT_RESEARCH_URL` (任意。譜面定数調査サイトのベスト枠提出APIのURL。`https` の絶対URL（`http` は localhost だけ）。未設定の環境では送信しません。送信するかどうかは管理画面で切り替えます)
 - `CHART_CONSTANT_RESEARCH_TOKEN` (`CHART_CONSTANT_RESEARCH_URL` を設定した環境では必須。譜面定数調査サイトの管理者が発行する Bearer トークン)
-- `DATA_TRANSFER_HMAC_SECRET` (必須。Base64で表現した32バイト以上のデータ移行用共有秘密鍵)
-- `APP_HMAC_SECRET` (必須。Base64で表現した32バイト以上のアプリ用秘密鍵。プレイヤーデータ登録時のCHUNITHMアカウント切り替え検知に使うハッシュの計算に使います。`DATA_TRANSFER_HMAC_SECRET` とは別の値を設定してください。変更すると保存済みのハッシュと一致しなくなり、既存プレイヤーの登録が `409 player_account_mismatch` で拒否されるため、運用開始後は変更しないでください。バッチでは不要です)
+- `APP_HMAC_SECRET` (必須。Base64で表現した32バイト以上のアプリ用秘密鍵。プレイヤーデータ登録時のCHUNITHMアカウント切り替え検知に使うハッシュの計算と、chunirec記録日時補正のプレビューIDの署名に使います。変更すると保存済みのハッシュと一致しなくなり、既存プレイヤーの登録が `409 player_account_mismatch` で拒否され、発行済みの補正プレビューIDも無効になるため、運用開始後は変更しないでください。バッチでは不要です)
 
 `APP_ENV` は読み込む設定ファイル名を決める値で、`.config/<APP_ENV>.settings.json` が参照されます。
 
@@ -369,9 +368,3 @@ CHUNISUPPORT_BATCH_GOOGLE_CLOUD_API_KEY=<Google Cloud APIキー>
 設定読み込み、ログ初期化、DB接続、マスタデータのプリロード、Firebase認証サービスの初期化、サーバ起動、graceful shutdown に失敗した場合、アプリケーションは終了コード `1` で終了します。正常な SIGINT / SIGTERM による停止は終了コード `0` で終了します。
 
 systemd 管理下で運用する場合は、`Restart=always` または `Restart=on-failure` の利用を検討してください。DBが同一ホストにある場合は `After=mysql.service`、外部DBを使う場合は `network-online.target` までの依存も併用できます。logrotate を使う場合は、`ExecReload=/bin/kill -HUP $MAINPID` を設定してください。
-
-## ユーザーデータ移行
-
-settings JSONにデータ移行用の設定節はありません。エクスポート、検証、インポートの各APIは常時登録されます。
-
-APIサーバーでは、環境変数`DATA_TRANSFER_HMAC_SECRET`へBase64で表現した32バイト以上の共有秘密鍵を必ず設定します。移行ファイルを相互利用するChuniSupportサーバーには同じ秘密鍵を設定してください。秘密鍵が異なるサーバーのファイルは署名検証で拒否されます。

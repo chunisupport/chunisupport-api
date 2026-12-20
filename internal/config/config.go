@@ -106,7 +106,6 @@ type Config struct {
 	ClientIP               ClientIP       `json:"client_ip"`
 	TempData               TempData       `json:"temp_data"`
 	UsernamePolicy         UsernamePolicy `json:"-"`
-	DataTransferHMACSecret []byte         `json:"-"`
 	// AppHMACSecret はアカウント切り替え検知用ハッシュなど、アプリ内で不可逆な値を作るための汎用秘密鍵です。
 	AppHMACSecret         []byte `json:"-"`
 	Firebase              Firebase
@@ -317,12 +316,6 @@ func loadConfig(loadApplicationSecrets bool, minOpenConns int) (Config, error) {
 		if err := normalizeAndValidateChartConstantResearchConfig(&config.ChartConstantResearch); err != nil {
 			errors = append(errors, err.Error())
 		}
-	}
-	dataTransferSecret, err := decodeHMACSecret("DATA_TRANSFER_HMAC_SECRET", os.Getenv("DATA_TRANSFER_HMAC_SECRET"), loadApplicationSecrets)
-	if err != nil {
-		errors = append(errors, err.Error())
-	} else {
-		config.DataTransferHMACSecret = dataTransferSecret
 	}
 	appSecret, err := decodeHMACSecret("APP_HMAC_SECRET", os.Getenv("APP_HMAC_SECRET"), loadApplicationSecrets)
 	if err != nil {
