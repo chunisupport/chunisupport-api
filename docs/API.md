@@ -793,7 +793,7 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 }
 ```
 
-`name` は前後空白除去後1〜50文字かつ `CHUNITHM ` 接頭辞が必要です。`short_name` は表示幅を抑えるための短縮名（例: `CRY+`、`PAR×`）で、前後空白除去後1〜10文字が必要です。`released_at` は `YYYY-MM-DD` 形式で、既存のバージョンと同日は指定できません。`name` または `short_name` が既存のバージョンと重複する場合は `version_name_conflict`（409）を返します。
+`name` は前後空白除去後1〜50文字かつ `CHUNITHM ` 接頭辞が必要です。`short_name` は表示幅を抑えるための超ショート名（例: `CRY+`、`PAR×`）で、前後空白除去後1〜10文字が必要です。`released_at` は `YYYY-MM-DD` 形式で、既存のバージョンと同日は指定できません。`name` または `short_name` が既存のバージョンと重複する場合は `version_name_conflict`（409）を返します。
 
 管理者向け `VersionDTO`:
 
@@ -801,13 +801,13 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 | ---------- | -- | ---- |
 | `id` | int | バージョンID |
 | `name` | string | バージョン名称 |
-| `short_name` | string | 短縮名 |
+| `short_name` | string | 超ショート名 |
 | `released_at` | string | リリース日（`YYYY-MM-DD`） |
 
 ### バージョン改名・削除 `/internal/admin/versions/:id`
 
 - **認証**: Firebase Bearer（ADMINのみ）
-- **PUT**: `{"name":"CHUNITHM VERSE","short_name":"VRS"}` の形式で名前と短縮名を変更し、200 OKで変更後の管理者向け `VersionDTO` を返します。`name`・`short_name` とも必須で、制約は作成時と同じです。`released_at` を含む要求は拒否します。
+- **PUT**: `{"name":"CHUNITHM VERSE","short_name":"VRS"}` の形式で名前と超ショート名を変更し、200 OKで変更後の管理者向け `VersionDTO` を返します。`name`・`short_name` とも必須で、制約は作成時と同じです。`released_at` を含む要求は拒否します。
 - **DELETE**: 対象が最新のバージョンで、そのリリース日以降にリリースされた曲が1件もない場合だけ物理削除し、204 No Contentを返します。`songs.is_deleted` にかかわらず曲ありと判定し、`songs.released_at IS NULL` は対象外です。
 
 主なエラーは `validation_failed`（400、JSONまたはID形式不正）、`invalid_version_input`（422）、`version_not_found`（404）、`version_name_conflict`・`version_not_latest`・`version_in_use`（409）です。
@@ -5792,7 +5792,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 | ---------- | -- | ---- |
 | `id` | int | ジャンルID |
 | `name` | string | ジャンル名称 |
-| `short_name` | string | 表示幅を抑えるための短縮名（CHUNITHM Wikiの略記。例: `P&A`） |
+| `short_name` | string | 表示幅を抑えるための超ショート名（CHUNITHM Wikiの略記。例: `P&A`） |
 
 **VersionDTO**:
 
@@ -5800,7 +5800,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 | ---------- | -- | ---- |
 | `id` | int | バージョンID |
 | `name` | string | バージョン名称 |
-| `short_name` | string | 表示幅を抑えるための短縮名（例: `CRY+`） |
+| `short_name` | string | 表示幅を抑えるための超ショート名（例: `CRY+`） |
 | `released_at` | string | リリース日（`YYYY-MM-DD`形式） |
 
 **RatingBandDTO**:
@@ -5967,7 +5967,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 | フィールド | 型 | 説明 |
 | ---------- | -- | ---- |
 | `name` | string | バージョン名称 |
-| `short_name` | string | 表示幅を抑えるための短縮名（例: `CRY+`） |
+| `short_name` | string | 表示幅を抑えるための超ショート名（例: `CRY+`） |
 | `released_at` | string | リリース日 |
 
 - **主なエラー**:
