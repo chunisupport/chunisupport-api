@@ -1028,7 +1028,7 @@ func TestCalculateOverpowerSummaryFromPlayerRecords(t *testing.T) {
 		require.NotNil(t, result.Value)
 		require.NotNil(t, result.Percent)
 		// ロック曲 (SongID=100) が外れて通常曲 (SongID=101、単曲OP 55.0) だけ残るため、合計 55.0、割合 55.0 になる。
-		// ロック判定が無効になると2楽曲合算で 110.0 になるため、この固定値で退行を検知できる。
+		// ロック判定が無効になると2楽曲合算で 110.0 になるため、この固定値でリグレッションを検知できる。
 		assert.InDelta(t, 55.0, *result.Value, 0.0001)
 		assert.InDelta(t, 55.0, *result.Percent, 0.0001)
 
@@ -1076,7 +1076,7 @@ func TestCalculateOverpowerSummaryFromPlayerRecords(t *testing.T) {
 		require.NotNil(t, result.Value)
 		require.NotNil(t, result.Percent)
 		// ロック曲は静かに外れ、難易度欠損の記録も外れるため集計対象が残らず、合計 0.0、割合 0.0 になる。
-		// ロック判定が無効になるとロック曲の 55.0 が残るため、この固定値で退行を検知できる。
+		// ロック判定が無効になるとロック曲の 55.0 が残るため、この固定値でリグレッションを検知できる。
 		assert.InDelta(t, 0.0, *result.Value, 0.0001)
 		assert.InDelta(t, 0.0, *result.Percent, 0.0001)
 		logOutput := logBuffer.String()
@@ -1134,7 +1134,7 @@ func TestCalculateOverpowerSummaryFromPlayerRecords(t *testing.T) {
 		// ULTIMA 限定ロックでは ULTIMA 記録だけが外れ、同曲の MASTER 記録 (単曲OP 55.0) が残る。
 		// 同一楽曲内は最高値1件の採用のため、合計 55.0、割合 55.0 になる。
 		// ULTIMA 限定ロックが通常譜面に波及すると 0.0 に、ULTIMA 記録 (定数 12.0、単曲OP 65.0) が
-		// 除かれないと 65.0 になるため、この固定値で両方向の退行を検知できる。
+		// 除かれないと 65.0 になるため、この固定値で両方向のリグレッションを検知できる。
 		assert.InDelta(t, 55.0, *result.Value, 0.0001)
 		assert.InDelta(t, 55.0, *result.Percent, 0.0001)
 
@@ -1171,7 +1171,7 @@ func TestCalculateOverpowerSummaryFromPlayerRecords(t *testing.T) {
 		require.NotNil(t, result.Percent)
 		// 未解禁設定がない場合は判定をバイパスするため、難易度欠損の記録も集計に含まれる。
 		// 単曲OP 55.0 の1件だけなので合計 55.0、割合 55.0 になり、WARN も出ない。
-		// バイパスが外れると 0.0 になり WARN が出るため、この固定値で退行を検知できる。
+		// バイパスが外れると 0.0 になり WARN が出るため、この固定値でリグレッションを検知できる。
 		assert.InDelta(t, 55.0, *result.Value, 0.0001)
 		assert.InDelta(t, 55.0, *result.Percent, 0.0001)
 
@@ -1262,7 +1262,7 @@ func TestCalculateOverpowerSummaryFromPlayerRecords(t *testing.T) {
 		require.NotNil(t, result.Percent)
 		// スコア 1,010,000 は理論値のため、仕様 (docs/overpower_calculation.md §2 の AJC 簡略式)
 		// より (15.0+3)×5=90.0。通常譜面群未解禁では ULTIMA 記録も外れるため、解禁済み曲の 90.0 だけが残る。
-		// ロック判定が無効になると2楽曲合算で 180.0 になるため、この固定値で退行を検知できる。
+		// ロック判定が無効になると2楽曲合算で 180.0 になるため、この固定値でリグレッションを検知できる。
 		assert.InDelta(t, 90.0, *result.Value, 0.0001)
 		assert.InDelta(t, 90.0, *result.Percent, 0.0001)
 		assert.NotContains(t, logBuffer.String(), "skipped player records during overpower recalculation")

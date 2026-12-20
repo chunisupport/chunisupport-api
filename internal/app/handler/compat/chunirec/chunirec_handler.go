@@ -167,7 +167,7 @@ func (h *ChunirecHandler) getProfile(c *echo.Context) (*repository.ChunirecProfi
 func toUserLookupError(ctx context.Context, err error, message, username string) error {
 	switch {
 	case errors.Is(err, usecase.ErrUserNotFound), errors.Is(err, usecase.ErrUserPrivate):
-		// セキュリティ: 非公開と未発見を区別しない
+		// セキュリティ: 非公開と存在しないユーザーを区別しない
 		return apierror.ErrUserNotFound
 	default:
 		if !errors.Is(err, context.Canceled) {

@@ -107,7 +107,7 @@ A が B に申請済みの状態で B が A に申請した場合、新しい `p
 | DELETE | `/internal/friends/requests/:username` | 自分が送った申請の取り消し |
 | DELETE | `/internal/friends/:username` | フレンド解除 |
 
-申請作成だけは、ユーザーが入力する表向きIDとして `username` を使用します。
+申請作成だけは、ユーザーが入力する公開IDとして `username` を使用します。
 
 ```json
 {

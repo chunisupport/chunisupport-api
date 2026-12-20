@@ -113,7 +113,7 @@ func (p *Player) changeProfile(name playername.PlayerName, level int, classEmble
 	}
 	p.PossessionID = possessionID
 	p.LastPlayedAt = lastPlayedAt
-	// 最終プレイ日時は現行版かどうかの判定に使うため、再計算済みの記録を無効にします。
+	// 最終プレイ日時は現行バージョンかどうかの判定に使うため、再計算済みの記録を無効にします。
 	p.RecalculatedMasterFingerprint = nil
 }
 

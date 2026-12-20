@@ -40,7 +40,7 @@ func TestProfileHandler_Me(t *testing.T) {
 		// Then
 		assert.NoError(t, err)
 		assert.Equal(t, http.StatusOK, rec.Code)
-		// UserDTO全体を固定値で確かめる。文字列包含では null やキー名の退行を見逃すため。
+		// UserDTO全体を固定値で確かめる。文字列包含では null やキー名のリグレッションを見逃すため。
 		// 内部の数値IDは含めない契約であり、期待JSONにも含めていない。
 		assert.JSONEq(t, `{"username":"tester","account_type":"PLAYER","is_private":true,"last_score_update":null}`, rec.Body.String())
 		userCredentialMock.AssertExpectations(t)
@@ -69,7 +69,7 @@ func TestProfileHandler_UpdatePrivacy(t *testing.T) {
 		// Then
 		assert.NoError(t, err)
 		assert.Equal(t, http.StatusOK, rec.Code)
-		// 公開設定の応答本文を固定値で確かめる。ステータスだけでは null やキー名の退行を見逃すため。
+		// 公開設定の応答本文を固定値で確かめる。ステータスだけでは null やキー名のリグレッションを見逃すため。
 		assert.JSONEq(t, `{"is_private":true}`, rec.Body.String())
 		userCredentialMock.AssertExpectations(t)
 	})

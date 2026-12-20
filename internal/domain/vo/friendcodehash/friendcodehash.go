@@ -17,7 +17,7 @@ type Hash struct {
 	value string
 }
 
-// messagePrefix は同じ秘密鍵で作る他用途のHMACと値が衝突しないよう、用途と版を示す接頭辞です。
+// messagePrefix は同じ秘密鍵で作る他用途のHMACと値が衝突しないよう、用途とバージョンを示す接頭辞です。
 const messagePrefix = "player-friend-code:v1:"
 
 var (

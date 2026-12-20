@@ -255,7 +255,7 @@ func TestVersionHandler_Delete_競合エラーを対応付ける(t *testing.T) {
 		err  error
 		code string
 	}{
-		{name: "最新版ではない", err: usecase.ErrVersionNotLatest, code: apierror.CodeVersionNotLatest},
+		{name: "最新バージョンではない", err: usecase.ErrVersionNotLatest, code: apierror.CodeVersionNotLatest},
 		{name: "曲が存在する", err: usecase.ErrVersionInUse, code: apierror.CodeVersionInUse},
 	}
 	for _, tt := range tests {

@@ -6,21 +6,21 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 )
 
-// PlayerRecordHistory は通常譜面の退避対象を表します。
+// PlayerRecordHistory は通常譜面の履歴保存対象を表します。
 type PlayerRecordHistory struct {
 	PlayerID int
 	ChartID  int
 	State    PlayerRecordState
 }
 
-// PlayerWorldsendRecordHistory はWORLD'S END譜面の退避対象を表します。
+// PlayerWorldsendRecordHistory はWORLD'S END譜面の履歴保存対象を表します。
 type PlayerWorldsendRecordHistory struct {
 	PlayerID         int
 	WorldsendChartID int
 	State            WorldsendRecordState
 }
 
-// PlayerCourseRecordHistory はコース記録の退避対象を表します。
+// PlayerCourseRecordHistory はコース記録の履歴保存対象を表します。
 type PlayerCourseRecordHistory struct {
 	PlayerID int
 	CourseID int

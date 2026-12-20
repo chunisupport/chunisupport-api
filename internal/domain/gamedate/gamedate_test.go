@@ -37,7 +37,7 @@ func TestToday_日本時間7時で日付が切り替わる(t *testing.T) {
 			want: time.Date(2026, 7, 6, 0, 0, 0, 0, jst),
 		},
 		{
-			name: "年跨ぎ2027年1月1日06時59分59秒は前年12月31日",
+			name: "年をまたぐ2027年1月1日06時59分59秒は前年12月31日",
 			now:  time.Date(2027, 1, 1, 6, 59, 59, 0, jst),
 			want: time.Date(2026, 12, 31, 0, 0, 0, 0, jst),
 		},
@@ -61,7 +61,7 @@ func TestToday_日本時間7時で日付が切り替わる(t *testing.T) {
 
 func TestIsReleased_稼働日の日本時間7時から現行になる(t *testing.T) {
 	jst := Location()
-	// DBのDATEは loc=UTC の0時として読み出される。壁時計の年月日が稼働日です。
+	// DBのDATEは loc=UTC の0時として読み出される。その年月日の値が稼働日です。
 	releasedAt := time.Date(2026, 7, 6, 0, 0, 0, 0, time.UTC)
 	tests := []struct {
 		name string
@@ -103,7 +103,7 @@ func TestIsReleased_稼働日の日本時間7時から現行になる(t *testing
 	}
 }
 
-func TestStartsAt_日付の壁時計を稼働日として7時にする(t *testing.T) {
+func TestStartsAt_日付の年月日の値を稼働日として7時にする(t *testing.T) {
 	jst := Location()
 	want := time.Date(2026, 7, 6, 7, 0, 0, 0, jst)
 	tests := []struct {

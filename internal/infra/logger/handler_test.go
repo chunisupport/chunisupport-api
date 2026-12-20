@@ -90,7 +90,7 @@ func TestReopenableFileWriter_Reopen(t *testing.T) {
 	require.NoError(t, writer.file.Close())
 	require.NoError(t, os.Rename(logPath, rotatedPath))
 
-	// When: 再オープンの合図を受けて後半を書き込む
+	// When: 再オープンの通知を受けて後半を書き込む
 	require.NoError(t, writer.Reopen())
 	_, err = writer.Write([]byte("after\n"))
 	require.NoError(t, err)
@@ -174,7 +174,7 @@ func TestReopenableFileWriter_ReopenAfterCloseReturnsError(t *testing.T) {
 	assert.ErrorIs(t, err, os.ErrClosed)
 }
 
-// reopenSpyWriter は再オープンの合図の到達を数えながら配下へ転送するテスト用の書き込み先です。
+// reopenSpyWriter は再オープンの通知の到達を数えながら配下へ転送するテスト用の書き込み先です。
 type reopenSpyWriter struct {
 	inner       Reopenable
 	reopenCalls int
@@ -217,13 +217,13 @@ func TestMultiReopenableWriteCloser(t *testing.T) {
 	require.NoError(t, fileWriter.file.Close())
 	require.NoError(t, os.Rename(logPath, rotatedPath))
 
-	// When: 再オープンの合図を受けて後半を書き込む
+	// When: 再オープンの通知を受けて後半を書き込む
 	require.NoError(t, writer.Reopen())
 	_, err = writer.Write([]byte("after\n"))
 	require.NoError(t, err)
 	require.NoError(t, writer.Close())
 
-	// Then: 合図はファイル側へ届き、退避ファイルには前半だけ、新しいファイルには後半だけが残る
+	// Then: 通知はファイル側へ届き、ローテート後の旧ファイルには前半だけ、新しいファイルには後半だけが残る
 	assert.Equal(t, 1, spy.reopenCalls)
 	rotatedContent, err := os.ReadFile(rotatedPath)
 	require.NoError(t, err)

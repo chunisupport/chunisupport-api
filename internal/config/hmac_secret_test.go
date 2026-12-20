@@ -19,10 +19,10 @@ func TestDecodeHMACSecret(t *testing.T) {
 		wantError string
 	}{
 		{name: "アプリ以外では不要", envName: "DATA_TRANSFER_HMAC_SECRET", required: false},
-		{name: "32バイトのBase64鍵", envName: "DATA_TRANSFER_HMAC_SECRET", encoded: base64.StdEncoding.EncodeToString(validSecret), required: true},
+		{name: "32バイトのBase64秘密鍵", envName: "DATA_TRANSFER_HMAC_SECRET", encoded: base64.StdEncoding.EncodeToString(validSecret), required: true},
 		{name: "未設定", envName: "DATA_TRANSFER_HMAC_SECRET", required: true, wantError: "DATA_TRANSFER_HMAC_SECRET environment variable is required"},
 		{name: "Base64不正", envName: "DATA_TRANSFER_HMAC_SECRET", encoded: "not-base64", required: true, wantError: "DATA_TRANSFER_HMAC_SECRET must be valid Base64"},
-		{name: "短すぎる鍵", envName: "DATA_TRANSFER_HMAC_SECRET", encoded: base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{1}, 31)), required: true, wantError: "DATA_TRANSFER_HMAC_SECRET must decode to at least 32 bytes"},
+		{name: "短すぎる秘密鍵", envName: "DATA_TRANSFER_HMAC_SECRET", encoded: base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{1}, 31)), required: true, wantError: "DATA_TRANSFER_HMAC_SECRET must decode to at least 32 bytes"},
 		{name: "汎用秘密鍵もアプリ以外では不要", envName: "APP_HMAC_SECRET", required: false},
 		{name: "汎用秘密鍵の未設定はエラーメッセージに環境変数名を含める", envName: "APP_HMAC_SECRET", required: true, wantError: "APP_HMAC_SECRET environment variable is required"},
 	}

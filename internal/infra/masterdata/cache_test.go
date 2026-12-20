@@ -230,8 +230,8 @@ func TestPreload_ジャンルとバージョンの超ショート名を読み込
 }
 
 func TestPreload_ExcludesFutureVersions(t *testing.T) {
-	// Given: 3種類のバージョン（過去版・当日版・未リリース版）を投入
-	// 当日はCHUNITHM日付（日本時間7時切り替え）に合わせる。暦日の0時を基準にすると、7時前の実行で当日版が未公開になる。
+	// Given: 3種類のバージョン（過去バージョン・当日リリースのバージョン・未リリースのバージョン）を投入
+	// 当日はCHUNITHM日付（日本時間7時切り替え）に合わせる。暦日の0時を基準にすると、7時前の実行で当日リリースのバージョンが未公開になる。
 	today := gamedate.Today(time.Now())
 	pastDate := today.AddDate(0, 0, -1)
 	futureDate := today.AddDate(0, 0, 1)
@@ -242,39 +242,39 @@ func TestPreload_ExcludesFutureVersions(t *testing.T) {
 	// When
 	cache, err := Preload(context.Background(), db)
 
-	// Then: 未リリース版がキャッシュに含まれていないことを確認
+	// Then: 未リリースのバージョンがキャッシュに含まれていないことを確認
 	require.NoError(t, err)
 	require.NotNil(t, cache)
 
 	_, pastByIDOK := cache.VersionsByID[101]
-	assert.True(t, pastByIDOK, "過去版は VersionsByID に含まれるべき")
+	assert.True(t, pastByIDOK, "過去バージョンは VersionsByID に含まれるべき")
 	_, todayByIDOK := cache.VersionsByID[102]
-	assert.True(t, todayByIDOK, "当日版は VersionsByID に含まれるべき")
+	assert.True(t, todayByIDOK, "当日リリースのバージョンは VersionsByID に含まれるべき")
 	_, futureByIDOK := cache.VersionsByID[103]
-	assert.False(t, futureByIDOK, "未リリース版は VersionsByID に含まれるべき")
+	assert.False(t, futureByIDOK, "未リリースのバージョンは VersionsByID に含まれるべき")
 
-	// MasterDataMasters でも未リリース版が除外されていることを確認
+	// MasterDataMasters でも未リリースのバージョンが除外されていることを確認
 	masterDataMasters := cache.MasterDataMasters()
 	require.NotNil(t, masterDataMasters)
 	_, masterPastOK := masterDataMasters.Versions[101]
-	assert.True(t, masterPastOK, "過去版は MasterDataMasters.Versions に含まれるべき")
+	assert.True(t, masterPastOK, "過去バージョンは MasterDataMasters.Versions に含まれるべき")
 	_, masterTodayOK := masterDataMasters.Versions[102]
-	assert.True(t, masterTodayOK, "当日版は MasterDataMasters.Versions に含まれるべき")
+	assert.True(t, masterTodayOK, "当日リリースのバージョンは MasterDataMasters.Versions に含まれるべき")
 	_, masterFutureOK := masterDataMasters.Versions[103]
-	assert.False(t, masterFutureOK, "未リリース版は MasterDataMasters.Versions に含まれるべき")
+	assert.False(t, masterFutureOK, "未リリースのバージョンは MasterDataMasters.Versions に含まれるべき")
 
-	// GoalMasters でも未リリース版が除外されていることを確認
+	// GoalMasters でも未リリースのバージョンが除外されていることを確認
 	goalMasters := cache.GoalMasters()
 	require.NotNil(t, goalMasters)
 	_, goalPastOK := goalMasters.VersionsByID[101]
-	assert.True(t, goalPastOK, "過去版は GoalMasters.VersionsByID に含まれるべき")
+	assert.True(t, goalPastOK, "過去バージョンは GoalMasters.VersionsByID に含まれるべき")
 	_, goalTodayOK := goalMasters.VersionsByID[102]
-	assert.True(t, goalTodayOK, "当日版は GoalMasters.VersionsByID に含まれるべき")
+	assert.True(t, goalTodayOK, "当日リリースのバージョンは GoalMasters.VersionsByID に含まれるべき")
 	_, goalFutureOK := goalMasters.VersionsByID[103]
-	assert.False(t, goalFutureOK, "未リリース版は GoalMasters.VersionsByID に含まれるべき")
+	assert.False(t, goalFutureOK, "未リリースのバージョンは GoalMasters.VersionsByID に含まれるべき")
 }
 
-func TestCache_PublicVersionsByID_稼働日のJST7時で未来版を切り替える(t *testing.T) {
+func TestCache_PublicVersionsByID_稼働日のJST7時で未公開バージョンを切り替える(t *testing.T) {
 	jst := time.FixedZone("Asia/Tokyo", 9*60*60)
 	future := Version{ID: 2, Name: "CHUNITHM FUTURE", ReleasedAt: time.Date(2026, 1, 2, 0, 0, 0, 0, time.UTC)}
 	tests := []struct {
@@ -322,11 +322,11 @@ func TestCache_PublicVersionsByID_古い状態ならDBから再読込する(t *t
 	assert.False(t, cache.versionsStale)
 }
 
-// TestCache_PublicVersionsByID_stale再読込失敗時は旧値を保持し回復後に新版が見える は、
+// TestCache_PublicVersionsByID_stale再読込失敗時は旧値を保持し回復後に新バージョンが見える は、
 // 再読込失敗時に旧スナップショットを維持し、staleを保持したまま次回回復できることを公開メソッドの返却値で保証します。
-// 失敗時の空値上書き（旧版が見えなくなる変異）と失敗時のstale解除（回復後に新版が見えなくなる変異）をどちらも検知します。
-func TestCache_PublicVersionsByID_stale再読込失敗時は旧値を保持し回復後に新版が見える(t *testing.T) {
-	// Given: 公開済みの旧版ID1だけを持つDBと、そのスナップショットを持つキャッシュを用意する。
+// 失敗時の空値上書き（旧バージョンが見えなくなる不具合）と失敗時のstale解除（回復後に新バージョンが見えなくなる不具合）をどちらも検知します。
+func TestCache_PublicVersionsByID_stale再読込失敗時は旧値を保持し回復後に新バージョンが見える(t *testing.T) {
+	// Given: 公開済みの旧バージョンID1だけを持つDBと、そのスナップショットを持つキャッシュを用意する。
 	// 時刻は固定し、実時計やsleepは使わない。判定は返却値で行う。
 	jst := time.FixedZone("Asia/Tokyo", 9*60*60)
 	fixedNow := time.Date(2026, 1, 2, 7, 0, 0, 0, jst)
@@ -356,21 +356,21 @@ func TestCache_PublicVersionsByID_stale再読込失敗時は旧値を保持し�
 	cache.versionsStale = true
 	failed := cache.PublicVersionsByID()
 
-	// Then: 再読込に失敗しても旧スナップショットが維持される。空値上書きの変異ではここが空になる。
+	// Then: 再読込に失敗しても旧スナップショットが維持される。空値上書きの不具合ではここが空になる。
 	require.Contains(t, failed, 1)
 	assert.Equal(t, "CHUNITHM VERSE", failed[1].Name)
 	assert.Equal(t, "VRS", failed[1].ShortName)
 	assert.NotContains(t, failed, 2)
 	assert.Len(t, failed, 1)
 
-	// When: DBを復旧して新版ID2を追加し、次回参照で再読込させる。
+	// When: DBを復旧して新バージョンID2を追加し、次回参照で再読込させる。
 	_, err = db.Exec(`RENAME TABLE unavailable_versions TO versions`)
 	require.NoError(t, err)
 	_, err = db.Exec(`INSERT INTO versions (id, name, short_name, released_at) VALUES (?, ?, ?, ?)`, 2, "CHUNITHM NEW", "NEW", releasedNew)
 	require.NoError(t, err)
 	recovered := cache.PublicVersionsByID()
 
-	// Then: staleが保持されていたため再読込され、新旧両版が見える。失敗時にstale解除する変異ではID2が見えない。
+	// Then: staleが保持されていたため再読込され、新旧両バージョンが見える。失敗時にstale解除する不具合ではID2が見えない。
 	require.Contains(t, recovered, 1)
 	require.Contains(t, recovered, 2)
 	assert.Equal(t, "CHUNITHM VERSE", recovered[1].Name)
@@ -382,7 +382,7 @@ func TestCache_PublicVersionsByID_stale再読込失敗時は旧値を保持し�
 func insertVersionRows(t *testing.T, db *sqlx.DB, pastDate, today, futureDate time.Time) {
 	t.Helper()
 
-	// 過去版・当日版・未リリース版のバージョンを投入
+	// 過去バージョン・当日リリースのバージョン・未リリースのバージョンのバージョンを投入
 	versionStatements := []struct {
 		id         int
 		name       string

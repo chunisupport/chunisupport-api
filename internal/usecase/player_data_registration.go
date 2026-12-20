@@ -328,7 +328,7 @@ func (us *playerDataUsecase) validatePlayerDataIdentity(ctx context.Context, tx 
 }
 
 // parsePlayerDataTimes はゲーム由来の時刻をUTCへ正規化します。
-// lastPlayed はCHUNITHM-NETが日本時間の壁時計として出力する仕様であり、API出力用timezoneとは独立しています。
+// lastPlayed はCHUNITHM-NETが日本時間の時刻として出力する仕様であり、API出力用timezoneとは独立しています。
 func parsePlayerDataTimes(lastPlayed, updatedAtRaw string) (*time.Time, time.Time, error) {
 	var lastPlayedAt *time.Time
 	if strings.TrimSpace(lastPlayed) != "" {

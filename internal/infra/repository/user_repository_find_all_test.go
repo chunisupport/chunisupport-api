@@ -23,14 +23,14 @@ func TestUserRepository_FindAllWithPlayer_公開範囲(t *testing.T) {
 		expectedUsernames []string
 	}{
 		{
-			name: "管理者版は非公開ユーザーとプレイヤー未連携ユーザーを含む",
+			name: "管理者向け一覧は非公開ユーザーとプレイヤー未連携ユーザーを含む",
 			find: func(repo *userRepository, db *sqlx.DB) ([]entity.UserWithPlayer, error) {
 				return repo.FindAllWithPlayerForAdmin(context.Background(), db, 10, 0, domainrepo.AdminUserFilter{})
 			},
 			expectedUsernames: []string{"publicuser", "privateuser", "unlinked", "publicuser2"},
 		},
 		{
-			name: "管理者版はユーザー名とプレイヤー名を前方一致で検索する",
+			name: "管理者向け一覧はユーザー名とプレイヤー名を前方一致で検索する",
 			find: func(repo *userRepository, db *sqlx.DB) ([]entity.UserWithPlayer, error) {
 				return repo.FindAllWithPlayerForAdmin(context.Background(), db, 10, 0, domainrepo.AdminUserFilter{Name: "priv"})
 			},

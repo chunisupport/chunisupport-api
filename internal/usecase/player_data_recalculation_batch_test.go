@@ -38,7 +38,7 @@ func TestPlayerDataRecalculationBatchUsecase_運用日を07時境界で固定す
 	}
 }
 
-func TestPreparedBatchSnapshot_旧版の新曲とベストを排他的に再構築する(t *testing.T) {
+func TestPreparedBatchSnapshot_旧バージョンの新曲とベストを排他的に再構築する(t *testing.T) {
 	jst := time.FixedZone("Asia/Tokyo", 9*60*60)
 	snapshot := validBatchSnapshot()
 	oldDate := time.Date(2024, 1, 1, 0, 0, 0, 0, time.UTC)
@@ -465,7 +465,7 @@ func TestPlayerDataRecalculationBatchUsecase_バージョン開始時刻で現�
 		wantSlotsUnchanged   int
 	}{
 		{
-			name:               "開始直前は旧版",
+			name:               "開始直前は旧バージョン",
 			lastPlayedAt:       time.Date(2026, 7, 1, 6, 59, 59, 0, jst),
 			wantLegacyRebuilt:  1,
 			wantSlotsUnchanged: 1,
@@ -477,7 +477,7 @@ func TestPlayerDataRecalculationBatchUsecase_バージョン開始時刻で現�
 		},
 		// DBからはloc=UTCで読み出されるため、本番と同じUTC表現でも境界を確認します。
 		{
-			name:               "UTCで読み出した開始直前は旧版",
+			name:               "UTCで読み出した開始直前は旧バージョン",
 			lastPlayedAt:       time.Date(2026, 6, 30, 21, 59, 59, 0, time.UTC),
 			wantLegacyRebuilt:  1,
 			wantSlotsUnchanged: 1,

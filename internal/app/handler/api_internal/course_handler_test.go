@@ -128,6 +128,6 @@ func TestCourseHandler_GetCoursesUpdatedAt_コースが無い場合はnull(t *te
 	// Then
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, rec.Code)
-	// キーが存在して値が null であることを固定値で確かめる。{} やキー削除の退行を検出するため。
+	// キーが存在して値が null であることを固定値で確かめる。{} やキー削除のリグレッションを検出するため。
 	assert.JSONEq(t, `{"updated_at":null}`, rec.Body.String())
 }

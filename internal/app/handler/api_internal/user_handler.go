@@ -188,13 +188,13 @@ func (h *UserHandler) handleUserProfileError(ctx context.Context, err error, use
 	return handleUserProfileError(ctx, err, username, contextDescription)
 }
 
-// handleUserProfileError はプロフィール関連APIで非公開と未発見を区別しない応答を共有します。
+// handleUserProfileError はプロフィール関連APIで非公開と存在しないユーザーを区別しない応答を共有します。
 func handleUserProfileError(ctx context.Context, err error, username string, contextDescription string) error {
 	switch {
 	case errors.Is(err, usecase.ErrUserNotFound):
 		return apierror.ErrUserNotFound
 	case errors.Is(err, usecase.ErrUserPrivate):
-		// セキュリティ: 非公開と未発見を区別しない
+		// セキュリティ: 非公開と存在しないユーザーを区別しない
 		return apierror.ErrUserNotFound
 	default:
 		if !errors.Is(err, context.Canceled) {

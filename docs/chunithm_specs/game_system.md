@@ -112,7 +112,7 @@ CHUNITHMの1プレイの流れ、操作、ノーツ、判定、スコア、ラ�
 
 - 店内マッチングで、プレイヤー全員がFULL COMBO以上を取ると「FULL CHAIN」になります。
 - 自分より低い難易度の人がいると金、全員が同じかそれより高い難易度ならプラチナのFULL CHAINになります。
-- Mate PLUSから、FULL CHAINのうえで自分と相手の全員がALL JUSTICEを取ると虹のFULL CHAINになります。Mateの時点で鉑のFULL CHAINかつALL JUSTICEだった譜面は、Mate PLUSへの更新で虹に変わりました。
+- Mate PLUSから、FULL CHAINのうえで自分と相手の全員がALL JUSTICEを取ると虹のFULL CHAINになります。Mateの時点でプラチナのFULL CHAINかつALL JUSTICEだった譜面は、Mate PLUSへの更新で虹に変わりました。
 - このプロジェクトでは、虹を `FULL CHAIN RAINBOW` として扱います。公式側で虹に変わった記録は、利用者がスコアを取り直すと反映されます。
 
 ### クリアランプ（クリアマーク）

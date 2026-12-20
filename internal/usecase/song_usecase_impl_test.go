@@ -101,7 +101,7 @@ func TestUpdateChartConstant_定数不明に差し戻す(t *testing.T) {
 	mockRepo.AssertExpectations(t)
 }
 
-func TestUpdateChartConstant_公式レベル帯外の定数は保存しない(t *testing.T) {
+func TestUpdateChartConstant_公式レベル帯から外れたの定数は保存しない(t *testing.T) {
 	// Given
 	original, err := chartconstant.NewChartConstant(15.0)
 	assert.NoError(t, err)
