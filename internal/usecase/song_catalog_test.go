@@ -11,7 +11,6 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/domain/songbatch"
 	"github.com/chunisupport/chunisupport-api/internal/domain/songcatalog"
 	"github.com/stretchr/testify/assert"
-	"github.com/stretchr/testify/mock"
 	"github.com/stretchr/testify/require"
 )
 
@@ -124,8 +123,7 @@ func newUserUsecaseWithSongCatalogForTest(
 	worldsendSongs []*entity.WorldsendSongWithChart,
 ) UserUsecase {
 	return NewUserUsecase(
-		nil, userRepo, playerRepo, playerRecordRepo, worldsendRecordRepo,
-		nil, nil, masterProvider, nil, nil, nil, nil,
+		nil, userRepo, playerRepo, playerRecordRepo, worldsendRecordRepo, masterProvider, nil, nil, nil, nil,
 		&stubSongCatalogProvider{catalog: songcatalog.New(1, songs, worldsendSongs, nil)},
 		nil, nil, nil, nil,
 	)
@@ -331,16 +329,12 @@ func TestUserUsecase_単曲レコード取得は楽曲カタログから参照�
 		Song:  &entity.Song{ID: 30, DisplayID: "fedcba9876543210", Title: "カタログWE曲", IsWorldsend: true},
 		Chart: &entity.WorldsendChart{ID: 201, SongID: 30},
 	}
-	mockSongRepo := new(MockSongRepository)
-	mockWorldsendRepo := new(MockWorldsendChartRepository)
 	uc := NewUserUsecase(
 		nil,
 		&stubUserRepository{user: user},
 		&stubPlayerRepository{},
 		&stubPlayerRecordRepository{},
 		&stubWorldsendRecordRepository{},
-		mockSongRepo,
-		mockWorldsendRepo,
 		nil,
 		nil,
 		nil,
@@ -367,6 +361,4 @@ func TestUserUsecase_単曲レコード取得は楽曲カタログから参照�
 	require.NotNil(t, worldsendOut.Worldsend)
 	assert.Equal(t, worldsend.Song.DisplayID, worldsendOut.Worldsend.ID)
 	assert.False(t, worldsendOut.Worldsend.IsPlayed)
-	mockSongRepo.AssertNotCalled(t, "FindByDisplayID", mock.Anything, mock.Anything, mock.Anything)
-	mockWorldsendRepo.AssertNotCalled(t, "FindByDisplayID", mock.Anything, mock.Anything, mock.Anything)
 }

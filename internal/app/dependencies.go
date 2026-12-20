@@ -161,13 +161,13 @@ func buildRouterDependencies(startupCtx, ctx context.Context, db *sqlx.DB, cfg c
 	userCredentialUsecase := usecase.NewUserCredentialUsecase(db, tm, userRepo, playerRecordRepo, goalRepo, recentSignInVerifier, firebaseUserDeleter, masterCache, usernamePolicy)
 	apiTokenUsecase := usecase.NewAPITokenUsecase(db, tm, apiTokenRepo, userRepo)
 	userUsecase := usecase.NewUserUsecase(
-		db, userRepo, playerRepo, playerRecordRepo, worldsendRecordRepo, songRepo, worldsendChartRepo, masterCache, friendshipRepo,
+		db, userRepo, playerRepo, playerRecordRepo, worldsendRecordRepo, masterCache, friendshipRepo,
 		firebaseUserDeleter, playerLockedSongRepo, userUpdatedAtQuery, songCatalogProvider, courseRepo, tm, goalRepo,
 		scorePercentileProvider,
 	)
 	// 公開API v1 とchunirec互換APIは top_percent を返さないため、上位%スナップショットの初回構築待ちや不要な算出を避ける。
 	v1UserUsecase := usecase.NewUserUsecase(
-		db, userRepo, playerRepo, playerRecordRepo, worldsendRecordRepo, songRepo, worldsendChartRepo, masterCache, friendshipRepo,
+		db, userRepo, playerRepo, playerRecordRepo, worldsendRecordRepo, masterCache, friendshipRepo,
 		firebaseUserDeleter, playerLockedSongRepo, userUpdatedAtQuery, songCatalogProvider, courseRepo, tm, goalRepo,
 		nil,
 	)

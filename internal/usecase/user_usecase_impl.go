@@ -24,8 +24,6 @@ type userUsecase struct {
 	playerRecordRepo     repository.PlayerRecordRepository
 	worldsendRecordRepo  repository.WorldsendRecordRepository
 	courseRepo           repository.CourseRepository
-	songRepo             repository.SongRepository
-	worldsendChartRepo   repository.WorldsendChartRepository
 	playerLockedSongRepo repository.PlayerLockedSongRepository
 	friendshipRepo       repository.FriendshipRepository
 	userUpdatedAtQuery   repository.UserUpdatedAtQueryService
@@ -63,8 +61,6 @@ func NewUserUsecase(
 	playerRepo repository.PlayerRepository,
 	playerRecordRepo repository.PlayerRecordRepository,
 	worldsendRecordRepo repository.WorldsendRecordRepository,
-	songRepo repository.SongRepository,
-	worldsendChartRepo repository.WorldsendChartRepository,
 	masterProvider userMasterProvider,
 	friendshipRepo repository.FriendshipRepository,
 	firebaseDeleter FirebaseUserDeleter,
@@ -86,8 +82,6 @@ func NewUserUsecase(
 		playerRecordRepo:     playerRecordRepo,
 		worldsendRecordRepo:  worldsendRecordRepo,
 		courseRepo:           courseRepo,
-		songRepo:             songRepo,
-		worldsendChartRepo:   worldsendChartRepo,
 		playerLockedSongRepo: playerLockedSongRepo,
 		friendshipRepo:       friendshipRepo,
 		userUpdatedAtQuery:   userUpdatedAtQuery,
@@ -612,46 +606,28 @@ func (s *userUsecase) GetUserWorldsendSongRecord(ctx context.Context, username s
 	return response, nil
 }
 
+// findActiveStandardSong は削除済みを除いた通常楽曲を楽曲カタログから引きます。
+// 楽曲詳細を開くたびにDBへ問い合わせないよう、メモリ上のスナップショットを使います。
 func (s *userUsecase) findActiveStandardSong(ctx context.Context, displayID string) (*entity.Song, error) {
-	if s.songCatalog != nil {
-		catalog, err := s.songCatalog.Snapshot(ctx)
-		if err != nil {
-			return nil, err
-		}
-		song, ok := catalog.SongByDisplayID(displayID, false)
-		if !ok || song.IsWorldsend {
-			return nil, repository.ErrSongNotFound
-		}
-		return song, nil
-	}
-	song, err := s.songRepo.FindByDisplayID(ctx, s.db, displayID)
+	catalog, err := s.songCatalog.Snapshot(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if song == nil || song.IsDeleted || song.IsWorldsend {
+	song, ok := catalog.SongByDisplayID(displayID, false)
+	if !ok || song.IsWorldsend {
 		return nil, repository.ErrSongNotFound
 	}
 	return song, nil
 }
 
+// findActiveWorldsendSong は削除済みを除いた WORLD'S END 楽曲を譜面付きで楽曲カタログから引きます。
 func (s *userUsecase) findActiveWorldsendSong(ctx context.Context, displayID string) (*entity.WorldsendSongWithChart, error) {
-	if s.songCatalog != nil {
-		catalog, err := s.songCatalog.Snapshot(ctx)
-		if err != nil {
-			return nil, err
-		}
-		songChart, ok := catalog.WorldsendSongByDisplayID(displayID, false)
-		if !ok || songChart.Chart == nil || !songChart.Song.IsWorldsend {
-			return nil, repository.ErrSongNotFound
-		}
-		return songChart, nil
-	}
-	songChart, err := s.worldsendChartRepo.FindByDisplayID(ctx, s.db, displayID)
+	catalog, err := s.songCatalog.Snapshot(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if songChart == nil || songChart.Song == nil || songChart.Chart == nil ||
-		songChart.Song.IsDeleted || !songChart.Song.IsWorldsend {
+	songChart, ok := catalog.WorldsendSongByDisplayID(displayID, false)
+	if !ok || songChart.Chart == nil || !songChart.Song.IsWorldsend {
 		return nil, repository.ErrSongNotFound
 	}
 	return songChart, nil
