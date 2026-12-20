@@ -37,9 +37,8 @@ type stubGoalRepo struct {
 	savedSorts []uint16
 	// savedGroupIDs は SaveGoalArrangement 呼び出し時点で複製した所属を保持する。
 	// 一覧取得と集約が同一ポインタを共有するため、呼び出し後のポインタ参照だけでは永続化の省略を検知できない。
-	savedGroupIDs   []*uint32
-	statsBatchCalls int
-	deleteByUserID  func(context.Context, repository.Executor, int) error
+	savedGroupIDs  []*uint32
+	deleteByUserID func(context.Context, repository.Executor, int) error
 }
 
 func (s *stubGoalRepo) DeleteByUserID(ctx context.Context, exec repository.Executor, userID int) error {
@@ -139,19 +138,6 @@ func (s *stubGoalRepo) GetTargetStats(ctx context.Context, exec repository.Execu
 		return &repository.GoalTargetStats{ChartCount: 1000, TotalChartConst: 17000}, nil
 	}
 	return s.stats, nil
-}
-
-func (s *stubGoalRepo) GetTargetStatsBatch(ctx context.Context, exec repository.Executor, filters []repository.GoalTargetFilter) ([]repository.GoalTargetStats, error) {
-	s.statsBatchCalls++
-	result := make([]repository.GoalTargetStats, len(filters))
-	for index, filter := range filters {
-		stats, err := s.GetTargetStats(ctx, exec, filter)
-		if err != nil {
-			return nil, err
-		}
-		result[index] = *stats
-	}
-	return result, nil
 }
 
 type stubTM struct{}

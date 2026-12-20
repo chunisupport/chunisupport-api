@@ -60,8 +60,7 @@
     OPENAI_API_KEY=<OpenAIのAPIキー（profile_comment が有効な環境で必須。develop と staging）>
     CHART_CONSTANT_RESEARCH_URL=<譜面定数調査サイトのベスト枠提出APIのURL（任意。未設定なら送信しない）>
     CHART_CONSTANT_RESEARCH_TOKEN=<譜面定数調査サイトの管理者が発行したトークン（URLを設定する場合は必須）>
-    DATA_TRANSFER_HMAC_SECRET=<Base64で表現した32バイト以上のランダム値>
-    APP_HMAC_SECRET=<Base64で表現した32バイト以上のランダム値（DATA_TRANSFER_HMAC_SECRETとは別の値）>
+    APP_HMAC_SECRET=<Base64で表現した32バイト以上のランダム値>
     DB_NAME=chunisupport
    DB_HOST=localhost
    DB_PORT=3306

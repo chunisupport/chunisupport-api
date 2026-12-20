@@ -41,7 +41,7 @@ type goalUsecase struct {
 
 // NewGoalUsecase は目標ユースケースを生成します。
 // グループ所有権の検証漏れを配線時に検出できるよう、関連リポジトリはすべて必須依存とします。
-func NewGoalUsecase(db repository.Executor, tm TransactionManager, goalRepo repository.GoalRepository, masterProvider repository.GoalMasterProvider, groupRepo repository.GoalGroupRepository) GoalUsecaseWithTransferValidation {
+func NewGoalUsecase(db repository.Executor, tm TransactionManager, goalRepo repository.GoalRepository, masterProvider repository.GoalMasterProvider, groupRepo repository.GoalGroupRepository) GoalUsecase {
 	return &goalUsecase{db: db, tm: tm, goalRepo: goalRepo, groupRepo: groupRepo, masterProvider: masterProvider}
 }
 

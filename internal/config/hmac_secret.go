@@ -10,7 +10,6 @@ import (
 )
 
 // decodeHMACSecret は環境変数 envName に設定されたBase64のHMAC秘密鍵を検証してデコードします。
-// 秘密鍵ごとに検証規則が変わらないよう、データ移行用と汎用の秘密鍵で同じ処理を使います。
 func decodeHMACSecret(envName, encodedSecret string, required bool) ([]byte, error) {
 	if !required {
 		return nil, nil

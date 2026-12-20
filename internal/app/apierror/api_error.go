@@ -90,14 +90,6 @@ var (
 	ErrPlayerMetricHistoryNotFound = New(CodePlayerMetricHistoryNotFound, http.StatusNotFound)
 	ErrPlayerAccountMismatch       = New(CodePlayerAccountMismatch, http.StatusConflict)
 
-	ErrDataTransferPlayerNotFound      = New(CodeDataTransferPlayerNotFound, http.StatusBadRequest)
-	ErrDataTransferInvalidFile         = New(CodeDataTransferInvalidFile, http.StatusBadRequest)
-	ErrDataTransferInvalidSignature    = New(CodeDataTransferInvalidSignature, http.StatusBadRequest)
-	ErrDataTransferUnsupportedSchema   = New(CodeDataTransferUnsupportedSchema, http.StatusBadRequest)
-	ErrDataTransferInvalidData         = New(CodeDataTransferInvalidData, http.StatusBadRequest)
-	ErrDataTransferUnresolvedReference = New(CodeDataTransferUnresolvedReference, http.StatusBadRequest)
-	ErrDataTransferDestinationNotEmpty = New(CodeDataTransferDestinationNotEmpty, http.StatusConflict)
-
 	// 楽曲・譜面関連エラー
 	ErrSongNotFound                      = New(CodeSongNotFound, http.StatusNotFound)
 	ErrChartNotFound                     = New(CodeChartNotFound, http.StatusNotFound)

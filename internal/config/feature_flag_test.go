@@ -168,7 +168,6 @@ func TestLoadConfig_プロフィールコメントの環境とOpenAIキー(t *te
 			t.Setenv("X_API_KEY", "x-key")
 			t.Setenv("X_API_KEY_SECRET", "x-secret")
 			t.Setenv("OPENAI_API_KEY", tt.apiKey)
-			t.Setenv("DATA_TRANSFER_HMAC_SECRET", base64.StdEncoding.EncodeToString(bytes.Repeat([]byte("a"), 32)))
 			t.Setenv("APP_HMAC_SECRET", base64.StdEncoding.EncodeToString(bytes.Repeat([]byte("b"), 32)))
 
 			// When
@@ -208,7 +207,6 @@ func TestLoadBatchConfigAggregatesFeatureFlagErrors(t *testing.T) {
 	t.Setenv("DB_PORT", "3306")
 	t.Setenv("DB_USER", "test")
 	t.Setenv("DB_PASS", "test")
-	t.Setenv("DATA_TRANSFER_HMAC_SECRET", "")
 	original := featureFlagYAML
 	featureFlagYAML = []byte("[")
 	t.Cleanup(func() { featureFlagYAML = original })

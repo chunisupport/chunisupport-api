@@ -67,18 +67,5 @@ func configureIPExtractor(e *echo.Echo, cfg config.ClientIP) error {
 }
 
 func newRequestBodyLimitMiddleware() echo.MiddlewareFunc {
-	standard := echoMiddleware.BodyLimit(info.RequestBodyLimit)
-	dataTransfer := echoMiddleware.BodyLimit(info.DataTransferEnvelopeMaxBytes)
-	return func(next echo.HandlerFunc) echo.HandlerFunc {
-		standardHandler := standard(next)
-		dataTransferHandler := dataTransfer(next)
-		return func(context *echo.Context) error {
-			switch context.Request().URL.Path {
-			case "/internal/me/data-transfer/validate", "/internal/me/data-transfer/import":
-				return dataTransferHandler(context)
-			default:
-				return standardHandler(context)
-			}
-		}
-	}
+	return echoMiddleware.BodyLimit(info.RequestBodyLimit)
 }

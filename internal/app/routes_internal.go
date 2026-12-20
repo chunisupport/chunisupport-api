@@ -21,8 +21,6 @@ type internalRouteMiddlewares struct {
 	anonymousRateLimit                echo.MiddlewareFunc
 	authenticatedReadRateLimit        echo.MiddlewareFunc
 	heavyReadConcurrencyLimit         echo.MiddlewareFunc
-	dataTransferRateLimit             echo.MiddlewareFunc
-	dataTransferConcurrencyLimit      echo.MiddlewareFunc
 	chunirecDateRateLimit             echo.MiddlewareFunc
 	chunirecDateConcurrencyLimit      echo.MiddlewareFunc
 	requireEditor                     echo.MiddlewareFunc
@@ -60,11 +58,6 @@ func registerInternalRoutes(
 			Window:   info.InternalAuthenticatedReadRateLimitWindow,
 		}),
 		heavyReadConcurrencyLimit: heavyReadConcurrencyLimit,
-		dataTransferRateLimit: middleware.UserRateLimitMiddleware(middleware.RateLimitConfig{
-			Requests: info.DataTransferRateLimitRequests,
-			Window:   info.DataTransferRateLimitWindow,
-		}),
-		dataTransferConcurrencyLimit: middleware.ConcurrencyLimitMiddleware(info.DataTransferConcurrencyPerClient, info.DataTransferConcurrencyGlobal),
 		chunirecDateRateLimit: middleware.UserRateLimitMiddleware(middleware.RateLimitConfig{
 			Requests: info.ChunirecDateRateLimitRequests,
 			Window:   info.ChunirecDateRateLimitWindow,
@@ -126,9 +119,6 @@ func registerInternalMeRoutes(internal *echo.Group, handlers *Handlers, mw inter
 
 	meGroup := internal.Group("/me")
 	meGroup.Use(mw.firebaseAuthStrict)
-	meGroup.POST("/data-transfer/export", handlers.DataTransfer.Export, mw.dataTransferRateLimit, mw.dataTransferConcurrencyLimit)
-	meGroup.POST("/data-transfer/validate", handlers.DataTransfer.Validate, mw.dataTransferRateLimit, mw.dataTransferConcurrencyLimit)
-	meGroup.POST("/data-transfer/import", handlers.DataTransfer.Import, mw.dataTransferRateLimit, mw.dataTransferConcurrencyLimit)
 	meGroup.POST("/chunirec-date-correction/preview", handlers.ChunirecDate.Preview, mw.chunirecDateRateLimit, mw.chunirecDateConcurrencyLimit)
 	meGroup.POST("/chunirec-date-correction/apply", handlers.ChunirecDate.Apply, mw.chunirecDateRateLimit, mw.chunirecDateConcurrencyLimit)
 	meGroup.PUT("/privacy", handlers.Profile.UpdatePrivacy)

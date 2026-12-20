@@ -111,9 +111,9 @@ func newSongCatalogLoadBenchmarkRouter(b *testing.B) (*echo.Echo, *sqlx.DB) {
 	staticMasterCache, err := masterdata.PreloadStatic(ctx, db)
 	require.NoError(b, err)
 	router, err := NewRouter(ctx, db, config.Config{
-		DataTransferHMACSecret: testDataTransferHMACSecret, AppHMACSecret: testAppHMACSecret,
-		Location: time.FixedZone("JST", 9*60*60),
-		CORS:     config.CORS{AllowOrigins: []string{"https://example.com"}},
+		AppHMACSecret: testAppHMACSecret,
+		Location:      time.FixedZone("JST", 9*60*60),
+		CORS:          config.CORS{AllowOrigins: []string{"https://example.com"}},
 	}, masterCache, staticMasterCache, tokenVerifierWithRecentSignIn{}, nil, nil, nil)
 	require.NoError(b, err)
 	return router, db

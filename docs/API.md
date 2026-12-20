@@ -48,7 +48,6 @@
 
 - `/internal/auth/login`: **1分あたり10回/IP**
 - `/internal/auth/signup`: **1分あたり5回/IP**
-- `/internal/me/data-transfer/*`: **1分あたり5回/ユーザー**
 - `PUT /internal/me/x-account`: **1分あたり10回/ユーザー**
 - `PUT /internal/me/comment`: **1分あたり10回/ユーザー**
 - `/internal/player-data/missing-notes-charts`: **1分あたり60回/IP**（認証不要のため常にIP単位。公開参照系の匿名IP枠と共有）
@@ -63,8 +62,6 @@
 IP単位の制限では、IPv4はアドレスごと、IPv6は `/64` ごとに1つの送信元として数えます。
 
 重い参照処理には、回数制限に加えて同時実行数の上限があります。対象は `/internal/friend-rankings/*`、`/internal/friend-comparisons/*`、`GET /internal/users/:username`、`GET /internal/users/:username/record`、`GET /internal/best-slot-rankings`、`GET /v1/users/:username`、`GET /compat/chunirec/2.0/records/showall` です。上限は内部API・外部APIを合わせた共通の枠です。処理中のリクエストが **1送信元あたり2本**（認証済みはユーザー単位、未認証はIP単位）または **全体で12本** に達している間は、待機せずに `429 too_many_requests` を返します。
-
-`/internal/me/data-transfer/export`、`/internal/me/data-transfer/validate`、`/internal/me/data-transfer/import` は、3つのルートを合わせて同時に **全体で2本** まで処理します。枠が埋まっている間は `429 too_many_requests` を返します。
 
 回数制限と同時実行数の上限は、どちらもAPIプロセスのメモリ上で数えます。「全体」「共通の枠」は1つのAPIプロセス内での上限です。APIを複数プロセスで起動すると、サービス全体の上限はプロセス数に比例して増えます。
 
@@ -82,7 +79,6 @@ JSONボディを受け取るエンドポイントは、原則として `BindStri
 例外:
 
 - `POST /internal/player-data/temp`: 受付時はJSONをデコードしないため、構文不正でも 201 を返します。デコードは `POST /internal/player-data/commit` の実行時に行い、公式エクスポートJSONの前方互換のため未知フィールドは無視してフィールド名を警告ログに記録し、構文不正は 400 です。
-- `POST /internal/me/data-transfer/validate` と `POST /internal/me/data-transfer/import`: 移行ファイル本体を受け取り、未知フィールドの拒否は専用コーデック側で行います。
 - `DELETE /internal/me/locked-songs/:id`: JSONボディではなく path / query をバインドします。
 
 ## 共通レスポンス仕様
@@ -292,9 +288,6 @@ Content-Type: application/json
 | `/internal/me/player-data/latest-update` | GET | Firebase Bearer | 自分の最新プレイヤーデータ登録結果を取得 |
 | `/internal/me/player-data/updates` | GET | Firebase Bearer | 自分の直近5件のプレイヤーデータ登録結果を取得 |
 | `/internal/me/player-data` | DELETE | Firebase Bearer | プレイヤー連携を解除し、プレイヤー関連レコードを削除 |
-| `/internal/me/data-transfer/export` | POST | Firebase Bearer | ユーザーデータを移行ファイルとしてエクスポート |
-| `/internal/me/data-transfer/validate` | POST | Firebase Bearer | 移行ファイルを検証 |
-| `/internal/me/data-transfer/import` | POST | Firebase Bearer | 移行ファイルをインポート |
 | `/internal/me/chunirec-date-correction/preview` | POST | Firebase Bearer | chunirecの記録日時補正をプレビュー |
 | `/internal/me/chunirec-date-correction/apply` | POST | Firebase Bearer | プレビューした記録日時補正を確定 |
 | `/internal/me/locked-songs` | POST | Firebase Bearer | 自分の未解禁曲を登録 |
@@ -2626,7 +2619,7 @@ schema version 1の保存済み結果も取得できますが、`metric_diffs` �
 
 通常譜面または WORLD'S END 譜面が新規登録または成績更新される際、同じ譜面に一意に照合できた `is_new: true` かつスコア一致の履歴があり、その `played_at` が `TIMESTAMP` の有効範囲内かつリクエストの `updated_at` 以下（既存レコード更新時は前回 `updated_at` より新しい場合）であれば、その最新の `played_at` をレコードの `updated_at` に採用します。条件を満たさない場合は従来どおりリクエストの `updated_at` を使用します。成績変化のない既存レコードの `updated_at` は更新しません。
 
-`score_history` の欠落、`null`、空配列、51件以上、または不正な項目を含む配列は `422 validation_failed` となります。履歴の保存に失敗したときはスコアを含めて登録全体をロールバックします。直近のプレイ履歴はユーザーデータ移行の対象外です。
+`score_history` の欠落、`null`、空配列、51件以上、または不正な項目を含む配列は `422 validation_failed` となります。履歴の保存に失敗したときはスコアを含めて登録全体をロールバックします。
 
 #### CHUNITHMアカウントの切り替え検知
 
@@ -2636,7 +2629,6 @@ schema version 1の保存済み結果も取得できますが、`metric_diffs` �
 - プレイヤーにハッシュが記録されていなければ（新規プレイヤーを含む）、そのハッシュを記録して登録します
 - 記録済みのハッシュと一致すれば登録します。一致しない場合は `409 player_account_mismatch` を返し、登録全体をロールバックします。この場合は譜面定数調査サイトへも送信しません。記録済みのハッシュを置き換えるオプションはありません
 - `research_player_id` がない、または形式が違う場合は照合せず、記録済みのハッシュもそのまま維持します（古いブックマークレットとの互換のため）
-- 記録したハッシュはユーザーデータ移行の対象外です
 
 #### 所属チーム
 
@@ -3617,7 +3609,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 
 公開ユーザーは誰でも閲覧できます。非公開ユーザーは本人または相互フレンドのみ閲覧でき、許可されていない相手には存在しない場合と同じ404を返します。プレイヤー未連携でも閲覧できます。
 
-コメントは独立したリソースです。既存の `/internal/me` や `/internal/users/:username`、`/profile` などのレスポンスには追加しません。コメント変更では既存の `/updated-at` は更新されないため、コメントはこのエンドポイントから別途取得してください。外部APIとデータ移行の対象には含めません。
+コメントは独立したリソースです。既存の `/internal/me` や `/internal/users/:username`、`/profile` などのレスポンスには追加しません。コメント変更では既存の `/updated-at` は更新されないため、コメントはこのエンドポイントから別途取得してください。外部APIの対象には含めません。
 
 - **主なエラー**:
   - 400 Bad Request (`username_empty` / `username_too_short` / `username_too_long` / `username_invalid_char`): ユーザー名の形式不正
@@ -7427,7 +7419,7 @@ interface SkippedRecord {
 - 利用者本人のchunirec APIトークンで、国内版（`jp2`）の通常譜面とWORLD’S ENDを確認します。トークンはリクエスト本文に渡し、データベースには保存しません（キャッシュキーにもトークンのSHA-256ハッシュのみを使います）。
 - 利用者が自分で発行したトークンを使うため、取得した記録は本人のものとして扱い、本人確認はしません。
 - chunirecサーバーへの負荷集中を防ぐため、ChuniSupport側でリクエストを直列化（1秒間隔）し、全利用者合計で15分あたり60回までの独自の上限を設けています。楽曲一覧は6時間、トークンごとの記録は最初の取得から15分間サーバーで再利用し、その間のプレビューのやり直しや確定ではchunirecを呼びません。独自の上限に達した場合は、リセット時刻（最長15分）まで全利用者の呼び出しを止めます。chunirec側から429が返った場合は、そのリクエストにだけ429を返し、他の利用者の呼び出しは止めません。
-- 1人で全体の枠を使い切れないよう、両操作は利用者ごとに15分あたり合計6回までです（超えると429）。同時実行上限はユーザーデータ移行APIと共有します。
+- 1人で全体の枠を使い切れないよう、両操作は利用者ごとに15分あたり合計6回までです（超えると429）。同時実行は補正API専用の枠で、1利用者あたり2本、全体で2本までです（超えると429）。
 - 現行レコードとスコア履歴を秒単位で確認し、異なる譜面が10件以上集まった最古の秒を初回同期の候補とします。その秒にある行のうち、譜面と成績を照合でき、chunirecの記録更新日時がより古い行の日時だけを補正します。日時不明を表すUnix時刻0の行は除外します。初回同期が見つからない場合は補正せず、`initial_sync_at` が `null` のプレビューを返します。
 - 成績が一致しない譜面は補正しません。chunirecはクリアランプとFULL CHAINの段階を真偽値でしか持たないため、chunirecの記録からスコア履歴は作りません。
 
@@ -7448,25 +7440,3 @@ JSON本文に `token` とプレビューで返された `preview_id` を指定�
 | 409 | `conflict` | 対象が変わったプレビュー、または適用対象がない |
 | 429 | `too_many_requests` | 利用者ごとの上限、全体の独自の上限、またはchunirec APIの上限に達した。全体上限・chunirec APIの上限では `Retry-After` に再試行できるまでの秒数を返す |
 | 502 | `internal_error` | chunirecとの通信に失敗した |
-
-
-
-## ユーザーデータ移行API
-
-すべてのエンドポイントでFirebase Bearer認証が必要です。3つの操作ルートは常時利用できます。
-
-### POST /internal/me/data-transfer/export
-
-認証ユーザーの移行対象データを、HMAC-SHA256署名付きJSONファイルとして返します。成功時のContent-Typeはapplication/json、Content-Dispositionは`attachment; filename="chunisupport-transfer.json"`です。現在のスキーマバージョンは4で、プレイヤー現在値と公式指標履歴に`official_overpower_percent`（記録開始前は`null`）、プレイヤーに`possession_name`、コース記録の履歴`course_record_histories`を含みます。移行元にプレイヤーがない場合は400を返します。レート制限超過時と、移行処理（export・validate・import 合計）の同時実行数が上限に達している間は429を返します。
-
-### POST /internal/me/data-transfer/validate
-
-エクスポートされたJSONファイル本体をリクエストボディへ指定します。署名、形式、集約の不変条件、移行先マスター参照、移行先アカウントの空状態を検証します。称号本体は移行先に未登録でも検証を通過しますが、称号タイプは移行先に存在する必要があります。
-
-形式が正しくても移行できない場合は200を返し、importableをfalseにします。blockersにはdestination_not_emptyまたはunresolved_referencesが入り、unresolved_referencesは先頭100件まで、unresolved_reference_countは全件数を表します。
-
-### POST /internal/me/data-transfer/import
-
-validateと同じファイルを再送します。すべての検証を再実行し、ユーザー行をロックして空状態を再確認した後、移行対象を1トランザクションで保存します。移行先に存在しない称号は、移行データの名称、称号タイプ、画像URLを使用して同じトランザクション内で称号マスタへ追加します。成功時はセクション別保存件数（`counts`）を返します。新しいプレイヤーのDB内部IDは返しません。
-
-移行先が空でない場合は409 data_transfer_destination_not_empty、参照を解決できない場合は400 data_transfer_unresolved_referenceを返します。リクエスト上限は32MiB、3つの操作APIはユーザー単位で1分間に5回までです。

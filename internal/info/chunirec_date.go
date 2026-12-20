@@ -24,7 +24,7 @@ const (
 	ChunirecDateRateLimitRequests = 6
 	ChunirecDateRateLimitWindow   = 15 * time.Minute
 	// ChunirecDateConcurrencyPerClient と ChunirecDateConcurrencyGlobal は補正API専用の同時実行上限。
-	// 外部の chunirec API 遅延時にデータ移行の同時実行枠を枯渇させないよう独立させる。
+	// 外部の chunirec API 遅延時に他の重い処理の同時実行枠を枯渇させないよう独立させる。
 	ChunirecDateConcurrencyPerClient = 2
 	ChunirecDateConcurrencyGlobal    = 2
 )

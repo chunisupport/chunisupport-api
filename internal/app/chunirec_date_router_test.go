@@ -65,7 +65,7 @@ func TestRegisterRoutesChunirecDateCorrectionSharesPerUserRateLimit(t *testing.T
 	}
 }
 
-func TestRegisterRoutesChunirecDateCorrectionDoesNotExhaustDataTransferConcurrency(t *testing.T) {
+func TestRegisterRoutesChunirecDateCorrectionLimitsConcurrency(t *testing.T) {
 	// Given: chunirec日付補正が全体の同時実行枠を使い切っている状態
 	source := &blockingChunirecDateSource{
 		entered: make(chan struct{}, info.ChunirecDateConcurrencyGlobal),
@@ -73,7 +73,6 @@ func TestRegisterRoutesChunirecDateCorrectionDoesNotExhaustDataTransferConcurren
 	}
 	handlers := newAuthorizationTestHandlers()
 	handlers.ChunirecDate = internalhandler.NewChunirecDateHandler(usecase.NewChunirecDateUsecase(nil, nil, nil, nil, source, nil))
-	handlers.DataTransfer = internalhandler.NewDataTransferHandler(stubDataTransferUsecase{})
 	e := echo.New()
 	e.HTTPErrorHandler = appmiddleware.CustomHTTPErrorHandler
 	registerRoutes(e, handlers, stubFirebaseAuthenticator{}, stubFirebaseAuthenticator{}, nil, stubMaintenanceUsecase{}, config.Config{})
@@ -94,7 +93,7 @@ func TestRegisterRoutesChunirecDateCorrectionDoesNotExhaustDataTransferConcurren
 		wg.Wait()
 	}()
 
-	// When: chunirec日付補正の追加リクエストと、データ移行エクスポートをそれぞれ送る
+	// When: chunirec日付補正の追加リクエストを送る
 	chunirecOverflowReq := httptest.NewRequest(http.MethodPost, "/internal/me/chunirec-date-correction/preview", bytes.NewBufferString(`{"token":"valid-token"}`))
 	chunirecOverflowReq.RemoteAddr = "203.0.113.99:12345"
 	chunirecOverflowReq.Header.Set(echo.HeaderAuthorization, "Bearer player-token")
@@ -102,13 +101,6 @@ func TestRegisterRoutesChunirecDateCorrectionDoesNotExhaustDataTransferConcurren
 	chunirecOverflowRec := httptest.NewRecorder()
 	e.ServeHTTP(chunirecOverflowRec, chunirecOverflowReq)
 
-	transferReq := httptest.NewRequest(http.MethodPost, "/internal/me/data-transfer/export", bytes.NewBufferString(`{}`))
-	transferReq.RemoteAddr = "203.0.113.100:12345"
-	transferReq.Header.Set(echo.HeaderAuthorization, "Bearer player-token")
-	transferRec := httptest.NewRecorder()
-	e.ServeHTTP(transferRec, transferReq)
-
-	// Then: chunirec日付補正の上限超過は429になるが、データ移行は巻き添えで429にならない
+	// Then: 同時実行の上限を超えた補正リクエストは429になる
 	assert.Equal(t, http.StatusTooManyRequests, chunirecOverflowRec.Code)
-	assert.NotEqual(t, http.StatusTooManyRequests, transferRec.Code)
 }

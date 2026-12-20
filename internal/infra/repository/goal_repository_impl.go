@@ -203,14 +203,14 @@ func (r *goalRepository) LockUserByID(ctx context.Context, exec repository.Execu
 }
 
 func (r *goalRepository) GetTargetStats(ctx context.Context, exec repository.Executor, filter repository.GoalTargetFilter) (*repository.GoalTargetStats, error) {
-	stats, err := r.GetTargetStatsBatch(ctx, exec, []repository.GoalTargetFilter{filter})
+	stats, err := r.getTargetStatsBatch(ctx, exec, []repository.GoalTargetFilter{filter})
 	if err != nil {
 		return nil, err
 	}
 	return &stats[0], nil
 }
 
-func (r *goalRepository) GetTargetStatsBatch(ctx context.Context, exec repository.Executor, filters []repository.GoalTargetFilter) ([]repository.GoalTargetStats, error) {
+func (r *goalRepository) getTargetStatsBatch(ctx context.Context, exec repository.Executor, filters []repository.GoalTargetFilter) ([]repository.GoalTargetStats, error) {
 	if len(filters) == 0 {
 		return []repository.GoalTargetStats{}, nil
 	}
