@@ -279,7 +279,7 @@ func (c *Cache) ReloadVersions(ctx context.Context) error {
 	return nil
 }
 
-// AdminVersions は未来版を含む全バージョンのスナップショットを返します。
+// AdminVersions は稼働前のバージョンを含む全バージョンのスナップショットを返します。
 func (c *Cache) AdminVersions() map[int]Version {
 	if c == nil {
 		return nil

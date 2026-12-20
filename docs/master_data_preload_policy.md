@@ -13,7 +13,7 @@
 | `full_chain_types` | フルチェインランプ種別、4件の固定マスタ。 |
 | `honor_types` | 称号の種類マスタで固定値が事前投入されている。 |
 | `account_types` | ユーザー権限区分。4件の固定マスタ（PLAYER/EDITOR/ADMIN/EXTDEV）。 |
-| `versions` | CHUNITHMバージョン名マスタ。未来版を含む全件を読み込み、公開ビューでは読取時点で稼働開始済み（稼働日の日本時間7:00以降。[日付の切り替わり](chunithm_specs/date_boundary.md)）の行だけを返す。管理APIの書込成功後はホットリロードする。 |
+| `versions` | CHUNITHMバージョン名マスタ。稼働前のバージョンを含む全件を読み込み、公開ビューでは読取時点で稼働開始済み（稼働日の日本時間7:00以降。[日付の切り替わり](chunithm_specs/date_boundary.md)）の行だけを返す。管理APIの書込成功後はホットリロードする。 |
 | `achievement_types` | 目標機能の成果種別マスタ（11件の固定値）。`goals.achievement_type_id` の外部キー参照元で、実体は `code` 列の固定値です。 |
 
 ## 読み込まない（随時参照）
@@ -30,13 +30,13 @@
 | `player_records` / `player_worldsend_records` / `player_course_records` | スコア記録。更新頻度が高く件数も多いためプリロードしない。 |
 
 ## 補足
-- `versions` は管理用の全件ビューと公開用のリリース済みビューを持ちます。管理APIによる追加・改名・削除は再起動なしで両ビューへ反映され、未来版は稼働日の日本時間7:00から公開ビューへ現れます。0:00ではありません。
+- `versions` は管理用の全件ビューと公開用のリリース済みビューを持ちます。管理APIによる追加・改名・削除は再起動なしで両ビューへ反映され、稼働前のバージョンは稼働日の日本時間7:00から公開ビューへ現れます。0:00ではありません。
 - APIは単一プロセスで運用します。`versions` の書込直列化、バージョン削除と楽曲書込の排他、ホットリロードは同一プロセス内で保証します。
 - `versions` 以外のプリロード対象をDBで変更した場合は、引き続き再起動が必要です。
 
 ## 楽曲カタログキャッシュ
 
-楽曲・譜面は参照頻度に対して更新頻度が低いため、APIプロセス内で共有するメモリキャッシュ（楽曲カタログ）を持ちます。DBを正とし、キャッシュは参照用の写しです。起動時プリロードのマスタとは異なり、APIの再起動なしで変更を反映します。
+楽曲・譜面は参照頻度に対して更新頻度が低いため、APIプロセス内で共有するメモリキャッシュ（楽曲カタログ）を持ちます。DBを正とし、キャッシュは参照用のコピーです。起動時プリロードのマスタとは異なり、APIの再起動なしで変更を反映します。
 
 ### 対象と利用箇所
 
@@ -157,4 +157,4 @@ TEST_MYSQL_DSN='root:<password>@tcp(127.0.0.1:3306)/' go test -run '^$' -bench S
 | `chart_score_percentiles` / `worldsend_chart_score_percentiles` / `course_score_percentiles` | 通常譜面・WORLD'S END譜面・コースの上位%境界データ（`ALL`帯）。APIプロセス内で不変スナップショットとしてメモリキャッシュし、`chart_stats_revision` の変化検知で自動再構築します。 |
 | `chart_stats_revision` | 譜面統計バッチの変更世代（単一行）。`chart-stats-batch` が統計入れ替えと同一トランザクションで更新します。 |
 
-`rating_bands`は起動時にプリロードし、レーティング帯別統計4表はリクエスト時に参照します。上位%境界3表は `SongCatalogProvider` と同じ世代監視方式（`ScorePercentileProvider`）でAPIプロセス内にメモリキャッシュします。
+`rating_bands`は起動時にプリロードし、レーティング帯別統計の4テーブルはリクエスト時に参照します。上位%境界の3テーブルは `SongCatalogProvider` と同じ世代監視方式（`ScorePercentileProvider`）でAPIプロセス内にメモリキャッシュします。

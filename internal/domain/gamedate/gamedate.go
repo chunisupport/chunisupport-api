@@ -25,7 +25,7 @@ func Today(now time.Time) time.Time {
 }
 
 // StartsAt は稼働日の日本時間7時を返します。この時刻からそのバージョンが現行になります。
-// releasedAt は日付だけの値です。年月日は値のロケーションの壁時計から読みます。
+// releasedAt は日付だけの値です。年月日は値のロケーションにおけるローカル時刻から読みます。
 // UTCへ変換してから日付を取ると、日本時間0時で保持した稼働日が前日になり、稼働開始が1日ずれます。
 func StartsAt(releasedAt time.Time) time.Time {
 	year, month, day := releasedAt.Date()

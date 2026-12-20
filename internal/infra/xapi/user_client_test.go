@@ -47,7 +47,7 @@ func TestUserClient_GetAuthenticatedUser_本人情報を署名付きで取得す
 
 func TestUserClient_GetAuthenticatedUser_失敗時のエラー(t *testing.T) {
 	// 非2xxの本文は正常な成功応答にし、ステータス検査の削除が本人情報欠落検査にすり抜けないようにします。
-	// 本文が{}だと検査削除後も本人情報欠落で同じエラーになり、退行を検出できません。
+	// 本文が{}だと検査削除後も本人情報欠落で同じエラーになり、リグレッションを検出できません。
 	tests := []struct {
 		name      string
 		status    int

@@ -52,7 +52,7 @@ go run ./cmd/image-batch --backfill-cache-control [--dry-run]
 | `IMAGE_BASE_URL` | `--backfill-cache-control` 以外で必須 | ジャケット画像の取得元ベースURL。末尾の `/` まで含めます |
 | `R2_ENDPOINT` | 必須 | R2 の S3 互換エンドポイントのホスト名。スキームは付けません（例: `<ACCOUNT_ID>.r2.cloudflarestorage.com`）。HTTPS で接続します |
 | `R2_BUCKET` | 必須 | アップロード先バケット名 |
-| `R2_PREFIX` | 任意 | オブジェクトキーの前置詞（例: `jackets/`）。未設定ならバケット直下です |
+| `R2_PREFIX` | 任意 | オブジェクトキーのプレフィックス（例: `jackets/`）。未設定ならバケット直下です |
 | `R2_ACCESS_KEY` | 必須 | 対象バケットへ書き込める認証情報の Access Key ID |
 | `R2_SECRET_KEY` | 必須 | 同じ認証情報の Secret Access Key |
 | `R2_CACHE_CONTROL` | 任意 | アップロード・付け直しに使う `Cache-Control`。改行などの制御文字を含む値はエラーです |

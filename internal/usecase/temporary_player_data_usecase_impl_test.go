@@ -251,7 +251,7 @@ func TestTemporaryPlayerDataUsecase_Commit_壊れたJSONは再試行させずに
 	_, firstErr := uc.Commit(context.Background(), input)
 	_, retryErr := uc.Commit(context.Background(), input)
 
-	// Then: 何度送っても同じ失敗になるため、初回で破棄して再送は未発見として扱う
+	// Then: 何度送っても同じ失敗になるため、初回で破棄して再送は存在しないものとして扱う
 	assert.ErrorIs(t, firstErr, ErrTempDataPayloadInvalidJSON)
 	assert.Nil(t, repo.found)
 	assert.ErrorIs(t, retryErr, ErrTemporaryPlayerDataNotFound)

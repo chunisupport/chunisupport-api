@@ -30,7 +30,7 @@ func TestCodecEncodeDecode(t *testing.T) {
 	codec, err := NewCodec(codecTestSecret)
 	require.NoError(t, err)
 	snapshot := codecTestSnapshot(t)
-	// 入力ヘルパーが空に戻らないための固定点。各コレクションの件数を仕様の固定値で固める。
+	// 入力ヘルパーが空に戻らないための前提の確認。各コレクションの件数を仕様の固定値で固める。
 	require.Len(t, snapshot.Records, 2)
 	require.Len(t, snapshot.RecordHistories, 2)
 	require.Len(t, snapshot.WorldsendRecords, 2)
@@ -158,7 +158,7 @@ func TestCodecDecodeAcceptsVersion1WithoutOfficialOverpowerPercent(t *testing.T)
 	decoded, err := codec.Decode(version1)
 
 	require.NoError(t, err)
-	// Then: 指標履歴が2件あることを固定点とし、旧版では割合がnilになる。
+	// Then: 指標履歴が2件あることを前提の確認とし、旧スキーマバージョンでは割合がnilになる。
 	require.Len(t, decoded.MetricHistories, 2)
 	assert.Nil(t, decoded.Player.OfficialOverpowerPercent)
 	for _, history := range decoded.MetricHistories {

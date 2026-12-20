@@ -165,7 +165,7 @@ func TestToV1UserRatingDTO_プレイヤー未連携時は空配列とnullを返�
 // newV1RatingTestRecord はレーティング枠テスト用の記録を生成します。
 // 内側のエンティティは譜面なし（定数なし・ランプなし）とし、難易度・譜面定数・ランプ・
 // スロット・プレイ済み・OP対象の上書き側だけに枠ごとの非既定値を設定します。
-// 上書きの代入が消えると既定値に戻るため、退行を検知できます。
+// 上書きの代入が消えると既定値に戻るため、リグレッションを検知できます。
 func newV1RatingTestRecord(displayID, title, artist, jacket string, scoreValue uint32, difficulty string, chartConst chartconstant.ChartConstant, isOPTarget bool, updatedAt time.Time, slot string) *usecase.PlayerRecordOutput {
 	clearLamp := "CLEAR"
 	comboLamp := "FULL COMBO"

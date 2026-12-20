@@ -763,7 +763,7 @@ func TestFixedWindowStore_Allow_キー数上限を超えても辞書が増え続
 	store.Allow("second", 10)
 	allowed, _, _ := store.Allow("third", 10)
 
-	// Then: 既存キーを退避せず、新規キーだけを拒否して上限内に収める
+	// Then: 既存キーを追い出さず、新規キーだけを拒否して上限内に収める
 	assert.False(t, allowed)
 	assert.Len(t, store.entries, 2)
 	_, _, _ = store.Allow("first", 10)

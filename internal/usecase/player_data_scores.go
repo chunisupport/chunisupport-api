@@ -276,7 +276,7 @@ func buildWorldsendHistories(
 	return rows, chartIDs
 }
 
-// buildCourseHistories は成績が変化するコースの更新前状態を退避対象として返します。
+// buildCourseHistories は成績が変化するコースの更新前状態を履歴保存対象として返します。
 // after は normalizeCourseRecordsForUpsert によりコースごとに1件へ正規化済みである前提です。
 func buildCourseHistories(
 	playerID int,

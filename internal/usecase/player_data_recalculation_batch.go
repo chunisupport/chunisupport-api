@@ -108,7 +108,7 @@ func (u *PlayerDataRecalculationBatchUsecase) Execute(ctx context.Context) (Play
 			var lastPlayedAt *time.Time
 			status, processErr := u.repository.ProcessPlayer(ctx, key, func(data repository.PlayerBatchData) (repository.PlayerBatchUpdate, error) {
 				lastPlayedAt = data.LastPlayedAt
-				// last_played_at はUTCで保存された時点なので、壁時計を読み替えずに時点同士で比較します。
+				// last_played_at はUTCで保存された時点なので、タイムゾーンのローカル時刻へ読み替えずに時点同士で比較します。
 				isCurrent = data.LastPlayedAt != nil && !data.LastPlayedAt.Before(prepared.versionStartedAt)
 				update, broken, err := prepared.buildUpdate(data, isCurrent)
 				currentBroken = broken

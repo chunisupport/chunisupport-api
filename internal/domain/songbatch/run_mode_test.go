@@ -47,7 +47,7 @@ func TestTargetAndRequiredDatasourceTypes(t *testing.T) {
 		DataSourceAdditionalSongs,
 	}, RunModeMajorUpdate.RequiredSources())
 
-	// 必須判定の配線退行を捉えるため、通常と大型更新で変わるMainframeを確認する。
+	// 必須判定の配線リグレッションを捉えるため、通常と大型更新で変わるMainframeを確認する。
 	assert.True(t, RunModeNormal.IsRequired(DataSourceMainframe))
 	assert.False(t, RunModeMajorUpdate.IsRequired(DataSourceMainframe))
 }

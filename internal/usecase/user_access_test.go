@@ -71,8 +71,8 @@ func TestGetAccessibleUser(t *testing.T) {
 		wantErr  error
 	}{
 		{name: "公開ユーザーは誰でも取得できる", target: publicUser, requester: nil, expected: publicUser},
-		{name: "リポジトリの未発見エラーはユースケースの未発見エラーに変換する", findErr: repository.ErrUserNotFound, wantErr: ErrUserNotFound},
-		{name: "nilユーザーは未発見として扱う", target: nil, wantErr: ErrUserNotFound},
+		{name: "リポジトリのNotFoundエラーはユースケースのNotFoundエラーに変換する", findErr: repository.ErrUserNotFound, wantErr: ErrUserNotFound},
+		{name: "nilユーザーは存在しないものとして扱う", target: nil, wantErr: ErrUserNotFound},
 		{name: "その他の取得エラーはそのまま返す", findErr: repoErr, wantErr: repoErr},
 		{name: "非公開ユーザーは本人なら取得できる", target: privateUser, requester: &entity.User{ID: 1}, expected: privateUser},
 		{name: "非公開ユーザーは相互フレンドなら取得できる", target: privateUser, requester: friend, expected: privateUser},

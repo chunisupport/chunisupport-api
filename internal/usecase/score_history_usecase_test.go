@@ -275,7 +275,7 @@ func TestScoreHistoryUsecase_GetStandard_履歴を読む前の分岐ごとのエ
 		wantErr error
 	}{
 		{
-			name:       "履歴を持たないBASICは利用者の確認より先に対象外として弾く",
+			name:       "履歴を持たないBASICは利用者の確認より先に対象外として拒否する",
 			difficulty: "BASIC",
 			wantErr:    ErrScoreHistoryUnsupportedDifficulty,
 		},
