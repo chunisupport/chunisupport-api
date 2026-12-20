@@ -159,13 +159,13 @@ func buildRouterDependencies(startupCtx, ctx context.Context, db *sqlx.DB, cfg c
 	userCredentialUsecase := usecase.NewUserCredentialUsecase(db, tm, userRepo, playerRecordRepo, goalRepo, recentSignInVerifier, firebaseUserDeleter, masterCache, usernamePolicy)
 	apiTokenUsecase := usecase.NewAPITokenUsecase(db, tm, apiTokenRepo, userRepo)
 	userUsecase := usecase.NewUserUsecase(
-		db, userRepo, playerRepo, playerRecordRepo, worldsendRecordRepo, songRepo, worldsendChartRepo, masterCache, friendshipRepo,
+		db, userRepo, playerRepo, playerRecordRepo, worldsendRecordRepo, masterCache, friendshipRepo,
 		firebaseUserDeleter, playerLockedSongRepo, userUpdatedAtQuery, songCatalogProvider, courseRepo, tm, goalRepo,
 		scorePercentileProvider,
 	)
-	// 公開API v1 は top_percent を返さないため、上位%スナップショットの初回構築待ちや不要な算出を避ける。
+	// 公開API v1 とchunirec互換APIは top_percent を返さないため、上位%スナップショットの初回構築待ちや不要な算出を避ける。
 	v1UserUsecase := usecase.NewUserUsecase(
-		db, userRepo, playerRepo, playerRecordRepo, worldsendRecordRepo, songRepo, worldsendChartRepo, masterCache, friendshipRepo,
+		db, userRepo, playerRepo, playerRecordRepo, worldsendRecordRepo, masterCache, friendshipRepo,
 		firebaseUserDeleter, playerLockedSongRepo, userUpdatedAtQuery, songCatalogProvider, courseRepo, tm, goalRepo,
 		nil,
 	)
@@ -178,7 +178,7 @@ func buildRouterDependencies(startupCtx, ctx context.Context, db *sqlx.DB, cfg c
 	}
 	courseUsecase := usecase.NewCourseUsecase(db, tm, courseRepo, userRepo, friendshipRepo, scorePercentileProvider)
 	v1CourseUsecase := usecase.NewCourseUsecase(db, tm, courseRepo, userRepo, friendshipRepo, nil)
-	scoreHistoryUsecase := usecase.NewScoreHistoryUsecase(db, userRepo, songRepo, worldsendChartRepo, courseRepo, scoreHistoryRepo, friendshipRepo, masterCache)
+	scoreHistoryUsecase := usecase.NewScoreHistoryUsecase(db, userRepo, songCatalogProvider, courseRepo, scoreHistoryRepo, friendshipRepo, masterCache)
 	playerMetricHistoryUsecase := usecase.NewPlayerMetricHistoryUsecase(db, userRepo, playerMetricHistoryQuery, friendshipRepo)
 	temporaryPlayerDataRepo := infra.NewTemporaryPlayerDataRepository(info.TempDataMaxEntriesPerIP, cfg.TempData.MaxTotalMB*1024*1024)
 	temporaryPlayerDataUsecase := usecase.NewTemporaryPlayerDataUsecase(db, temporaryPlayerDataRepo, playerDataUsecase, masterCache, info.TempDataTTL, api_internal.DecodeTemporaryPlayerDataPayload)
@@ -304,7 +304,7 @@ func buildRouterDependencies(startupCtx, ctx context.Context, db *sqlx.DB, cfg c
 		MetricHistory:                api_v1.NewPlayerMetricHistoryHandler(playerMetricHistoryUsecase),
 		V1Course:                     api_v1.NewV1CourseHandler(v1CourseUsecase),
 		V1CourseStats:                api_v1.NewCourseStatsHandler(courseStatsUsecase, chartStatsMasterProvider),
-		Chunirec:                     chunirec.NewChunirecHandler(songUsecase, chunirecUsecase, masterCache, cfg.Location),
+		Chunirec:                     chunirec.NewChunirecHandler(songUsecase, v1UserUsecase, chunirecUsecase, masterCache, cfg.Location),
 		Reiwa:                        reiwa.NewReiwaHandler(songUsecase, worldsendUsecase, masterDataUsecase, masterCache),
 	}
 

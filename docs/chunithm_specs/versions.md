@@ -34,7 +34,7 @@
 | X-VERSE | 2025-07-16 | 10周年記念作品。Linked VERSE追加。BASIC・ADVANCEDはEXPERTと、WORLD'S ENDはMASTER・ULTIMAと同じだけマップを進めるようになる |
 | X-VERSE-X | 2025-12-11 | レベル16が初登場。チームコースでULTIMAが選べるようになる |
 | Mate | 2026-07-02 | メイト・メイトルーム追加。リザルトの1ページ目にFAST/LATEの数を表示。ULTIMA・WORLD'S ENDの専用チケットを廃止し、全難易度プレイチケットに統合 |
-| Mate PLUS | 2026-12-10 | FULL CHAINに虹（FULL CHAINかつ自分と相手の両方がALL JUSTICE）を追加。Mate時点で鉑FULL CHAINかつALL JUSTICEの譜面は虹FULL CHAINに変わる。一部の楽曲とWORLD'S END譜面を削除 |
+| Mate PLUS | 2026-12-10 | FULL CHAINに虹（FULL CHAINかつ自分と相手の両方がALL JUSTICE）を追加。Mate時点でプラチナFULL CHAINかつALL JUSTICEの譜面は虹FULL CHAINに変わる。一部の楽曲とWORLD'S END譜面を削除 |
 
 - 名前の変わり方は基本的に「〇〇 → 〇〇 PLUS → 次のタイトル」ですが、PARADISE → PARADISE LOST や VERSE → X-VERSE → X-VERSE-X のような例外もあります。
 

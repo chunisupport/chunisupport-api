@@ -19,7 +19,6 @@ var (
 type CreateCourseInput struct{ Idx, Name, Class string }
 type UpdateCourseInput struct{ Name, Class string }
 type CourseOutput struct {
-	ID               int
 	DisplayID        string
 	Idx, Name, Class string
 	IsDeleted        bool
@@ -304,14 +303,16 @@ func (u *courseUsecase) GetUserRecord(ctx context.Context, username string, requ
 	if err != nil {
 		return nil, err
 	}
-	if user.PlayerID == nil {
-		return nil, ErrCourseNotFound
-	}
 	id, err := displayid.NewDisplayID(displayID)
 	if err != nil {
 		return nil, ErrCourseNotFound
 	}
-	record, err := u.repo.FindRecordByPlayerIDAndDisplayID(ctx, u.db, *user.PlayerID, id.String())
+	// 未連携でも有効なコースを未プレイとして返すため、どの players.id とも一致しない0でLEFT JOINさせる。
+	playerID := 0
+	if user.PlayerID != nil {
+		playerID = *user.PlayerID
+	}
+	record, err := u.repo.FindRecordByPlayerIDAndDisplayID(ctx, u.db, playerID, id.String())
 	if errors.Is(err, repository.ErrCourseNotFound) {
 		return nil, ErrCourseNotFound
 	}
@@ -331,7 +332,7 @@ func toCourseOutput(course *entity.Course, editor bool) *CourseOutput {
 	}
 	result := &CourseOutput{DisplayID: course.DisplayID.String(), Idx: course.OfficialIdx, Name: course.Name, Class: class}
 	if editor {
-		result.ID, result.IsDeleted = course.ID, course.IsDeleted
+		result.IsDeleted = course.IsDeleted
 		result.UpdatedAt = &course.UpdatedAt
 	}
 	return result

@@ -27,12 +27,12 @@ type courseWriteUsecaseStub struct {
 
 func (s *courseWriteUsecaseStub) Create(_ context.Context, input usecase.CreateCourseInput) (*usecase.CourseOutput, error) {
 	s.called = true
-	return &usecase.CourseOutput{ID: 42, DisplayID: "0123456789abcdef", Idx: input.Idx, Name: input.Name, Class: input.Class}, s.err
+	return &usecase.CourseOutput{DisplayID: "0123456789abcdef", Idx: input.Idx, Name: input.Name, Class: input.Class}, s.err
 }
 
 func (s *courseWriteUsecaseStub) Update(_ context.Context, id string, input usecase.UpdateCourseInput) (*usecase.CourseOutput, error) {
 	s.called = true
-	return &usecase.CourseOutput{ID: 42, DisplayID: id, Idx: "50020", Name: input.Name, Class: input.Class}, s.err
+	return &usecase.CourseOutput{DisplayID: id, Idx: "50020", Name: input.Name, Class: input.Class}, s.err
 }
 
 func (s *courseWriteUsecaseStub) ReplaceTracks(_ context.Context, _ string, _ []entity.CourseTrack) error {

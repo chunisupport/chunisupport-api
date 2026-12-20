@@ -236,7 +236,7 @@ func TestUserHandler_GetUserUpdatedAt(t *testing.T) {
 
 		assert.NoError(t, err)
 		assert.Equal(t, http.StatusOK, rec.Code)
-		// キーの存在と null をまとめて固定する（omitempty 付与やキー欠落の退行を検知する）。
+		// キーの存在と null をまとめて固定する（omitempty 付与やキー欠落のリグレッションを検知する）。
 		assert.JSONEq(t, `{"updated_at":null,"stats_revision":7}`, rec.Body.String())
 		mockUsecase.AssertExpectations(t)
 	})
@@ -354,7 +354,7 @@ func TestUserHandler_GetUserProfileWithRecords(t *testing.T) {
 
 		assert.NoError(t, err)
 		assert.Equal(t, http.StatusOK, rec.Code)
-		// キーの存在と null をまとめて固定する（omitempty 付与やキー欠落の退行を検知する）。
+		// キーの存在と null をまとめて固定する（omitempty 付与やキー欠落のリグレッションを検知する）。
 		assert.JSONEq(t, `{"username":"testuser","player":null,"records":null,"updated_at":null}`, rec.Body.String())
 		mockUsecase.AssertExpectations(t)
 	})
@@ -519,7 +519,7 @@ func TestUserHandler_GetUserRating(t *testing.T) {
 
 		assert.NoError(t, err)
 		assert.Equal(t, http.StatusOK, rec.Code)
-		// キーの存在、`[]` と `null` の区別をまとめて固定する（空スライス初期化の削除や omitempty 付与の退行を検知する）。
+		// キーの存在、`[]` と `null` の区別をまとめて固定する（空スライス初期化の削除や omitempty 付与のリグレッションを検知する）。
 		assert.JSONEq(t, `{"rating":null,"best_average":null,"new_average":null,"best":[],"best_candidate":[],"new":[],"new_candidate":[],"meta":{"updated_at":null}}`, rec.Body.String())
 		mockUsecase.AssertExpectations(t)
 	})
@@ -613,7 +613,7 @@ func TestUserHandler_GetUserRecord(t *testing.T) {
 
 		assert.NoError(t, err)
 		assert.Equal(t, http.StatusOK, rec.Code)
-		// キーの存在と `[]`・`null` の区別を項目ごとに固定する（空スライス初期化の削除や omitempty 付与の退行を検知する）。
+		// キーの存在と `[]`・`null` の区別を項目ごとに固定する（空スライス初期化の削除や omitempty 付与のリグレッションを検知する）。
 		// course は未連携時に null を返すか [] を返すかの仕様が未確定のため、ここでは固定しない。
 		var body map[string]json.RawMessage
 		assert.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))

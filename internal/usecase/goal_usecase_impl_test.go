@@ -610,7 +610,7 @@ func TestGoalUsecase_CreateAttributeIntOrSliceNormalization(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, tt.expectedAttributes, out.Attributes)
 			// 属性から検索条件への変換が正しいことも固定値で確かめる。
-			// 動的上限の計算対象がずれる退行を検知するための検証である。
+			// 動的上限の計算対象がずれるリグレッションを検知するための検証である。
 			if tt.expectedDifficultyIDs != nil {
 				assert.Equal(t, tt.expectedDifficultyIDs, repo.lastFilter.DifficultyIDs)
 			}
@@ -1183,7 +1183,7 @@ func TestGoalUsecase_CreateRejectsOverpowerValueOverDynamicUpperBound(t *testing
 
 // TestGoalUsecase_CreateAcceptsValueAtDynamicUpperBound は動的上限ちょうどの入力を受理することを検証します。
 // 対になる拒否テストと同じ準備で、入力値だけを上限ちょうどにしています。
-// 比較を `>` から `>=` に変える退行を検知するためのテストです。
+// 比較を `>` から `>=` に変えるリグレッションを検知するためのテストです。
 func TestGoalUsecase_CreateAcceptsValueAtDynamicUpperBound(t *testing.T) {
 	tests := []struct {
 		name string
@@ -1403,7 +1403,7 @@ func TestGoalUsecase_CreateRemainingValidation(t *testing.T) {
 		stats           *repository.GoalTargetStats
 		wantErr         bool
 		// 受理する行は保存値と出力値の両方を固定値で確かめる。
-		// 検証通過後にremainingを落とす退行を検知するためである。
+		// 検証通過後にremainingが欠落するリグレッションを検知するためである。
 		expectedParams string
 		expectedOutput map[string]any
 	}{
@@ -1511,7 +1511,7 @@ func TestGoalUsecase_CreatePercentValidation(t *testing.T) {
 		params          []byte
 		wantErr         bool
 		// 受理する行は保存値と出力値の両方を固定値で確かめる。
-		// 検証通過後にpercentを落とす退行を検知するためである。
+		// 検証通過後にpercentが欠落するリグレッションを検知するためである。
 		expectedParams string
 		expectedOutput map[string]any
 	}{

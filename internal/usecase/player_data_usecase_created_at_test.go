@@ -392,27 +392,27 @@ func TestRegister_下位エラーの扱いを種類ごとに守る(t *testing.T)
 		honorHookErr error
 		saveHookErr  error
 		// Then: 期待する扱い。同一値で返す場合は wantSame、競合へ変換する場合は wantConflict を設定し、
-		// どちらでもなければ登録失敗として包まれることを確かめる。
+		// どちらでもなければ登録失敗としてラップされることを確かめる。
 		wantSame     error
 		wantConflict bool
 	}{
 		{
-			name:         "検証エラーは包まずにそのまま返す",
+			name:         "検証エラーはラップせずにそのまま返す",
 			honorHookErr: validationSentinel,
 			wantSame:     validationSentinel,
 		},
 		{
-			name:         "未発見エラーは包まずにそのまま返す",
+			name:         "NotFoundエラーはラップせずにそのまま返す",
 			honorHookErr: notFoundSentinel,
 			wantSame:     notFoundSentinel,
 		},
 		{
-			name:         "競合エラーは包まずにそのまま返す",
+			name:         "競合エラーはラップせずにそのまま返す",
 			honorHookErr: conflictSentinel,
 			wantSame:     conflictSentinel,
 		},
 		{
-			name:         "想定外のエラーは登録失敗として包む",
+			name:         "想定外のエラーは登録失敗としてラップする",
 			honorHookErr: genericCause,
 		},
 		{

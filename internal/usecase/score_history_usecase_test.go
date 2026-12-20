@@ -8,6 +8,7 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	domainmasterdata "github.com/chunisupport/chunisupport-api/internal/domain/masterdata"
 	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
+	"github.com/chunisupport/chunisupport-api/internal/domain/songcatalog"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/master"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
@@ -106,20 +107,20 @@ func TestScoreHistoryUsecase_GetStandard_公開中の通常楽曲だけ履歴を
 	ctx := context.Background()
 	exec := &MockExecutor{}
 	userRepo := new(MockUserRepository)
-	songRepo := new(MockSongRepository)
 	historyRepo := new(mockScoreHistoryRepository)
 	user := newScoreHistoryReadUser(t)
 	song := &entity.Song{
 		ID:          20,
+		DisplayID:   "0123456789abcdef",
 		IsWorldsend: false,
 		Charts:      []*entity.Chart{{ID: 30, DifficultyID: 3}},
 	}
+	catalog := &stubSongCatalogProvider{catalog: songcatalog.New(1, []*entity.Song{song}, nil, nil)}
 	wantRows := []entity.ScoreHistoryEntry{{Score: 1_000_000, UpdatedAt: time.Now().UTC()}}
 
 	setScoreHistoryReadUserExpectation(userRepo, exec, user)
-	songRepo.On("FindByDisplayID", ctx, exec, "0123456789abcdef").Return(song, nil).Once()
 	historyRepo.On("FindStandardTimeline", ctx, 10, 30).Return(wantRows, nil).Once()
-	uc := NewScoreHistoryUsecase(exec, userRepo, songRepo, nil, nil, historyRepo, &stubFriendshipRepo{}, newScoreHistoryReadMasterProvider())
+	uc := NewScoreHistoryUsecase(exec, userRepo, catalog, nil, historyRepo, &stubFriendshipRepo{}, newScoreHistoryReadMasterProvider())
 
 	got, err := uc.GetStandard(ctx, "testuser", nil, "0123456789abcdef", "EXPERT")
 
@@ -127,7 +128,6 @@ func TestScoreHistoryUsecase_GetStandard_公開中の通常楽曲だけ履歴を
 	require.Len(t, got, 1)
 	assert.Equal(t, wantRows[0].Score, got[0].Score)
 	userRepo.AssertExpectations(t)
-	songRepo.AssertExpectations(t)
 	historyRepo.AssertExpectations(t)
 }
 
@@ -138,11 +138,11 @@ func TestScoreHistoryUsecase_GetStandard_公開対象外の楽曲は404へ正規
 	}{
 		{
 			name: "削除済み通常楽曲",
-			song: &entity.Song{IsDeleted: true},
+			song: &entity.Song{DisplayID: "0123456789abcdef", IsDeleted: true},
 		},
 		{
 			name: "WORLD'S END楽曲",
-			song: &entity.Song{IsWorldsend: true},
+			song: &entity.Song{DisplayID: "0123456789abcdef", IsWorldsend: true},
 		},
 		{
 			name: "楽曲がnil",
@@ -154,13 +154,16 @@ func TestScoreHistoryUsecase_GetStandard_公開対象外の楽曲は404へ正規
 			ctx := context.Background()
 			exec := &MockExecutor{}
 			userRepo := new(MockUserRepository)
-			songRepo := new(MockSongRepository)
 			historyRepo := new(mockScoreHistoryRepository)
 			user := newScoreHistoryReadUser(t)
+			var songs []*entity.Song
+			if tt.song != nil {
+				songs = []*entity.Song{tt.song}
+			}
+			catalog := &stubSongCatalogProvider{catalog: songcatalog.New(1, songs, nil, nil)}
 
 			setScoreHistoryReadUserExpectation(userRepo, exec, user)
-			songRepo.On("FindByDisplayID", ctx, exec, "0123456789abcdef").Return(tt.song, nil).Once()
-			uc := NewScoreHistoryUsecase(exec, userRepo, songRepo, nil, nil, historyRepo, &stubFriendshipRepo{}, newScoreHistoryReadMasterProvider())
+			uc := NewScoreHistoryUsecase(exec, userRepo, catalog, nil, historyRepo, &stubFriendshipRepo{}, newScoreHistoryReadMasterProvider())
 
 			got, err := uc.GetStandard(ctx, "testuser", nil, "0123456789abcdef", "EXPERT")
 
@@ -168,7 +171,6 @@ func TestScoreHistoryUsecase_GetStandard_公開対象外の楽曲は404へ正規
 			require.ErrorIs(t, err, repository.ErrSongNotFound)
 			historyRepo.AssertNotCalled(t, "FindStandardTimeline", mock.Anything, mock.Anything, mock.Anything)
 			userRepo.AssertExpectations(t)
-			songRepo.AssertExpectations(t)
 		})
 	}
 }
@@ -177,19 +179,18 @@ func TestScoreHistoryUsecase_GetWorldsend_公開中のWORLDsend楽曲だけ履�
 	ctx := context.Background()
 	exec := &MockExecutor{}
 	userRepo := new(MockUserRepository)
-	worldsendRepo := new(MockWorldsendChartRepository)
 	historyRepo := new(mockScoreHistoryRepository)
 	user := newScoreHistoryReadUser(t)
 	song := &entity.WorldsendSongWithChart{
-		Song:  &entity.Song{ID: 20, IsWorldsend: true},
+		Song:  &entity.Song{ID: 20, DisplayID: "fedcba9876543210", IsWorldsend: true},
 		Chart: &entity.WorldsendChart{ID: 40},
 	}
+	catalog := &stubSongCatalogProvider{catalog: songcatalog.New(1, nil, []*entity.WorldsendSongWithChart{song}, nil)}
 	wantRows := []entity.ScoreHistoryEntry{{Score: 990_000, UpdatedAt: time.Now().UTC()}}
 
 	setScoreHistoryReadUserExpectation(userRepo, exec, user)
-	worldsendRepo.On("FindByDisplayID", ctx, exec, "fedcba9876543210").Return(song, nil).Once()
 	historyRepo.On("FindWorldsendTimeline", ctx, 10, 40).Return(wantRows, nil).Once()
-	uc := NewScoreHistoryUsecase(exec, userRepo, nil, worldsendRepo, nil, historyRepo, &stubFriendshipRepo{}, newScoreHistoryReadMasterProvider())
+	uc := NewScoreHistoryUsecase(exec, userRepo, catalog, nil, historyRepo, &stubFriendshipRepo{}, newScoreHistoryReadMasterProvider())
 
 	got, err := uc.GetWorldsend(ctx, "testuser", nil, "fedcba9876543210")
 
@@ -197,7 +198,6 @@ func TestScoreHistoryUsecase_GetWorldsend_公開中のWORLDsend楽曲だけ履�
 	require.Len(t, got, 1)
 	assert.Equal(t, wantRows[0].Score, got[0].Score)
 	userRepo.AssertExpectations(t)
-	worldsendRepo.AssertExpectations(t)
 	historyRepo.AssertExpectations(t)
 }
 
@@ -210,7 +210,7 @@ func TestScoreHistoryUsecase_GetWorldsend_公開対象外の楽曲は404へ正�
 		{
 			name: "削除済みWORLD'S END楽曲",
 			songChart: &entity.WorldsendSongWithChart{
-				Song:  &entity.Song{IsWorldsend: true, IsDeleted: true},
+				Song:  &entity.Song{DisplayID: "fedcba9876543210", IsWorldsend: true, IsDeleted: true},
 				Chart: &entity.WorldsendChart{ID: 40},
 			},
 			wantErr: repository.ErrSongNotFound,
@@ -218,22 +218,19 @@ func TestScoreHistoryUsecase_GetWorldsend_公開対象外の楽曲は404へ正�
 		{
 			name: "通常楽曲",
 			songChart: &entity.WorldsendSongWithChart{
-				Song:  &entity.Song{IsWorldsend: false},
+				Song:  &entity.Song{DisplayID: "fedcba9876543210", IsWorldsend: false},
 				Chart: &entity.WorldsendChart{ID: 40},
 			},
 			wantErr: repository.ErrSongNotFound,
 		},
 		{
-			name: "楽曲がnil",
-			songChart: &entity.WorldsendSongWithChart{
-				Chart: &entity.WorldsendChart{ID: 40},
-			},
+			name:    "楽曲がnil",
 			wantErr: repository.ErrSongNotFound,
 		},
 		{
 			name: "譜面がnil",
 			songChart: &entity.WorldsendSongWithChart{
-				Song: &entity.Song{IsWorldsend: true},
+				Song: &entity.Song{DisplayID: "fedcba9876543210", IsWorldsend: true},
 			},
 			wantErr: ErrChartNotFound,
 		},
@@ -244,13 +241,16 @@ func TestScoreHistoryUsecase_GetWorldsend_公開対象外の楽曲は404へ正�
 			ctx := context.Background()
 			exec := &MockExecutor{}
 			userRepo := new(MockUserRepository)
-			worldsendRepo := new(MockWorldsendChartRepository)
 			historyRepo := new(mockScoreHistoryRepository)
 			user := newScoreHistoryReadUser(t)
+			var songCharts []*entity.WorldsendSongWithChart
+			if tt.songChart != nil {
+				songCharts = []*entity.WorldsendSongWithChart{tt.songChart}
+			}
+			catalog := &stubSongCatalogProvider{catalog: songcatalog.New(1, nil, songCharts, nil)}
 
 			setScoreHistoryReadUserExpectation(userRepo, exec, user)
-			worldsendRepo.On("FindByDisplayID", ctx, exec, "fedcba9876543210").Return(tt.songChart, nil).Once()
-			uc := NewScoreHistoryUsecase(exec, userRepo, nil, worldsendRepo, nil, historyRepo, &stubFriendshipRepo{}, newScoreHistoryReadMasterProvider())
+			uc := NewScoreHistoryUsecase(exec, userRepo, catalog, nil, historyRepo, &stubFriendshipRepo{}, newScoreHistoryReadMasterProvider())
 
 			got, err := uc.GetWorldsend(ctx, "testuser", nil, "fedcba9876543210")
 
@@ -258,7 +258,6 @@ func TestScoreHistoryUsecase_GetWorldsend_公開対象外の楽曲は404へ正�
 			require.ErrorIs(t, err, tt.wantErr)
 			historyRepo.AssertNotCalled(t, "FindWorldsendTimeline", mock.Anything, mock.Anything, mock.Anything)
 			userRepo.AssertExpectations(t)
-			worldsendRepo.AssertExpectations(t)
 		})
 	}
 }
@@ -275,7 +274,7 @@ func TestScoreHistoryUsecase_GetStandard_履歴を読む前の分岐ごとのエ
 		wantErr error
 	}{
 		{
-			name:       "履歴を持たないBASICは利用者の確認より先に対象外として弾く",
+			name:       "履歴を持たないBASICは利用者の確認より先に対象外として拒否する",
 			difficulty: "BASIC",
 			wantErr:    ErrScoreHistoryUnsupportedDifficulty,
 		},
@@ -291,7 +290,7 @@ func TestScoreHistoryUsecase_GetStandard_履歴を読む前の分岐ごとのエ
 			difficulty:   "MASTER",
 			playerLinked: true,
 			lookupUser:   true,
-			song:         &entity.Song{ID: 20, Charts: []*entity.Chart{{ID: 30, DifficultyID: 3}}},
+			song:         &entity.Song{ID: 20, DisplayID: "0123456789abcdef", Charts: []*entity.Chart{{ID: 30, DifficultyID: 3}}},
 			wantErr:      ErrInvalidDifficulty,
 		},
 		{
@@ -299,7 +298,7 @@ func TestScoreHistoryUsecase_GetStandard_履歴を読む前の分岐ごとのエ
 			difficulty:   "EXPERT",
 			playerLinked: true,
 			lookupUser:   true,
-			song:         &entity.Song{ID: 20, Charts: []*entity.Chart{}},
+			song:         &entity.Song{ID: 20, DisplayID: "0123456789abcdef", Charts: []*entity.Chart{}},
 			wantErr:      ErrChartNotFound,
 		},
 	}
@@ -307,12 +306,9 @@ func TestScoreHistoryUsecase_GetStandard_履歴を読む前の分岐ごとのエ
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Given
-			// 期待を設定していないモックの呼び出しはテストを失敗させるため、
-			// 止まるはずの段階より後ろの読み出し（楽曲・履歴）が呼ばれないことも同時に確かめられる。
 			ctx := context.Background()
 			exec := &MockExecutor{}
 			userRepo := new(MockUserRepository)
-			songRepo := new(MockSongRepository)
 			historyRepo := new(mockScoreHistoryRepository)
 			if tt.lookupUser {
 				user := testUser(t, 1, "testuser")
@@ -321,10 +317,12 @@ func TestScoreHistoryUsecase_GetStandard_履歴を読む前の分岐ごとのエ
 				}
 				userRepo.On("FindByUsername", mock.Anything, exec, "testuser").Return(user, nil).Once()
 			}
+			var songs []*entity.Song
 			if tt.song != nil {
-				songRepo.On("FindByDisplayID", ctx, exec, "0123456789abcdef").Return(tt.song, nil).Once()
+				songs = []*entity.Song{tt.song}
 			}
-			uc := NewScoreHistoryUsecase(exec, userRepo, songRepo, nil, nil, historyRepo, &stubFriendshipRepo{}, newScoreHistoryReadMasterProvider())
+			catalog := &stubSongCatalogProvider{catalog: songcatalog.New(1, songs, nil, nil)}
+			uc := NewScoreHistoryUsecase(exec, userRepo, catalog, nil, historyRepo, &stubFriendshipRepo{}, newScoreHistoryReadMasterProvider())
 
 			// When
 			got, err := uc.GetStandard(ctx, "testuser", nil, "0123456789abcdef", tt.difficulty)
@@ -332,8 +330,10 @@ func TestScoreHistoryUsecase_GetStandard_履歴を読む前の分岐ごとのエ
 			// Then
 			assert.Nil(t, got)
 			assert.ErrorIs(t, err, tt.wantErr)
+			if tt.song == nil {
+				assert.Zero(t, catalog.snapshotCount)
+			}
 			userRepo.AssertExpectations(t)
-			songRepo.AssertExpectations(t)
 		})
 	}
 }
@@ -343,17 +343,16 @@ func TestScoreHistoryUsecase_GetWorldsend_履歴が0件の場合は履歴なし�
 	ctx := context.Background()
 	exec := &MockExecutor{}
 	userRepo := new(MockUserRepository)
-	worldsendRepo := new(MockWorldsendChartRepository)
 	historyRepo := new(mockScoreHistoryRepository)
 	user := newScoreHistoryReadUser(t)
 	song := &entity.WorldsendSongWithChart{
-		Song:  &entity.Song{ID: 20, IsWorldsend: true},
+		Song:  &entity.Song{ID: 20, DisplayID: "fedcba9876543210", IsWorldsend: true},
 		Chart: &entity.WorldsendChart{ID: 40},
 	}
+	catalog := &stubSongCatalogProvider{catalog: songcatalog.New(1, nil, []*entity.WorldsendSongWithChart{song}, nil)}
 	setScoreHistoryReadUserExpectation(userRepo, exec, user)
-	worldsendRepo.On("FindByDisplayID", ctx, exec, "fedcba9876543210").Return(song, nil).Once()
 	historyRepo.On("FindWorldsendTimeline", ctx, 10, 40).Return([]entity.ScoreHistoryEntry{}, nil).Once()
-	uc := NewScoreHistoryUsecase(exec, userRepo, nil, worldsendRepo, nil, historyRepo, &stubFriendshipRepo{}, newScoreHistoryReadMasterProvider())
+	uc := NewScoreHistoryUsecase(exec, userRepo, catalog, nil, historyRepo, &stubFriendshipRepo{}, newScoreHistoryReadMasterProvider())
 
 	// When
 	got, err := uc.GetWorldsend(ctx, "testuser", nil, "fedcba9876543210")

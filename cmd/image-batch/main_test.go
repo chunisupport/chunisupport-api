@@ -86,7 +86,7 @@ func TestFetchJacketRetriesServerError(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	if _, err := fetchJacket(server.URL + "/jacket.jpg"); err != nil {
+	if _, err := fetchJacket(context.Background(), server.URL+"/jacket.jpg"); err != nil {
 		t.Fatalf("fetchJacket() error = %v", err)
 	}
 	if got := calls.Load(); got != 2 {
@@ -105,7 +105,7 @@ func TestFetchJacketRejectsErrorStatus(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	if _, err := fetchJacket(server.URL + "/jacket.jpg"); err == nil {
+	if _, err := fetchJacket(context.Background(), server.URL+"/jacket.jpg"); err == nil {
 		t.Fatal("fetchJacket() error = nil, want an HTTP status error")
 	}
 	if got := calls.Load(); got != 1 {
@@ -128,7 +128,7 @@ func TestFetchJacketRetriesTooManyRequests(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	if _, err := fetchJacket(server.URL + "/jacket.jpg"); err != nil {
+	if _, err := fetchJacket(context.Background(), server.URL+"/jacket.jpg"); err != nil {
 		t.Fatalf("fetchJacket() error = %v", err)
 	}
 	if got := calls.Load(); got != 2 {
@@ -158,7 +158,7 @@ func TestFetchJacketDoesNotRetryPermanentFailures(t *testing.T) {
 			}))
 			t.Cleanup(server.Close)
 
-			_, err := fetchJacket(server.URL + "/jacket.jpg")
+			_, err := fetchJacket(context.Background(), server.URL+"/jacket.jpg")
 			if err == nil {
 				t.Fatal("fetchJacket() error = nil, want an error")
 			}
@@ -202,12 +202,9 @@ func TestRunImageJobsCountsFailuresAndContinues(t *testing.T) {
 	songs := []SongImage{
 		{Title: "ok", Jacket: "ok"},
 		{Title: "bad", Jacket: "bad"},
-		{Title: "skip", Jacket: "skip"},
 		{Title: "also bad", Jacket: "also-bad"},
 	}
-	failures := runImageJobs(songs, func(song SongImage) bool {
-		return song.Jacket == "skip"
-	}, func(song SongImage) error {
+	failures := runImageJobs(context.Background(), songs, func(_ context.Context, song SongImage) error {
 		calls.Add(1)
 		if song.Jacket == "bad" || song.Jacket == "also-bad" {
 			return fmt.Errorf("process %s", song.Jacket)
@@ -218,32 +215,122 @@ func TestRunImageJobsCountsFailuresAndContinues(t *testing.T) {
 		t.Fatalf("failures = %d, want 2", failures)
 	}
 	if got := calls.Load(); got != 3 {
-		t.Fatalf("calls = %d, want 3 (skipped songs are not processed, and a failure does not stop the rest)", got)
+		t.Fatalf("calls = %d, want 3 (a failure does not stop the rest)", got)
 	}
 }
 
-func TestRunImageJobsSucceedsWhenAllSkippedOrSuccessful(t *testing.T) {
+func TestRunImageJobsSucceedsWhenEmptyOrAllSuccessful(t *testing.T) {
 	imageJobInterval = 0
 	t.Cleanup(func() { imageJobInterval = time.Second })
 
 	songs := []SongImage{{Title: "a", Jacket: "a"}, {Title: "b", Jacket: "b"}}
-	if got := runImageJobs(songs, func(SongImage) bool { return true }, func(SongImage) error {
-		t.Error("process should not be called when every song is skipped")
-		return nil
-	}); got != 0 {
-		t.Fatalf("failures = %d, want 0", got)
-	}
-	if got := runImageJobs(nil, func(SongImage) bool { return false }, func(SongImage) error {
+	if got := runImageJobs(context.Background(), nil, func(context.Context, SongImage) error {
 		t.Error("process should not be called for an empty song list")
 		return nil
 	}); got != 0 {
 		t.Fatalf("failures = %d, want 0", got)
 	}
-	if got := runImageJobs(songs, func(SongImage) bool { return false }, func(SongImage) error {
+	if got := runImageJobs(context.Background(), songs, func(context.Context, SongImage) error {
 		return nil
 	}); got != 0 {
 		t.Fatalf("failures = %d, want 0", got)
 	}
+}
+
+func TestRunImageJobsStopsOnCanceledContext(t *testing.T) {
+	// Given: 長い開始間隔があってもキャンセル時は即座に停止する
+	imageJobInterval = time.Hour
+	t.Cleanup(func() { imageJobInterval = time.Second })
+
+	ctx, cancel := context.WithCancel(context.Background())
+	var calls atomic.Int32
+	songs := []SongImage{
+		{Title: "first", Jacket: "first"},
+		{Title: "second", Jacket: "second"},
+		{Title: "third", Jacket: "third"},
+	}
+
+	// When: 1曲目の処理中にキャンセルする
+	failures := runImageJobs(ctx, songs, func(context.Context, SongImage) error {
+		calls.Add(1)
+		cancel()
+		return nil
+	})
+
+	// Then: 残りの2曲を開始せず未処理分を失敗件数として返す
+	assert.Equal(t, int32(1), calls.Load())
+	assert.Equal(t, 2, failures)
+}
+
+func TestFetchJacketStopsRetryOnCanceledContext(t *testing.T) {
+	// Given
+	jacketRetryDelay = time.Hour
+	t.Cleanup(func() { jacketRetryDelay = 5 * time.Second })
+
+	ctx, cancel := context.WithCancel(context.Background())
+	var calls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls.Add(1)
+		cancel()
+		http.Error(w, "unavailable", http.StatusServiceUnavailable)
+	}))
+	t.Cleanup(server.Close)
+
+	// When
+	_, err := fetchJacket(ctx, server.URL+"/jacket.jpg")
+
+	// Then
+	assert.Error(t, err)
+	assert.Equal(t, int32(1), calls.Load())
+}
+
+func TestRunWithContextSkipsWhenBatchLockNotAcquired(t *testing.T) {
+	// Given
+	t.Setenv(info.ImageBatchEnvImageBaseURL, "https://example.test/images/")
+	t.Setenv(info.ImageBatchEnvR2Endpoint, "example.test")
+	t.Setenv(info.ImageBatchEnvR2Bucket, "bucket")
+	t.Setenv(info.ImageBatchEnvR2AccessKey, "access")
+	t.Setenv(info.ImageBatchEnvR2SecretKey, "secret")
+
+	songLoadCalled := false
+	lockCalled := false
+
+	// When
+	code := run(context.Background(), nil, func(context.Context) ([]SongImage, error) {
+		songLoadCalled = true
+		return nil, nil
+	}, func(context.Context) (func(), bool, error) {
+		lockCalled = true
+		return nil, false, nil
+	})
+
+	// Then: 他のインスタンスが実行中なら楽曲読込やR2操作を行わず終了コード0でスキップする
+	assert.Equal(t, 0, code)
+	assert.True(t, lockCalled)
+	assert.False(t, songLoadCalled)
+}
+
+func TestRunWithContextFailsWhenBatchLockErrors(t *testing.T) {
+	// Given
+	t.Setenv(info.ImageBatchEnvImageBaseURL, "https://example.test/images/")
+	t.Setenv(info.ImageBatchEnvR2Endpoint, "example.test")
+	t.Setenv(info.ImageBatchEnvR2Bucket, "bucket")
+	t.Setenv(info.ImageBatchEnvR2AccessKey, "access")
+	t.Setenv(info.ImageBatchEnvR2SecretKey, "secret")
+
+	songLoadCalled := false
+
+	// When
+	code := run(context.Background(), nil, func(context.Context) ([]SongImage, error) {
+		songLoadCalled = true
+		return nil, nil
+	}, func(context.Context) (func(), bool, error) {
+		return nil, false, errors.New("db lock failed")
+	})
+
+	// Then
+	assert.Equal(t, 1, code)
+	assert.False(t, songLoadCalled)
 }
 
 func TestProcessSongReturnsFetchError(t *testing.T) {
@@ -255,7 +342,7 @@ func TestProcessSongReturnsFetchError(t *testing.T) {
 	}))
 	t.Cleanup(server.Close)
 
-	err := processSong(config.ImageBatchConfig{ImageBaseURL: server.URL + "/images/"}, nil, SongImage{
+	err := processSong(context.Background(), config.ImageBatchConfig{ImageBaseURL: server.URL + "/images/"}, nil, SongImage{
 		Title:  "Local failing jacket",
 		Jacket: "missing",
 	})
@@ -270,14 +357,14 @@ func TestProcessSongReturnsFetchError(t *testing.T) {
 func TestBatchExitCode(t *testing.T) {
 	if os.Getenv("IMAGE_BATCH_EXIT_TEST") == "1" {
 		// DB の代わりにモードごとの固定楽曲を返す。読み込んだ回数は親プロセスが出力から数える。
-		os.Exit(run(strings.Fields(os.Getenv("IMAGE_BATCH_ARGS")), func(context.Context) ([]SongImage, error) {
+		os.Exit(run(context.Background(), strings.Fields(os.Getenv("IMAGE_BATCH_ARGS")), func(context.Context) ([]SongImage, error) {
 			fmt.Println(fixtureSongsLoaded)
 			mode := os.Getenv("IMAGE_BATCH_FIXTURE_MODE")
 			if mode == "load-fail" {
 				return nil, errors.New("fixture: db unavailable")
 			}
 			return fixtureSongs(mode), nil
-		}))
+		}, nil))
 	}
 
 	t.Run("fetch failure", func(t *testing.T) {
@@ -1017,7 +1104,7 @@ func TestRunImageJobsCapsConcurrency(t *testing.T) {
 
 	done := make(chan struct{})
 	go func() {
-		runImageJobs(songs, func(SongImage) bool { return false }, func(SongImage) error {
+		runImageJobs(context.Background(), songs, func(context.Context, SongImage) error {
 			mu.Lock()
 			running++
 			if running > peak {

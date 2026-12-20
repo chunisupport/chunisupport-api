@@ -103,7 +103,7 @@ func (h *TemporaryPlayerDataHandler) CreateTemporaryData(c *echo.Context) error 
 
 // DecodeTemporaryPlayerDataPayload は一時保存されたgzip本文をプレイヤーデータへデコードします。
 // 入力JSONの形式はこの層が持つため、確定保存時にユースケースへ渡して使います。
-// 直接登録と同じ decodePlayerDataRequest で読み、公式エクスポート形式の変化に気づけるよう未知フィールドを警告ログへ残します。
+// decodePlayerDataRequest で読み、公式エクスポート形式の変化に気づけるよう未知フィールドを警告ログへ残します。
 func DecodeTemporaryPlayerDataPayload(ctx context.Context, stored []byte) (*usecase.PlayerDataPayload, error) {
 	gzipReader, err := gzip.NewReader(bytes.NewReader(stored))
 	if err != nil {

@@ -148,7 +148,7 @@ func TestUserProfileCommentUsecase_Get(t *testing.T) {
 		{name: "非公開は匿名で不可", target: private, wantErr: ErrUserPrivate},
 		{name: "非公開は他人に不可", target: private, requester: &entity.User{ID: 3}, wantErr: ErrUserPrivate},
 		{name: "存在しない", wantErr: ErrUserNotFound},
-		{name: "検索で未発見", userErr: repository.ErrUserNotFound, wantErr: ErrUserNotFound},
+		{name: "検索で見つからない場合", userErr: repository.ErrUserNotFound, wantErr: ErrUserNotFound},
 		{name: "検索キャンセル", userErr: context.Canceled, wantErr: context.Canceled},
 		{name: "取得キャンセル", target: public, repoErr: context.Canceled, wantErr: context.Canceled},
 	}

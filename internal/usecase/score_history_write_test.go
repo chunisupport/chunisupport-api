@@ -43,7 +43,7 @@ func TestBuildStandardHistories(t *testing.T) {
 	assert.Equal(t, []int{10}, chartIDs)
 }
 
-func TestBuildWorldsendHistories_意味のある更新だけ退避する(t *testing.T) {
+func TestBuildWorldsendHistories_意味のある更新だけ履歴保存する(t *testing.T) {
 	now := time.Date(2026, 6, 28, 0, 0, 0, 0, time.UTC)
 	before := map[int]repository.WorldsendRecordState{
 		20: {Score: 900000, UpdatedAt: now},

@@ -13,7 +13,7 @@ import (
 var errNilFriendshipRepository = errors.New("friendship repository is nil")
 
 // getAccessibleUser はユーザー名で指定された対象ユーザーのデータ取得で、対象の検索と閲覧判定を共通化します。
-// 経路ごとに未発見・非公開の扱いが揺れると非公開ユーザーの存在やデータが漏れるため、通常ユーザー向けの経路は必ずこれを通します。
+// 経路ごとに存在しない場合・非公開の扱いがばらつくと非公開ユーザーの存在やデータが漏れるため、通常ユーザー向けの経路は必ずこれを通します。
 func getAccessibleUser(ctx context.Context, exec repository.Executor, userRepo repository.UserRepository, friendshipRepo repository.FriendshipRepository, username string, requester *entity.User) (*entity.User, error) {
 	user, err := userRepo.FindByUsername(ctx, exec, username)
 	if err != nil {
@@ -44,7 +44,7 @@ func getAccessibleUser(ctx context.Context, exec repository.Executor, userRepo r
 // canAccessPrivateUser は requester が target のデータを閲覧できるか判定します。
 // 非公開ユーザーは本人と相互フレンドだけが閲覧できます。
 // フレンド判定リポジトリがない場合に閲覧不可として扱うと、非公開ユーザーのフレンド閲覧が
-// 404 へ静かに退行するため、設定漏れとしてエラーを返します。
+// 気づかないうちに 404 を返すようになるため、設定漏れとしてエラーを返します。
 func canAccessPrivateUser(ctx context.Context, exec repository.Executor, friendshipRepo repository.FriendshipRepository, target *entity.User, requester *entity.User) (bool, error) {
 	if target == nil {
 		return false, nil

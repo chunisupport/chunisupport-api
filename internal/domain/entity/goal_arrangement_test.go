@@ -67,7 +67,7 @@ func assertGoalPositions(t *testing.T, goals []*Goal, expected map[uint32]struct
 	}
 }
 
-// snapshotGoalPositions は失敗時に配置が変わっていないことを確かめるための写しです。
+// snapshotGoalPositions は失敗時に配置が変わっていないことを確かめるためのコピーです。
 // ポインタの共有による見かけの一致を避けるため、所属と表示順の値を複写します。
 func snapshotGoalPositions(goals []*Goal) map[uint32]struct {
 	groupID   *uint32

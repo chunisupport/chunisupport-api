@@ -52,7 +52,7 @@ func TestCommentModerator_IsFlagged_判定結果を返す(t *testing.T) {
 
 func TestCommentModerator_IsFlagged_判定できない応答はエラー(t *testing.T) {
 	// 非2xxの本文は正常な成功応答にし、ステータス検査の削除が結果欠落検査にすり抜けないようにします。
-	// 本文が{}だと検査削除後も結果欠落でエラーになり、退行を検出できません。
+	// 本文が{}だと検査削除後も結果欠落でエラーになり、リグレッションを検出できません。
 	tests := []struct {
 		name   string
 		status int

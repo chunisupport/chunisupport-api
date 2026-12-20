@@ -132,7 +132,7 @@ func TestUserUsecase_DeleteUser_RollsBackWhenUserDeletionFails(t *testing.T) {
 			return deleteErr
 		},
 	}
-	service := NewUserUsecase(nil, userRepo, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, tm, goalRepo, nil)
+	service := NewUserUsecase(nil, userRepo, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil, nil, nil, nil, nil, nil, tm, goalRepo, nil)
 
 	// When
 	err = service.DeleteUser(context.Background(), &entity.User{ID: 99, AccountTypeID: info.AccountTypeAdmin}, "testuser")
@@ -161,7 +161,7 @@ func TestUserUsecase_DeleteUser_DoesNotDeleteUserWhenGoalDeletionFails(t *testin
 			return nil
 		},
 	}
-	service := NewUserUsecase(nil, userRepo, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, tm, goalRepo, nil)
+	service := NewUserUsecase(nil, userRepo, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil, nil, nil, nil, nil, nil, tm, goalRepo, nil)
 
 	// When
 	err = service.DeleteUser(context.Background(), &entity.User{ID: 99, AccountTypeID: info.AccountTypeAdmin}, "testuser")
@@ -328,66 +328,6 @@ func (s *stubWorldsendRecordRepository) FindByPlayerIDAndSongDisplayID(ctx conte
 	return s.FindByPlayerID(ctx, exec, playerID)
 }
 
-type stubSongRepository struct {
-	song *entity.Song
-	err  error
-}
-
-func (*stubSongRepository) FindByDisplayIDsForChange(context.Context, repository.Executor, []string) ([]*entity.Song, error) {
-	panic("unexpected FindByDisplayIDsForChange")
-}
-
-func (*stubSongRepository) DeleteUltimaChart(context.Context, repository.Executor, int) error {
-	panic("unexpected DeleteUltimaChart")
-}
-
-func (s *stubSongRepository) FindAllExcludingWorldsend(ctx context.Context, exec repository.Executor, includeDeleted bool) ([]*entity.Song, error) {
-	return nil, errors.New("not implemented")
-}
-
-func (s *stubSongRepository) FindByDisplayID(ctx context.Context, exec repository.Executor, displayID string) (*entity.Song, error) {
-	if s.err != nil {
-		return nil, s.err
-	}
-	return s.song, nil
-}
-
-func (s *stubSongRepository) FindByDisplayIDForChange(ctx context.Context, exec repository.Executor, displayID string) (*entity.Song, error) {
-	return nil, errors.New("not implemented")
-}
-
-func (s *stubSongRepository) FindByOfficialIdx(ctx context.Context, exec repository.Executor, officialIdx string) (*entity.Song, error) {
-	return nil, errors.New("not implemented")
-}
-
-func (s *stubSongRepository) FindByOfficialIdxForChange(ctx context.Context, exec repository.Executor, officialIdx string) (*entity.Song, error) {
-	return nil, errors.New("not implemented")
-}
-
-func (s *stubSongRepository) FindByDisplayIDs(ctx context.Context, exec repository.Executor, displayIDs []string) ([]*entity.Song, error) {
-	return nil, errors.New("not implemented")
-}
-
-func (s *stubSongRepository) FindLatestUpdatedAt(ctx context.Context, exec repository.Executor) (*time.Time, error) {
-	return nil, errors.New("not implemented")
-}
-
-func (s *stubSongRepository) Save(ctx context.Context, exec repository.Executor, song *entity.Song) error {
-	return errors.New("not implemented")
-}
-
-func (s *stubSongRepository) UpdateSongs(ctx context.Context, exec repository.Executor, updates []*repository.SongUpdate) error {
-	return errors.New("not implemented")
-}
-
-func (s *stubSongRepository) UpdateLockedSongs(context.Context, repository.Executor, []*entity.Song, []*repository.SongUpdate) error {
-	return errors.New("not implemented")
-}
-
-func (s *stubSongRepository) Create(ctx context.Context, exec repository.Executor, song *entity.Song) (*entity.Song, error) {
-	return nil, errors.New("not implemented")
-}
-
 type stubSongMasterProvider struct {
 	masters         *masterdata.SongMasters
 	emblemNames     map[int]string
@@ -412,40 +352,8 @@ func (s *stubSongMasterProvider) GetAccountTypeNameByID(id int) string {
 	}
 }
 
-type stubWorldsendChartRepository struct {
-	record *entity.WorldsendSongWithChart
-	err    error
-}
-
-func (s *stubWorldsendChartRepository) FindAll(ctx context.Context, exec repository.Executor, includeDeleted bool) ([]*entity.WorldsendSongWithChart, error) {
-	return nil, errors.New("not implemented")
-}
-
-func (s *stubWorldsendChartRepository) FindByDisplayID(ctx context.Context, exec repository.Executor, displayID string) (*entity.WorldsendSongWithChart, error) {
-	if s.err != nil {
-		return nil, s.err
-	}
-	return s.record, nil
-}
-
-func (s *stubWorldsendChartRepository) FindByDisplayIDForChange(ctx context.Context, exec repository.Executor, displayID string) (*entity.WorldsendSongWithChart, error) {
-	return s.FindByDisplayID(ctx, exec, displayID)
-}
-
-func (s *stubWorldsendChartRepository) SaveSong(ctx context.Context, exec repository.Executor, song *entity.Song) error {
-	return errors.New("not implemented")
-}
-
-func (s *stubWorldsendChartRepository) UpdateSongs(ctx context.Context, exec repository.Executor, updates []*repository.WorldsendUpdate) error {
-	return errors.New("not implemented")
-}
-
-func (s *stubWorldsendChartRepository) CreateSong(ctx context.Context, exec repository.Executor, song *entity.Song, chart *entity.WorldsendChart) (*entity.WorldsendSongWithChart, error) {
-	return nil, errors.New("not implemented")
-}
-
 func TestUserUsecase_GetUserProfileWithRecords_UserNotFound(t *testing.T) {
-	service := newUserUsecaseForTest(nil, &stubUserRepository{err: repository.ErrUserNotFound}, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil, nil, nil)
+	service := newUserUsecaseForTest(nil, &stubUserRepository{err: repository.ErrUserNotFound}, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil)
 
 	_, err := service.GetUserProfileWithRecords(context.Background(), "missing", nil)
 	require.ErrorIs(t, err, ErrUserNotFound)
@@ -453,7 +361,7 @@ func TestUserUsecase_GetUserProfileWithRecords_UserNotFound(t *testing.T) {
 
 func TestUserUsecase_GetUserProfileWithRecords_PlayerNotLinkedReturnsNilPlayerAndRecords(t *testing.T) {
 	user := &entity.User{ID: 1}
-	service := newUserUsecaseForTest(nil, &stubUserRepository{user: user}, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil, nil, nil)
+	service := newUserUsecaseForTest(nil, &stubUserRepository{user: user}, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil)
 
 	result, err := service.GetUserProfileWithRecords(context.Background(), "no-player", nil)
 	require.NoError(t, err)
@@ -479,7 +387,7 @@ func TestUserUsecase_GetUserProfileWithRecords_PrivateSelf(t *testing.T) {
 		Level:     1,
 		UpdatedAt: now,
 	}
-	service := newUserUsecaseForTest(nil, &stubUserRepository{user: user}, &stubPlayerRepository{playerWithHonors: &repository.PlayerWithHonors{Player: player, Honors: []*entity.PlayerHonor{}}}, &stubPlayerRecordRepository{}, nil, nil, nil, nil, nil)
+	service := newUserUsecaseForTest(nil, &stubUserRepository{user: user}, &stubPlayerRepository{playerWithHonors: &repository.PlayerWithHonors{Player: player, Honors: []*entity.PlayerHonor{}}}, &stubPlayerRecordRepository{}, nil, nil, nil)
 
 	_, err := service.GetUserProfileWithRecords(context.Background(), "selfuser", &entity.User{ID: 1})
 	require.NoError(t, err)
@@ -492,7 +400,7 @@ func TestUserUsecase_GetUserProfileWithRecords_PlayerRepositoryNoRowsReturnsNilP
 		Username: un,
 		PlayerID: new(1),
 	}
-	service := newUserUsecaseForTest(nil, &stubUserRepository{user: user}, &stubPlayerRepository{err: repository.ErrPlayerNotFound}, &stubPlayerRecordRepository{}, nil, nil, nil, nil, nil)
+	service := newUserUsecaseForTest(nil, &stubUserRepository{user: user}, &stubPlayerRepository{err: repository.ErrPlayerNotFound}, &stubPlayerRecordRepository{}, nil, nil, nil)
 
 	result, err := service.GetUserProfileWithRecords(context.Background(), "tester", nil)
 	require.NoError(t, err)
@@ -522,8 +430,6 @@ func TestUserUsecase_GetUserUpdatedAt(t *testing.T) {
 			nil,
 			nil,
 			nil,
-			nil,
-			nil,
 		)
 
 		result, err := service.GetUserUpdatedAt(context.Background(), "tester", nil)
@@ -547,8 +453,6 @@ func TestUserUsecase_GetUserUpdatedAt(t *testing.T) {
 			nil,
 			nil,
 			nil,
-			nil,
-			nil,
 		)
 
 		result, err := service.GetUserUpdatedAt(context.Background(), "tester", nil)
@@ -564,8 +468,6 @@ func TestUserUsecase_GetUserUpdatedAt(t *testing.T) {
 			&stubUserRepository{user: &entity.User{ID: 1}},
 			&stubPlayerRepository{},
 			&stubPlayerRecordRepository{},
-			nil,
-			nil,
 			nil,
 			nil,
 			nil,
@@ -614,7 +516,7 @@ func TestUserUsecase_GetUserUpdatedAt_専用クエリを使用する(t *testing.
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Given: 本番で注入される専用クエリ経路を使う
-			service := newUserUsecaseForTest(nil, &stubUserRepository{}, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil, nil, nil)
+			service := newUserUsecaseForTest(nil, &stubUserRepository{}, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil)
 			impl, ok := service.(*userUsecase)
 			require.True(t, ok)
 			impl.userUpdatedAtQuery = &stubUserUpdatedAtQueryService{
@@ -636,7 +538,7 @@ func TestUserUsecase_GetUserUpdatedAt_専用クエリを使用する(t *testing.
 }
 
 func TestUserUsecase_GetUserUpdatedAt_専用クエリでも非公開設定を検証する(t *testing.T) {
-	service := newUserUsecaseForTest(nil, &stubUserRepository{}, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil, nil, nil)
+	service := newUserUsecaseForTest(nil, &stubUserRepository{}, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil)
 	impl, ok := service.(*userUsecase)
 	require.True(t, ok)
 	impl.userUpdatedAtQuery = &stubUserUpdatedAtQueryService{
@@ -652,7 +554,7 @@ func TestUserUsecase_GetUserUpdatedAt_専用クエリでも非公開設定を検
 }
 
 func TestUserUsecase_GetUserUpdatedAt_専用クエリでプレイヤー未連携の場合は更新日時がnil(t *testing.T) {
-	service := newUserUsecaseForTest(nil, &stubUserRepository{}, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil, nil, nil)
+	service := newUserUsecaseForTest(nil, &stubUserRepository{}, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil)
 	impl, ok := service.(*userUsecase)
 	require.True(t, ok)
 	impl.userUpdatedAtQuery = &stubUserUpdatedAtQueryService{
@@ -669,7 +571,7 @@ func TestUserUsecase_GetUserUpdatedAt_専用クエリでプレイヤー未連携
 }
 
 func TestUserUsecase_GetUserUpdatedAt_専用クエリで存在しないユーザーはエラー(t *testing.T) {
-	service := newUserUsecaseForTest(nil, &stubUserRepository{}, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil, nil, nil)
+	service := newUserUsecaseForTest(nil, &stubUserRepository{}, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil)
 	impl, ok := service.(*userUsecase)
 	require.True(t, ok)
 	impl.userUpdatedAtQuery = &stubUserUpdatedAtQueryService{err: repository.ErrUserNotFound}
@@ -683,7 +585,7 @@ func TestUserUsecase_GetUserUpdatedAt_専用クエリで存在しないユーザ
 func TestUserUsecase_GetUserUpdatedAt_専用クエリで非公開ユーザー本人は取得できる(t *testing.T) {
 	playerUpdatedAt := time.Now()
 	user := &entity.User{ID: 1, PlayerID: new(10), IsPrivate: true}
-	service := newUserUsecaseForTest(nil, &stubUserRepository{}, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil, nil, nil)
+	service := newUserUsecaseForTest(nil, &stubUserRepository{}, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil)
 	impl, ok := service.(*userUsecase)
 	require.True(t, ok)
 	impl.userUpdatedAtQuery = &stubUserUpdatedAtQueryService{
@@ -776,7 +678,7 @@ func TestUserUsecase_GetUserProfileWithRecords_Success(t *testing.T) {
 	rating := 15.0
 	player := &entity.Player{ID: 1, Name: playernametest.New(t, "テストプレイヤー"), Level: 100, OfficialRating: rating, UpdatedAt: playerUpdatedAt}
 	user := &entity.User{ID: 1, PlayerID: new(1)}
-	service := newUserUsecaseForTest(nil, &stubUserRepository{user: user}, &stubPlayerRepository{playerWithHonors: &repository.PlayerWithHonors{Player: player, Honors: []*entity.PlayerHonor{}}}, &stubPlayerRecordRepository{records: records}, nil, nil, nil, nil, nil)
+	service := newUserUsecaseForTest(nil, &stubUserRepository{user: user}, &stubPlayerRepository{playerWithHonors: &repository.PlayerWithHonors{Player: player, Honors: []*entity.PlayerHonor{}}}, &stubPlayerRecordRepository{records: records}, nil, nil, nil)
 
 	result, err := service.GetUserProfileWithRecords(context.Background(), "tester", nil)
 	require.NoError(t, err)
@@ -801,7 +703,7 @@ func TestUserUsecase_GetUserProfileWithRecords_HonorsIsEmptySliceWhenNoHonors(t 
 	now := time.Now()
 	user := &entity.User{ID: 1, PlayerID: new(1)}
 	player := &entity.Player{ID: 1, Name: playernametest.New(t, "テストプレイヤー"), Level: 10, UpdatedAt: now}
-	service := newUserUsecaseForTest(nil, &stubUserRepository{user: user}, &stubPlayerRepository{playerWithHonors: &repository.PlayerWithHonors{Player: player, Honors: []*entity.PlayerHonor{}}}, &stubPlayerRecordRepository{}, nil, nil, nil, nil, nil)
+	service := newUserUsecaseForTest(nil, &stubUserRepository{user: user}, &stubPlayerRepository{playerWithHonors: &repository.PlayerWithHonors{Player: player, Honors: []*entity.PlayerHonor{}}}, &stubPlayerRecordRepository{}, nil, nil, nil)
 
 	result, err := service.GetUserProfileWithRecords(context.Background(), "tester", nil)
 	require.NoError(t, err)
@@ -836,8 +738,6 @@ func TestUserUsecase_GetUserProfile_OverpowerPercentを最新分母で随時計�
 		&stubUserRepository{user: user},
 		&stubPlayerRepository{playerWithHonors: &repository.PlayerWithHonors{Player: player, Honors: []*entity.PlayerHonor{}}},
 		&stubPlayerRecordRepository{},
-		nil,
-		nil,
 		nil,
 		nil,
 		nil,
@@ -884,8 +784,6 @@ func TestUserUsecase_GetUserProfile_未解禁設定を分母に反映する(t *t
 		nil,
 		nil,
 		nil,
-		nil,
-		nil,
 		&stubPlayerLockedSongRepository{lockedSongs: []*entity.PlayerLockedSong{lockedSong, lockedUltima}},
 		songs,
 	)
@@ -929,8 +827,6 @@ func TestUserUsecase_GetUserProfile_同一楽曲の通常譜面とUltimaロッ�
 		nil,
 		nil,
 		nil,
-		nil,
-		nil,
 		&stubPlayerLockedSongRepository{lockedSongs: []*entity.PlayerLockedSong{lockedSong, lockedUltima}},
 		songs,
 	)
@@ -967,8 +863,6 @@ func TestUserUsecase_GetUserProfile_通常譜面未解禁はULTIMAを含む楽�
 		&stubUserRepository{user: user},
 		&stubPlayerRepository{playerWithHonors: &repository.PlayerWithHonors{Player: player, Honors: []*entity.PlayerHonor{}}},
 		&stubPlayerRecordRepository{},
-		nil,
-		nil,
 		nil,
 		nil,
 		nil,
@@ -1085,8 +979,6 @@ func TestUserUsecase_GetUserProfileWithRecords_IsOPTarget(t *testing.T) {
 		&stubUserRepository{user: user},
 		&stubPlayerRepository{playerWithHonors: &repository.PlayerWithHonors{Player: player, Honors: []*entity.PlayerHonor{}}},
 		&stubPlayerRecordRepository{records: records},
-		nil,
-		nil,
 		nil,
 		nil,
 		nil,
@@ -1279,7 +1171,7 @@ func TestUserUsecase_GetUserProfileRatingView_Success(t *testing.T) {
 		{ChartID: 101, SongID: 1001, DifficultyID: 2, Score: score1, ComboLampID: 1, ChartConstant: chartConst},
 		{ChartID: 102, SongID: 1002, DifficultyID: 3, Score: score2, ComboLampID: 2, ChartConstant: chartConst},
 	}
-	service := newUserUsecaseForTest(nil, &stubUserRepository{user: user}, &stubPlayerRepository{playerWithHonors: &repository.PlayerWithHonors{Player: player, Honors: []*entity.PlayerHonor{}}}, &stubPlayerRecordRepository{records: records, ratingRecords: records, opTargetCandidates: opTargetCandidates}, nil, nil, nil, nil, nil)
+	service := newUserUsecaseForTest(nil, &stubUserRepository{user: user}, &stubPlayerRepository{playerWithHonors: &repository.PlayerWithHonors{Player: player, Honors: []*entity.PlayerHonor{}}}, &stubPlayerRecordRepository{records: records, ratingRecords: records, opTargetCandidates: opTargetCandidates}, nil, nil, nil)
 
 	result, err := service.GetUserProfileRatingView(context.Background(), "tester", nil)
 	require.NoError(t, err)
@@ -1326,8 +1218,6 @@ func TestUserUsecase_GetUserProfileRatingView_OP対象は全譜面候補から�
 		nil,
 		nil,
 		nil,
-		nil,
-		nil,
 	)
 
 	// When
@@ -1352,8 +1242,6 @@ func TestUserUsecase_GetUserProfileRatingView_OP対象候補の取得失敗を�
 		nil,
 		nil,
 		nil,
-		nil,
-		nil,
 	)
 
 	// When
@@ -1366,7 +1254,7 @@ func TestUserUsecase_GetUserProfileRatingView_OP対象候補の取得失敗を�
 
 func TestUserUsecase_GetUserProfileRatingView_PlayerNotLinkedReturnsNilPlayerAndRecords(t *testing.T) {
 	user := &entity.User{ID: 1}
-	service := newUserUsecaseForTest(nil, &stubUserRepository{user: user}, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil, nil, nil)
+	service := newUserUsecaseForTest(nil, &stubUserRepository{user: user}, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil)
 
 	result, err := service.GetUserProfileRatingView(context.Background(), "no-player", nil)
 	require.NoError(t, err)
@@ -1424,7 +1312,7 @@ func TestUserUsecase_GetUserProfileRecordView_未プレイを常に補完する(
 
 func TestUserUsecase_GetUserProfileRecordView_PlayerNotLinkedReturnsNilPlayerAndRecords(t *testing.T) {
 	user := &entity.User{ID: 1}
-	service := newUserUsecaseForTest(nil, &stubUserRepository{user: user}, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil, nil, nil)
+	service := newUserUsecaseForTest(nil, &stubUserRepository{user: user}, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil)
 
 	result, err := service.GetUserProfileRecordView(context.Background(), "no-player", nil)
 	require.NoError(t, err)
@@ -1446,8 +1334,6 @@ func TestUserUsecase_GetUserProfileRecordView_RecordsUpdatedAtFallsBackToPlayerU
 		&stubPlayerRepository{playerWithHonors: &repository.PlayerWithHonors{Player: player, Honors: []*entity.PlayerHonor{}}},
 		&stubPlayerRecordRepository{records: []*entity.PlayerRecord{}},
 		&stubWorldsendRecordRepository{},
-		nil,
-		nil,
 		nil,
 		nil,
 	)
@@ -1483,8 +1369,6 @@ func TestUserUsecase_GetUserProfileWithRecords_RecordsUpdatedAtUsesWorldsendLate
 		&stubWorldsendRecordRepository{records: []*entity.PlayerWorldsendRecord{worldsendRecord}},
 		nil,
 		nil,
-		nil,
-		nil,
 	)
 
 	result, err := service.GetUserProfileWithRecords(context.Background(), "tester", nil)
@@ -1515,8 +1399,6 @@ func TestUserUsecase_GetUserProfileRecordView_RecordsUpdatedAtUsesWorldsendLates
 		&stubPlayerRepository{playerWithHonors: &repository.PlayerWithHonors{Player: player, Honors: []*entity.PlayerHonor{}}},
 		&stubPlayerRecordRepository{records: []*entity.PlayerRecord{}},
 		&stubWorldsendRecordRepository{records: []*entity.PlayerWorldsendRecord{worldsendRecord}},
-		nil,
-		nil,
 		nil,
 		nil,
 	)
@@ -1577,7 +1459,7 @@ func TestUserUsecase_GetAllUsersForAdmin(t *testing.T) {
 	repo := &stubUserRepository{
 		usersWithPlayer: usersWithPlayer,
 	}
-	service := newUserUsecaseForTest(nil, repo, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil, &stubSongMasterProvider{}, nil)
+	service := newUserUsecaseForTest(nil, repo, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, &stubSongMasterProvider{}, nil)
 
 	list, err := service.GetAllUsersForAdmin(context.Background(), 1, 10, repository.AdminUserFilter{})
 	require.NoError(t, err)
@@ -1646,7 +1528,7 @@ func TestUserUsecase_GetAllUsersForAdmin_pageから負のOFFSETを作らない(t
 		t.Run(tt.name, func(t *testing.T) {
 			// Given
 			repo := &stubUserRepository{}
-			service := newUserUsecaseForTest(nil, repo, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil, nil, nil)
+			service := newUserUsecaseForTest(nil, repo, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil)
 
 			// When
 			_, err := service.GetAllUsersForAdmin(context.Background(), tt.page, limit, repository.AdminUserFilter{})
@@ -1688,15 +1570,13 @@ func TestUserUsecase_GetUserSongRecord_指定難易度を未プレイ補完し�
 			"MASTER": {ID: 4, Name: "MASTER", SortOrder: 4},
 		},
 	}
-	service := newUserUsecaseForTest(
-		nil,
+	service := newUserUsecaseWithSongCatalogForTest(
 		&stubUserRepository{user: user},
 		&stubPlayerRepository{},
 		&stubPlayerRecordRepository{},
 		nil,
-		&stubSongRepository{song: song},
-		nil,
 		&stubSongMasterProvider{masters: masters},
+		[]*entity.Song{song},
 		nil,
 	)
 
@@ -1723,15 +1603,13 @@ func TestUserUsecase_GetUserSongRecord_曲に存在しない難易度はエラ�
 	masters := &masterdata.SongMasters{
 		DifficultyNamesByID: map[int]string{1: "BASIC", 4: "MASTER"},
 	}
-	service := newUserUsecaseForTest(
-		nil,
+	service := newUserUsecaseWithSongCatalogForTest(
 		&stubUserRepository{user: &entity.User{ID: 1, Username: userName}},
 		&stubPlayerRepository{},
 		&stubPlayerRecordRepository{},
 		nil,
-		&stubSongRepository{song: song},
-		nil,
 		&stubSongMasterProvider{masters: masters},
+		[]*entity.Song{song},
 		nil,
 	)
 
@@ -1757,16 +1635,14 @@ func TestUserUsecase_GetUserWorldsendSongRecord_未プレイ補完を返す(t *t
 		},
 		Chart: &entity.WorldsendChart{ID: 201, SongID: 20},
 	}
-	service := newUserUsecaseForTest(
-		nil,
+	service := newUserUsecaseWithSongCatalogForTest(
 		&stubUserRepository{user: &entity.User{ID: 1, Username: userName, PlayerID: &playerID}},
 		&stubPlayerRepository{},
 		&stubPlayerRecordRepository{},
 		&stubWorldsendRecordRepository{},
 		nil,
-		&stubWorldsendChartRepository{record: songChart},
 		nil,
-		nil,
+		[]*entity.WorldsendSongWithChart{songChart},
 	)
 
 	// When
@@ -1787,8 +1663,7 @@ func TestUserUsecase_GetUserSongRecord_対象外の楽曲は見つからない�
 	tests := []struct {
 		name string
 		// Given: 1件だけ当てはめる除外条件
-		song    *entity.Song
-		songErr error
+		song *entity.Song
 	}{
 		{
 			name: "削除済みの楽曲",
@@ -1799,27 +1674,25 @@ func TestUserUsecase_GetUserSongRecord_対象外の楽曲は見つからない�
 			song: &entity.Song{ID: 20, DisplayID: "WE001", Charts: []*entity.Chart{}, IsWorldsend: true},
 		},
 		{
-			name: "楽曲なし",
+			name: "カタログに存在しない楽曲",
 			song: nil,
-		},
-		{
-			name:    "リポジトリ未検出",
-			songErr: repository.ErrSongNotFound,
 		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Given
-			service := newUserUsecaseForTest(
-				nil,
+			var songs []*entity.Song
+			if tt.song != nil {
+				songs = []*entity.Song{tt.song}
+			}
+			service := newUserUsecaseWithSongCatalogForTest(
 				&stubUserRepository{user: &entity.User{ID: 1, Username: userName}},
 				&stubPlayerRepository{},
 				&stubPlayerRecordRepository{},
 				nil,
-				&stubSongRepository{song: tt.song, err: tt.songErr},
 				nil,
-				nil,
+				songs,
 				nil,
 			)
 
@@ -1840,8 +1713,7 @@ func TestUserUsecase_GetUserWorldsendSongRecord_対象外の楽曲は見つか�
 	tests := []struct {
 		name string
 		// Given: 1件だけ当てはめる除外条件
-		record    *entity.WorldsendSongWithChart
-		recordErr error
+		record *entity.WorldsendSongWithChart
 	}{
 		{
 			name: "削除済みの楽曲",
@@ -1858,12 +1730,8 @@ func TestUserUsecase_GetUserWorldsendSongRecord_対象外の楽曲は見つか�
 			},
 		},
 		{
-			name:   "楽曲なし",
+			name:   "カタログに存在しない楽曲",
 			record: nil,
-		},
-		{
-			name:   "楽曲本体なし",
-			record: &entity.WorldsendSongWithChart{Song: nil, Chart: &entity.WorldsendChart{ID: 201, SongID: 20}},
 		},
 		{
 			name: "譜面なし",
@@ -1872,25 +1740,23 @@ func TestUserUsecase_GetUserWorldsendSongRecord_対象外の楽曲は見つか�
 				Chart: nil,
 			},
 		},
-		{
-			name:      "リポジトリ未検出",
-			recordErr: repository.ErrSongNotFound,
-		},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			// Given
-			service := newUserUsecaseForTest(
-				nil,
+			var worldsendSongs []*entity.WorldsendSongWithChart
+			if tt.record != nil {
+				worldsendSongs = []*entity.WorldsendSongWithChart{tt.record}
+			}
+			service := newUserUsecaseWithSongCatalogForTest(
 				&stubUserRepository{user: &entity.User{ID: 1, Username: userName}},
 				&stubPlayerRepository{},
 				&stubPlayerRecordRepository{},
 				&stubWorldsendRecordRepository{},
 				nil,
-				&stubWorldsendChartRepository{record: tt.record, err: tt.recordErr},
 				nil,
-				nil,
+				worldsendSongs,
 			)
 
 			// When
@@ -1924,15 +1790,13 @@ func TestUserUsecase_GetUserSongRecord_小文字難易度を受理する(t *test
 			"MASTER": {ID: 4, Name: "MASTER", SortOrder: 4},
 		},
 	}
-	service := newUserUsecaseForTest(
-		nil,
+	service := newUserUsecaseWithSongCatalogForTest(
 		&stubUserRepository{user: &entity.User{ID: 1, Username: userName, PlayerID: &playerID}},
 		&stubPlayerRepository{},
 		&stubPlayerRecordRepository{},
 		nil,
-		&stubSongRepository{song: song},
-		nil,
 		&stubSongMasterProvider{masters: masters},
+		[]*entity.Song{song},
 		nil,
 	)
 
@@ -1972,8 +1836,7 @@ func TestUserUsecase_GetUserSongRecord_難易度未指定で全難易度を返�
 			"MASTER": {ID: 4, Name: "MASTER", SortOrder: 4},
 		},
 	}
-	service := newUserUsecaseForTest(
-		nil,
+	service := newUserUsecaseWithSongCatalogForTest(
 		&stubUserRepository{user: &entity.User{ID: 1, Username: userName, PlayerID: &playerID}},
 		&stubPlayerRepository{},
 		&stubPlayerRecordRepository{records: []*entity.PlayerRecord{{
@@ -1986,9 +1849,8 @@ func TestUserUsecase_GetUserSongRecord_難易度未指定で全難易度を返�
 			ChartDifficulty: &master.ChartDifficulty{ID: 1, Name: "BASIC", SortOrder: 1},
 		}}},
 		nil,
-		&stubSongRepository{song: song},
-		nil,
 		&stubSongMasterProvider{masters: masters},
+		[]*entity.Song{song},
 		nil,
 	)
 
@@ -2021,15 +1883,13 @@ func TestUserUsecase_GetUserSongRecord_プレイヤー未連携は空を返す(t
 		Title:     "テスト曲",
 		Charts:    []*entity.Chart{{ID: 101, SongID: 20, DifficultyID: 1}},
 	}
-	service := newUserUsecaseForTest(
-		nil,
+	service := newUserUsecaseWithSongCatalogForTest(
 		&stubUserRepository{user: &entity.User{ID: 1, Username: userName}},
 		&stubPlayerRepository{},
 		&stubPlayerRecordRepository{},
 		nil,
-		&stubSongRepository{song: song},
 		nil,
-		nil,
+		[]*entity.Song{song},
 		nil,
 	)
 
@@ -2069,8 +1929,7 @@ func TestUserUsecase_GetUserSongRecord_プレイ済みレコードの更新日�
 			"MASTER": {ID: 4, Name: "MASTER", SortOrder: 4},
 		},
 	}
-	service := newUserUsecaseForTest(
-		nil,
+	service := newUserUsecaseWithSongCatalogForTest(
 		&stubUserRepository{user: &entity.User{ID: 1, Username: userName, PlayerID: &playerID}},
 		&stubPlayerRepository{},
 		&stubPlayerRecordRepository{records: []*entity.PlayerRecord{{
@@ -2083,9 +1942,8 @@ func TestUserUsecase_GetUserSongRecord_プレイ済みレコードの更新日�
 			ChartDifficulty: &master.ChartDifficulty{ID: 4, Name: "MASTER", SortOrder: 4},
 		}}},
 		nil,
-		&stubSongRepository{song: song},
-		nil,
 		&stubSongMasterProvider{masters: masters},
+		[]*entity.Song{song},
 		nil,
 	)
 
@@ -2119,16 +1977,14 @@ func TestUserUsecase_GetUserWorldsendSongRecord_プレイヤー未連携はnull�
 		},
 		Chart: &entity.WorldsendChart{ID: 201, SongID: 20},
 	}
-	service := newUserUsecaseForTest(
-		nil,
+	service := newUserUsecaseWithSongCatalogForTest(
 		&stubUserRepository{user: &entity.User{ID: 1, Username: userName}},
 		&stubPlayerRepository{},
 		&stubPlayerRecordRepository{},
 		&stubWorldsendRecordRepository{},
 		nil,
-		&stubWorldsendChartRepository{record: songChart},
 		nil,
-		nil,
+		[]*entity.WorldsendSongWithChart{songChart},
 	)
 
 	// When
@@ -2161,8 +2017,7 @@ func TestUserUsecase_GetUserWorldsendSongRecord_プレイ済みレコードの�
 		},
 		Chart: &entity.WorldsendChart{ID: 201, SongID: 20},
 	}
-	service := newUserUsecaseForTest(
-		nil,
+	service := newUserUsecaseWithSongCatalogForTest(
 		&stubUserRepository{user: &entity.User{ID: 1, Username: userName, PlayerID: &playerID}},
 		&stubPlayerRepository{},
 		&stubPlayerRecordRepository{},
@@ -2175,9 +2030,8 @@ func TestUserUsecase_GetUserWorldsendSongRecord_プレイ済みレコードの�
 			WorldsendChart:   songChart.Chart,
 		}}},
 		nil,
-		&stubWorldsendChartRepository{record: songChart},
 		nil,
-		nil,
+		[]*entity.WorldsendSongWithChart{songChart},
 	)
 
 	// When
@@ -2204,7 +2058,7 @@ func TestUserUsecase_DeleteUser_Success(t *testing.T) {
 	}
 	adminRequester := &entity.User{ID: 99, AccountTypeID: 3}
 	repo := &stubUserRepository{user: user, usersByID: map[int]*entity.User{1: user, 99: adminRequester}}
-	service := newUserUsecaseForTest(nil, repo, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil, nil, nil)
+	service := newUserUsecaseForTest(nil, repo, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil)
 
 	err := service.DeleteUser(context.Background(), adminRequester, "testuser")
 	require.NoError(t, err)
@@ -2232,7 +2086,7 @@ func TestUserUsecase_DeleteUser_DeletesGoalsBeforeUserInTransaction(t *testing.T
 		callOrder = append(callOrder, "user")
 		return nil
 	}}
-	service := NewUserUsecase(nil, userRepo, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, tm, goalRepo, nil)
+	service := NewUserUsecase(nil, userRepo, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil, nil, nil, nil, nil, nil, tm, goalRepo, nil)
 
 	// When
 	err = service.DeleteUser(context.Background(), adminRequester, "testuser")
@@ -2248,7 +2102,7 @@ func TestUserUsecase_DeleteUser_Firebase削除連携(t *testing.T) {
 	newServiceWithDeleter := func(userRepo *stubUserRepository, deleter FirebaseUserDeleter, goalRepo repository.GoalRepository) UserUsecase {
 		return NewUserUsecase(
 			nil, userRepo, &stubPlayerRepository{}, &stubPlayerRecordRepository{},
-			nil, nil, nil, nil, nil, deleter, nil, nil, nil, nil,
+			nil, nil, nil, deleter, nil, nil, nil, nil,
 			&userDeletionTransactionManagerStub{exec: &MockExecutor{}}, goalRepo, nil,
 		)
 	}
@@ -2372,7 +2226,7 @@ func TestUserUsecase_DeleteUser_Firebase削除連携(t *testing.T) {
 func TestUserUsecase_DeleteUser_UserNotFound(t *testing.T) {
 	adminRequester := &entity.User{ID: 99, AccountTypeID: 3}
 	repo := &stubUserRepository{err: repository.ErrUserNotFound}
-	service := newUserUsecaseForTest(nil, repo, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil, nil, nil)
+	service := newUserUsecaseForTest(nil, repo, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil)
 
 	err := service.DeleteUser(context.Background(), adminRequester, "missing")
 	require.ErrorIs(t, err, ErrUserNotFound)
@@ -2380,7 +2234,7 @@ func TestUserUsecase_DeleteUser_UserNotFound(t *testing.T) {
 
 func TestUserUsecase_DeleteUser_AdminRequired(t *testing.T) {
 	normalUser := &entity.User{ID: 1, AccountTypeID: 1}
-	service := newUserUsecaseForTest(nil, &stubUserRepository{}, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil, nil, nil)
+	service := newUserUsecaseForTest(nil, &stubUserRepository{}, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil)
 
 	err := service.DeleteUser(context.Background(), normalUser, "testuser")
 	require.ErrorIs(t, err, ErrAdminRequired)
@@ -2388,14 +2242,14 @@ func TestUserUsecase_DeleteUser_AdminRequired(t *testing.T) {
 
 func TestUserUsecase_DeleteUser_UnknownRoleRejected(t *testing.T) {
 	unknownRoleUser := &entity.User{ID: 1, AccountTypeID: 5}
-	service := newUserUsecaseForTest(nil, &stubUserRepository{}, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil, nil, nil)
+	service := newUserUsecaseForTest(nil, &stubUserRepository{}, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil)
 
 	err := service.DeleteUser(context.Background(), unknownRoleUser, "testuser")
 	require.ErrorIs(t, err, ErrAdminRequired)
 }
 
 func TestUserUsecase_DeleteUser_NilRequester(t *testing.T) {
-	service := newUserUsecaseForTest(nil, &stubUserRepository{}, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil, nil, nil)
+	service := newUserUsecaseForTest(nil, &stubUserRepository{}, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil)
 
 	err := service.DeleteUser(context.Background(), nil, "testuser")
 	require.ErrorIs(t, err, ErrAdminRequired)
@@ -2407,7 +2261,7 @@ func TestUserUsecase_DeleteUser_自分自身は削除できない(t *testing.T) 
 	require.NoError(t, err)
 	admin := &entity.User{ID: 1, Username: un, AccountTypeID: info.AccountTypeAdmin}
 	repo := &stubUserRepository{user: admin, usersByID: map[int]*entity.User{1: admin}}
-	service := newUserUsecaseForTest(nil, repo, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil, nil, nil)
+	service := newUserUsecaseForTest(nil, repo, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil)
 
 	// When
 	err = service.DeleteUser(context.Background(), &entity.User{ID: 1, AccountTypeID: info.AccountTypeAdmin}, "adminuser")
@@ -2461,7 +2315,7 @@ func TestUserUsecase_DeleteUser_ロック後のユーザー状態で判定する
 				return nil
 			}}
 			repo := &stubUserRepository{user: &entity.User{ID: 1, Username: un}, usersByID: tt.usersByID}
-			service := NewUserUsecase(nil, repo, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil, nil, nil, nil, nil, nil, nil, nil, &userDeletionTransactionManagerStub{exec: &MockExecutor{}}, goalRepo, nil)
+			service := NewUserUsecase(nil, repo, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil, nil, nil, nil, nil, nil, &userDeletionTransactionManagerStub{exec: &MockExecutor{}}, goalRepo, nil)
 
 			// When
 			err := service.DeleteUser(context.Background(), &entity.User{ID: 99, AccountTypeID: info.AccountTypeAdmin}, "testuser")
@@ -2505,7 +2359,7 @@ func TestUserUsecase_DeleteUser_ユーザー行をIDの昇順でロックする(
 			target := &entity.User{ID: tt.targetID, Username: un}
 			requester := &entity.User{ID: tt.requesterID, AccountTypeID: info.AccountTypeAdmin}
 			repo := &stubUserRepository{user: target, usersByID: map[int]*entity.User{tt.targetID: target, tt.requesterID: requester}}
-			service := newUserUsecaseForTest(nil, repo, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil, nil, nil)
+			service := newUserUsecaseForTest(nil, repo, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil)
 
 			// When
 			err = service.DeleteUser(context.Background(), requester, "testuser")
@@ -2530,7 +2384,7 @@ func TestUserUsecase_DeleteUser_成功ログに実行者と対象を記録する
 	target := &entity.User{ID: 1, Username: un}
 	requester := &entity.User{ID: 99, AccountTypeID: info.AccountTypeAdmin}
 	repo := &stubUserRepository{user: target, usersByID: map[int]*entity.User{1: target, 99: requester}}
-	service := newUserUsecaseForTest(nil, repo, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil, nil, nil)
+	service := newUserUsecaseForTest(nil, repo, &stubPlayerRepository{}, &stubPlayerRecordRepository{}, nil, nil, nil)
 
 	// When
 	err = service.DeleteUser(context.Background(), requester, "testuser")

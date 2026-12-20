@@ -74,7 +74,7 @@ func TestUserHandler_GetUserProfile(t *testing.T) {
 		assert.NoError(t, err)
 		assert.Equal(t, http.StatusOK, rec.Code)
 
-		// キーの存在と null をまとめて固定する（omitempty 付与やキー欠落の退行を検知する）。
+		// キーの存在と null をまとめて固定する（omitempty 付与やキー欠落のリグレッションを検知する）。
 		assert.JSONEq(t, `{"username":"testuser","player":null}`, rec.Body.String())
 		mockUsecase.AssertExpectations(t)
 	})

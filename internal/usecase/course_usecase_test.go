@@ -248,6 +248,31 @@ func TestCourseUsecase_GetUserRecord_プレイ済みの上位パーセントを�
 	assert.Equal(t, 100.0, *output.TopPercent)
 }
 
+func TestCourseUsecase_GetUserRecord_プレイヤー未連携でも有効コースは未プレイとして返す(t *testing.T) {
+	// Given
+	displayID, err := displayid.NewDisplayID("0123456789abcdef")
+	require.NoError(t, err)
+	repo := &courseRepositoryStub{records: []*entity.PlayerCourseRecord{
+		{Course: &entity.Course{DisplayID: displayID, OfficialIdx: "50020", Name: "対象コース", CourseClassID: 1}},
+	}}
+	userRepo := &courseUserRepositoryStub{user: &entity.User{}}
+	uc := NewCourseUsecase(nil, nil, repo, userRepo, nil, nil)
+
+	// When
+	output, err := uc.GetUserRecord(context.Background(), "player", nil, displayID.String())
+
+	// Then
+	require.NoError(t, err)
+	require.NotNil(t, output)
+	assert.Equal(t, displayID.String(), output.DisplayID)
+	assert.Equal(t, "対象コース", output.Name)
+	assert.False(t, output.IsPlayed)
+	assert.Zero(t, output.Score)
+	assert.Nil(t, output.UpdatedAt)
+	assert.Nil(t, output.TopPercent)
+	assert.Equal(t, 0, repo.recordPlayerID)
+}
+
 func TestCourseUsecase_GetUserRecord_取得できない場合のエラー(t *testing.T) {
 	playerID := 10
 	tests := []struct {
@@ -257,7 +282,7 @@ func TestCourseUsecase_GetUserRecord_取得できない場合のエラー(t *tes
 		searchedID string
 	}{
 		{name: "連携済みで対象コースが見つからない", user: &entity.User{PlayerID: &playerID}, wantErr: ErrCourseNotFound, searchedID: "0123456789abcdef"},
-		{name: "プレイヤー未連携", user: &entity.User{}, wantErr: ErrCourseNotFound},
+		{name: "プレイヤー未連携で対象コースが見つからない", user: &entity.User{}, wantErr: ErrCourseNotFound, searchedID: "0123456789abcdef"},
 		{name: "非公開ユーザーを未認証で参照", user: &entity.User{PlayerID: &playerID, IsPrivate: true}, wantErr: ErrUserPrivate},
 	}
 	for _, tt := range tests {

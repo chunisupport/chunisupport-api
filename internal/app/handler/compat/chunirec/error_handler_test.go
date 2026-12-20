@@ -183,3 +183,33 @@ func TestChunirecErrorHandlerMiddleware_Echoのエラーはステータスを維
 		})
 	}
 }
+
+func TestChunirecErrorHandlerMiddleware_認証エラーは403のinvalid_tokenを返す(t *testing.T) {
+	tests := []struct {
+		name string
+		// Given: 認証・認可で失敗したときのエラー
+		err error
+	}{
+		{name: "トークン未指定", err: apierror.ErrMissingToken},
+		{name: "無効なトークン", err: apierror.ErrInvalidToken},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Given
+			e := echo.New()
+			req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/compat/chunirec/2.0/records/showall", nil)
+			rec := httptest.NewRecorder()
+			c := e.NewContext(req, rec)
+			handler := ChunirecErrorHandlerMiddleware()(func(*echo.Context) error { return tt.err })
+
+			// When
+			err := handler(c)
+
+			// Then
+			require.NoError(t, err)
+			assert.Equal(t, http.StatusForbidden, rec.Code)
+			assert.JSONEq(t, `{"error":{"code":403,"message":"invalid token.","additional_message":""}}`, rec.Body.String())
+		})
+	}
+}

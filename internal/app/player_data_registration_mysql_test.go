@@ -29,7 +29,7 @@ func (r *countingPlayerRecordRepository) FindByPlayerID(ctx context.Context, exe
 	return r.PlayerRecordRepository.FindByPlayerID(ctx, exec, playerID)
 }
 
-func TestPlayerDataRegistrationMySQL_全件取得1回でDB再取得版と一致する(t *testing.T) {
+func TestPlayerDataRegistrationMySQL_全件取得1回でDB再取得の結果と一致する(t *testing.T) {
 	db := mysqltest.NewDatabase(t, "PLAYER_PERSISTENCE_MYSQL_DSN")
 	ctx := context.Background()
 
@@ -105,7 +105,7 @@ func TestPlayerDataRegistrationMySQL_全件取得1回でDB再取得版と一致�
 		afterStats, err := service.CalculatePlayerRecordStatistics(dbRecords, dbWorldsend)
 		require.NoError(t, err)
 
-		// 統計差分が DB 再取得版と一致すること
+		// 統計差分が DB再取得の結果と一致すること
 		assert.Equal(t, beforeStats.Overall.TotalHighScore, got.Statistics.Overall.TotalHighScore.Before)
 		assert.Equal(t, afterStats.Overall.TotalHighScore, got.Statistics.Overall.TotalHighScore.After)
 		assert.Equal(t, afterStats.Overall.TotalHighScore-beforeStats.Overall.TotalHighScore, got.Statistics.Overall.TotalHighScore.Delta)
@@ -122,7 +122,7 @@ func TestPlayerDataRegistrationMySQL_全件取得1回でDB再取得版と一致�
 			assert.Equal(t, afterStats.ByDifficulty[groupName].Achievements.FCH, got.Statistics.ByDifficulty[groupName].RecordStatistics.FCH.After, "group=%s", groupName)
 		}
 
-		// OVER POWER が DB 再取得版と一致すること
+		// OVER POWER が DB再取得の結果と一致すること
 		opStats, err := playerDataRepo.GetOverpowerTargetStatsWithExecutor(ctx, db, domainrepo.OverpowerTargetFilter{
 			ExcludeWorldsend: true,
 			ExcludeDeleted:   true,
@@ -151,7 +151,7 @@ func TestPlayerDataRegistrationMySQL_全件取得1回でDB再取得版と一致�
 		assert.InDelta(t, wantOPValue, *got.Profile.OverpowerValue, 0.0001)
 		assert.InDelta(t, wantOPPercent, *got.Profile.OverpowerPercent, 0.0001)
 
-		// レーティング三値が DB 再取得版と一致すること
+		// レーティング三値が DB再取得の結果と一致すること
 		var bestRecords, newRecords []service.RatingSlotRecord
 		for _, rec := range dbRecords {
 			rs := service.RatingSlotRecord{ChartID: rec.ChartID, Score: uint32(rec.Score), ChartConst: rec.Chart.Const.Float64()}

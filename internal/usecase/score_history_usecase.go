@@ -41,8 +41,7 @@ type ScoreHistoryUsecase interface {
 type scoreHistoryUsecase struct {
 	exec           repository.Executor
 	userRepo       repository.UserRepository
-	songRepo       repository.SongRepository
-	worldsendRepo  repository.WorldsendChartRepository
+	songCatalog    repository.SongCatalogProvider
 	courseRepo     repository.CourseRepository
 	historyRepo    repository.ScoreHistoryRepository
 	friendshipRepo repository.FriendshipRepository
@@ -54,15 +53,14 @@ type scoreHistoryUsecase struct {
 func NewScoreHistoryUsecase(
 	exec repository.Executor,
 	userRepo repository.UserRepository,
-	songRepo repository.SongRepository,
-	worldsendRepo repository.WorldsendChartRepository,
+	songCatalog repository.SongCatalogProvider,
 	courseRepo repository.CourseRepository,
 	historyRepo repository.ScoreHistoryRepository,
 	friendshipRepo repository.FriendshipRepository,
 	masterProvider repository.PlayerDataMasterProvider,
 ) ScoreHistoryUsecase {
 	return &scoreHistoryUsecase{
-		exec: exec, userRepo: userRepo, songRepo: songRepo, worldsendRepo: worldsendRepo, courseRepo: courseRepo,
+		exec: exec, userRepo: userRepo, songCatalog: songCatalog, courseRepo: courseRepo,
 		historyRepo: historyRepo, friendshipRepo: friendshipRepo, masterProvider: masterProvider,
 	}
 }
@@ -75,11 +73,12 @@ func (us *scoreHistoryUsecase) GetStandard(ctx context.Context, username string,
 	if err != nil {
 		return nil, err
 	}
-	song, err := us.songRepo.FindByDisplayID(ctx, us.exec, displayID)
+	catalog, err := us.songCatalog.Snapshot(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if song == nil || song.IsWorldsend || !song.IsActive() {
+	song, ok := catalog.SongByDisplayID(displayID, false)
+	if !ok || song.IsWorldsend {
 		return nil, repository.ErrSongNotFound
 	}
 	masters := us.masterProvider.PlayerDataMasters()
@@ -109,11 +108,12 @@ func (us *scoreHistoryUsecase) GetWorldsend(ctx context.Context, username string
 	if err != nil {
 		return nil, err
 	}
-	song, err := us.worldsendRepo.FindByDisplayID(ctx, us.exec, displayID)
+	catalog, err := us.songCatalog.Snapshot(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if song == nil || song.Song == nil || !song.Song.IsWorldsend || !song.Song.IsActive() {
+	song, ok := catalog.WorldsendSongByDisplayID(displayID, false)
+	if !ok || !song.Song.IsWorldsend {
 		return nil, repository.ErrSongNotFound
 	}
 	if song.Chart == nil {

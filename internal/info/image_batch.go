@@ -16,7 +16,7 @@ const (
 	ImageBatchEnvR2Endpoint = "R2_ENDPOINT"
 	// ImageBatchEnvR2Bucket はアップロード先バケット名を指す環境変数名です。
 	ImageBatchEnvR2Bucket = "R2_BUCKET"
-	// ImageBatchEnvR2Prefix はオブジェクトキーの前置詞を指す環境変数名です。未設定ならバケット直下に置きます。
+	// ImageBatchEnvR2Prefix はオブジェクトキーのプレフィックスを指す環境変数名です。未設定ならバケット直下に置きます。
 	ImageBatchEnvR2Prefix = "R2_PREFIX"
 	// ImageBatchEnvR2AccessKey は R2 のアクセスキーIDを指す環境変数名です。
 	ImageBatchEnvR2AccessKey = "R2_ACCESS_KEY" // #nosec G101 -- 秘密情報ではなく環境変数名のため

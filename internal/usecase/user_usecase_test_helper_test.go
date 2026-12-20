@@ -15,12 +15,10 @@ func newUserUsecaseForTest(
 	playerRepo repository.PlayerRepository,
 	playerRecordRepo repository.PlayerRecordRepository,
 	worldsendRecordRepo repository.WorldsendRecordRepository,
-	songRepo repository.SongRepository,
-	worldsendChartRepo repository.WorldsendChartRepository,
 	masterProvider userMasterProvider,
 	friendshipRepo repository.FriendshipRepository,
 ) UserUsecase {
-	return NewUserUsecase(db, userRepo, playerRepo, playerRecordRepo, worldsendRecordRepo, songRepo, worldsendChartRepo, masterProvider, friendshipRepo, nil, nil, nil, nil, nil, &userDeletionTransactionManagerStub{}, &stubGoalRepo{}, nil)
+	return NewUserUsecase(db, userRepo, playerRepo, playerRecordRepo, worldsendRecordRepo, masterProvider, friendshipRepo, nil, nil, nil, nil, nil, &userDeletionTransactionManagerStub{}, &stubGoalRepo{}, nil)
 }
 
 // newUserUsecaseWithOverpowerDenominatorForTest はOVER POWER随時計算だけを有効にした UserUsecase を作ります。
@@ -32,16 +30,13 @@ func newUserUsecaseWithOverpowerDenominatorForTest(
 	playerRepo repository.PlayerRepository,
 	playerRecordRepo repository.PlayerRecordRepository,
 	worldsendRecordRepo repository.WorldsendRecordRepository,
-	songRepo repository.SongRepository,
-	worldsendChartRepo repository.WorldsendChartRepository,
 	masterProvider userMasterProvider,
 	friendshipRepo repository.FriendshipRepository,
 	playerLockedSongRepo repository.PlayerLockedSongRepository,
 	songs []*entity.Song,
 ) UserUsecase {
 	return NewUserUsecase(
-		db, userRepo, playerRepo, playerRecordRepo, worldsendRecordRepo,
-		songRepo, worldsendChartRepo, masterProvider, friendshipRepo,
+		db, userRepo, playerRepo, playerRecordRepo, worldsendRecordRepo, masterProvider, friendshipRepo,
 		nil, playerLockedSongRepo, nil,
 		&stubSongCatalogProvider{catalog: songcatalog.New(1, songs, nil, nil)},
 		nil, nil, nil, nil,

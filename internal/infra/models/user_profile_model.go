@@ -20,7 +20,7 @@ func (m *UserProfileModel) ToEntity() (*entity.UserProfile, error) {
 	return entity.NewUserProfile(m.UserID, comment)
 }
 
-// FromEntity は保存に必要な値だけをモデルに写します。
+// FromEntity は保存に必要な値だけをモデルにコピーします。
 func (m *UserProfileModel) FromEntity(profile *entity.UserProfile) {
 	m.UserID = profile.UserID()
 	m.Comment = profile.Comment().String()

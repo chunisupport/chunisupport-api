@@ -210,7 +210,7 @@ func (u *systemMaintenanceUsecase) apply(
 	return candidateState, nil
 }
 
-// maintenanceStateFromEntity は永続状態をそのまま写したスナップショットを返します。
+// maintenanceStateFromEntity は永続状態をそのまま複製したスナップショットを返します。
 // 予約の開始判定は参照時に MaintenanceState.at で行います。
 func maintenanceStateFromEntity(maintenance *entity.SystemMaintenance) MaintenanceState {
 	state := MaintenanceState{

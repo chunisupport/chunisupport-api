@@ -133,10 +133,6 @@ func registerInternalMeRoutes(internal *echo.Group, handlers *Handlers, mw inter
 	}
 	meGroup.PUT("/firebase-account", handlers.Profile.ChangeFirebaseAccount)
 	meGroup.DELETE("", handlers.Profile.DeleteAccount)
-	meGroup.POST("/register-data", handlers.Me.RegisterData, middleware.UserRateLimitMiddleware(middleware.RateLimitConfig{
-		Requests: info.RegisterDataRateLimitRequests,
-		Window:   info.RegisterDataRateLimitWindow,
-	}))
 	meGroup.DELETE("/player-data", handlers.Me.DeletePlayerData)
 	meGroup.POST("/goals", handlers.Goal.Create)
 	meGroup.PUT("/goals/order", handlers.Goal.Reorder)

@@ -376,11 +376,7 @@ func TestPlayerLockedSongLock(t *testing.T) {
 			displayID, err := displayid.NewDisplayID("0123456789abcdef")
 			require.NoError(t, err)
 			songRepo := new(MockSongRepository)
-			findMethod := "FindByDisplayID"
-			if tt.inputIsUltima {
-				findMethod = "FindByDisplayIDForChange"
-			}
-			songRepo.On(findMethod, mock.Anything, mock.Anything, "0123456789abcdef").Return(tt.song, nil).Once()
+			songRepo.On("FindByDisplayIDForChange", mock.Anything, mock.Anything, "0123456789abcdef").Return(tt.song, nil).Once()
 			lockedRepo := &spyPlayerLockedSongRepository{}
 			playerDataRepo := &stubPlayerDataRepositoryForLockedSong{}
 			u := &playerLockedSongUsecase{
@@ -459,7 +455,7 @@ func TestPlayerLockedSongBatch(t *testing.T) {
 
 	lockedRepo := &spyPlayerLockedSongRepository{}
 	songRepo := new(MockSongRepository)
-	songRepo.On("FindByDisplayIDs", mock.Anything, mock.Anything, []string{"0123456789abcdef"}).Return([]*entity.Song{{ID: 1, DisplayID: "0123456789abcdef", Charts: []*entity.Chart{}}}, nil).Once()
+	songRepo.On("FindByDisplayIDsForChange", mock.Anything, mock.Anything, []string{"0123456789abcdef"}).Return([]*entity.Song{{ID: 1, DisplayID: "0123456789abcdef", Charts: []*entity.Chart{}}}, nil).Once()
 
 	u := &playerLockedSongUsecase{
 		db:             nil,
@@ -536,10 +532,10 @@ func TestPlayerLockedSongMutationsLockPlayerBeforeChildRows(t *testing.T) {
 			playerRecRepo := &stubPlayerRecordRepositoryForLockedSong{records: []*entity.PlayerRecord{}}
 			playerDataRepo := &stubPlayerDataRepositoryForLockedSong{}
 			songRepo := new(MockSongRepository)
-			songRepo.On("FindByDisplayID", mock.Anything, mock.Anything, displayID.String()).
+			songRepo.On("FindByDisplayIDForChange", mock.Anything, mock.Anything, displayID.String()).
 				Return(&entity.Song{ID: 1, DisplayID: displayID.String(), Charts: []*entity.Chart{}}, nil).
 				Maybe()
-			songRepo.On("FindByDisplayIDs", mock.Anything, mock.Anything, []string{displayID.String()}).
+			songRepo.On("FindByDisplayIDsForChange", mock.Anything, mock.Anything, []string{displayID.String()}).
 				Return([]*entity.Song{{ID: 1, DisplayID: displayID.String(), Charts: []*entity.Chart{}}}, nil).
 				Maybe()
 			u := &playerLockedSongUsecase{
@@ -578,7 +574,7 @@ func TestPlayerLockedSongLock_再計算済みの記録を無効にする(t *test
 	displayID, err := displayid.NewDisplayID("0123456789abcdef")
 	require.NoError(t, err)
 	songRepo := new(MockSongRepository)
-	songRepo.On("FindByDisplayID", mock.Anything, mock.Anything, "0123456789abcdef").
+	songRepo.On("FindByDisplayIDForChange", mock.Anything, mock.Anything, "0123456789abcdef").
 		Return(&entity.Song{ID: 1, DisplayID: "0123456789abcdef", Charts: []*entity.Chart{{DifficultyID: domainservice.DifficultyIDMaster}}}, nil).Once()
 	fingerprint := masterfingerprint.Compute([]byte("master"))
 	playerRepo := &stubPlayerLockedSongPlayerRepository{player: &entity.Player{ID: 10, RecalculatedMasterFingerprint: &fingerprint}}
@@ -638,7 +634,7 @@ func TestPlayerLockedSongLock_通常譜面を未解禁にするとULTIMAのOPも
 		},
 	}
 	songRepo := new(MockSongRepository)
-	songRepo.On("FindByDisplayID", mock.Anything, mock.Anything, displayID.String()).
+	songRepo.On("FindByDisplayIDForChange", mock.Anything, mock.Anything, displayID.String()).
 		Return(&entity.Song{ID: 1, DisplayID: displayID.String(), Charts: []*entity.Chart{{DifficultyID: domainservice.DifficultyIDUltima}}}, nil).Once()
 	playerRepo := &stubPlayerLockedSongPlayerRepository{lockedPlayer: lockedPlayer}
 	u := &playerLockedSongUsecase{

@@ -529,7 +529,7 @@ func TestDecodeTemporaryPlayerDataPayload_未知のフィールドを警告ロ�
 	// When
 	payload, err := DecodeTemporaryPlayerDataPayload(context.Background(), body)
 
-	// Then: 直接登録と同じく、登録は続けて未知のフィールド名を警告ログへ残す
+	// Then: 公式エクスポート形式の変化に気づけるよう、登録は続けて未知のフィールド名を警告ログへ残す
 	require.NoError(t, err)
 	require.NotNil(t, payload)
 	assert.Equal(t, "TEST", payload.Name)

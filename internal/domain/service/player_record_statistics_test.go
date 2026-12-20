@@ -35,7 +35,7 @@ func TestCalculatePlayerRecordStatistics_全体と難易度別に累積集計す
 	assert.Zero(t, result.ByDifficulty["ADVANCED"].TotalHighScore)
 }
 
-func TestCalculatePlayerRecordStatistics_鉑から虹に変わってもFCH件数を維持する(t *testing.T) {
+func TestCalculatePlayerRecordStatistics_プラチナから虹に変わってもFCH件数を維持する(t *testing.T) {
 	standard := newStatisticsRecord(t, "MASTER", 1009000, "CLEAR", "ALL JUSTICE", "FULL CHAIN PLATINUM")
 	worldsend := newWorldsendStatisticsRecord(t, 1009000, "CLEAR", "ALL JUSTICE", "FULL CHAIN PLATINUM")
 	before, err := CalculatePlayerRecordStatistics([]*entity.PlayerRecord{standard}, []*entity.PlayerWorldsendRecord{worldsend})

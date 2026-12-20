@@ -70,6 +70,7 @@ const (
 	PlayerRecalculationLogicVersion             = 8 // 再計算ロジックのバージョン。フィンガープリントに含めるため、Rating・OVER POWER・枠構築の計算結果が変わる修正では必ず値を上げる（次回バッチで全プレイヤーを再計算する）
 	StaticDataExportBatchLockName               = "chunisupport:export-static-data"
 	ChartStatsExportBatchLockName               = "chunisupport:export-chart-stats"
+	ImageBatchLockName                          = "chunisupport:image-batch"
 	AllRatingBandID                             = 0
 	AllRatingBandLabel                          = "ALL"
 	SongSnapshotObjectKey                       = "v1/songs.json"
@@ -197,8 +198,8 @@ const (
 	TempDataRateLimitWindow    = 1 * time.Minute
 	ExternalCORSAllowOrigin    = "https://new.chunithm-net.com"
 
-	// PlayerDataMaxBytes は直接登録と一時保存で共通の、プレイヤーデータJSON（展開後）の上限です。
-	// 経路によって受け付ける大きさが食い違わないよう、1か所で定めます。
+	// PlayerDataMaxBytes は一時保存の受付時と確定時で共通の、プレイヤーデータJSON（展開後）の上限です。
+	// 受付時と確定時で受け付ける大きさが食い違わないよう、1か所で定めます。
 	PlayerDataMaxBytes = 5 * 1024 * 1024
 
 	// セキュリティヘッダー

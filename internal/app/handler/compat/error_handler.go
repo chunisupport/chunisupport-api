@@ -62,7 +62,12 @@ func handleError(err error, c *echo.Context, apiName string) {
 
 	logError(httpStatus, err, c, apiName)
 
-	// 互換APIのクライアントはこの5種類のステータスを前提にしています。
+	// 互換元に 401 はなく、トークンの未指定・無効も含めて認証の失敗は 403 で返します。
+	if httpStatus == http.StatusUnauthorized {
+		httpStatus = http.StatusForbidden
+	}
+
+	// 互換APIのクライアントはこの6種類のステータスを前提にしています。
 	message, supported := errorMessages[httpStatus]
 	if !supported {
 		httpStatus = http.StatusServiceUnavailable
@@ -109,6 +114,7 @@ type ErrorDetail struct {
 
 var errorMessages = map[int]string{
 	http.StatusBadRequest:         "bad request.",
+	http.StatusForbidden:          "invalid token.",
 	http.StatusNotFound:           "not found.",
 	http.StatusMethodNotAllowed:   "the requested method is not allowed.",
 	http.StatusTooManyRequests:    "too many requests.",

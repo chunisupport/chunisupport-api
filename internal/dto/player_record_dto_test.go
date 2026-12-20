@@ -27,7 +27,7 @@ func TestToPlayerRecordDTO_JusticeCount(t *testing.T) {
 			expected:    new(1),
 		},
 		{
-			// 200×24÷10000=0.48は0へ丸める。常時切り上げへの退行を検知する。
+			// 200×24÷10000=0.48は0へ丸める。常時切り上げへのリグレッションを検知する。
 			name:        "丸め境界の切り捨て側（1009976・ノーツ200）は0になる",
 			score:       1009976,
 			comboLampID: 3,

@@ -21,33 +21,33 @@ func TestBuildCourseHistories(t *testing.T) {
 		// Given: 保存前の状態と、今回の登録内容
 		before map[int]repository.CourseRecordState
 		after  repository.CourseRecordState
-		// Then: 退避される更新前の状態
+		// Then: 履歴に保存される更新前の状態
 		want []repository.PlayerCourseRecordHistory
 	}{
 		{
-			name:   "初めて登録するコースは退避しない",
+			name:   "初めて登録するコースは履歴に保存しない",
 			before: map[int]repository.CourseRecordState{},
 			after:  repository.CourseRecordState{Score: 2_900_000, IsClear: true, ComboLampID: 2},
 		},
 		{
-			name:   "成績が同じ再登録は退避しない",
+			name:   "成績が同じ再登録は履歴に保存しない",
 			before: map[int]repository.CourseRecordState{501: current},
 			after:  repository.CourseRecordState{Score: 2_900_000, IsClear: true, ComboLampID: 2, UpdatedAt: now.Add(time.Hour)},
 		},
 		{
-			name:   "スコアが変わると更新前の状態を退避する",
+			name:   "スコアが変わると更新前の状態を履歴に保存する",
 			before: map[int]repository.CourseRecordState{501: current},
 			after:  repository.CourseRecordState{Score: 2_950_000, IsClear: true, ComboLampID: 2},
 			want:   []repository.PlayerCourseRecordHistory{{PlayerID: 77, CourseID: 501, State: current}},
 		},
 		{
-			name:   "クリア状態だけが変わっても退避する",
+			name:   "クリア状態だけが変わっても履歴に保存する",
 			before: map[int]repository.CourseRecordState{501: current},
 			after:  repository.CourseRecordState{Score: 2_900_000, IsClear: false, ComboLampID: 2},
 			want:   []repository.PlayerCourseRecordHistory{{PlayerID: 77, CourseID: 501, State: current}},
 		},
 		{
-			name:   "コンボランプだけが変わっても退避する",
+			name:   "コンボランプだけが変わっても履歴に保存する",
 			before: map[int]repository.CourseRecordState{501: current},
 			after:  repository.CourseRecordState{Score: 2_900_000, IsClear: true, ComboLampID: 3},
 			want:   []repository.PlayerCourseRecordHistory{{PlayerID: 77, CourseID: 501, State: current}},
@@ -155,7 +155,7 @@ func TestScoreHistoryUsecase_GetCourse_現行ベストと過去ベストをコ�
 		{Score: 3_010_000, IsClear: true, ComboLampID: 3, UpdatedAt: now},
 		{Score: 2_900_000, IsClear: false, ComboLampID: 1, UpdatedAt: now.Add(-time.Hour)},
 	}, nil).Once()
-	uc := NewScoreHistoryUsecase(exec, userRepo, nil, nil, courseRepo, historyRepo, &stubFriendshipRepo{}, newCourseHistoryReadMasterProvider())
+	uc := NewScoreHistoryUsecase(exec, userRepo, nil, courseRepo, historyRepo, &stubFriendshipRepo{}, newCourseHistoryReadMasterProvider())
 
 	// When
 	got, err := uc.GetCourse(ctx, "testuser", nil, "0123456789abcdef")
@@ -206,7 +206,7 @@ func TestScoreHistoryUsecase_GetCourse_履歴を返さない分岐ごとのエ�
 			if tt.timeline != nil {
 				historyRepo.On("FindCourseTimeline", ctx, 10, 501).Return(tt.timeline, nil).Once()
 			}
-			uc := NewScoreHistoryUsecase(exec, userRepo, nil, nil, courseRepo, historyRepo, &stubFriendshipRepo{}, newCourseHistoryReadMasterProvider())
+			uc := NewScoreHistoryUsecase(exec, userRepo, nil, courseRepo, historyRepo, &stubFriendshipRepo{}, newCourseHistoryReadMasterProvider())
 
 			// When
 			got, err := uc.GetCourse(ctx, "testuser", nil, "0123456789abcdef")

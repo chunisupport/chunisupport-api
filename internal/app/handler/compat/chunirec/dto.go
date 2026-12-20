@@ -3,12 +3,15 @@ package chunirec
 import (
 	"fmt"
 	"math"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/chunisupport/chunisupport-api/internal/domain/constants"
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	domainmasterdata "github.com/chunisupport/chunisupport-api/internal/domain/masterdata"
 	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
+	"github.com/chunisupport/chunisupport-api/internal/domain/service"
 	"github.com/chunisupport/chunisupport-api/internal/dto"
 	"github.com/chunisupport/chunisupport-api/internal/dto/api_internal"
 	"github.com/chunisupport/chunisupport-api/internal/infra/masterdata"
@@ -360,6 +363,88 @@ func ToChunirecRecordsResponse(records []*usecase.ChunirecRecordOutput, location
 	return ToRecordsShowAllResponse(values, genres, location)
 }
 
+// RatingDataResponse はchunirec互換のレーティング枠を表します。
+// 現行の公式レーティングは「BEST枠30件＋新曲枠20件」のため、互換元のキーは残したまま
+// 新曲枠を new / new_candidate として追加します。RECENT枠は既存クライアントが落ちないよう null で形だけ残します。
+type RatingDataResponse struct {
+	Best             RatingSlotDTO    `json:"best"`
+	Recent           RatingSlotDTO    `json:"recent"`
+	BestCandidate    RatingEntriesDTO `json:"best_candidate"`
+	BestCandidateSSS RatingEntriesDTO `json:"best_candidate_sss"`
+	BestOutside      RatingEntriesDTO `json:"best_outside"`
+	New              RatingSlotDTO    `json:"new"`
+	NewCandidate     RatingEntriesDTO `json:"new_candidate"`
+}
+
+// RatingSlotDTO は平均値を持つ本枠です。件数に満たない分は null で埋めます。
+type RatingSlotDTO struct {
+	Value   *float64         `json:"value"`
+	Entries []*RecordItemDTO `json:"entries"`
+}
+
+// RatingEntriesDTO は平均値を持たない候補枠です。
+type RatingEntriesDTO struct {
+	Entries []*RecordItemDTO `json:"entries"`
+}
+
+// ToRatingDataResponse はレーティング枠をchunirec互換形式に変換します。
+func ToRatingDataResponse(output *usecase.UserProfileRatingViewOutput, masters *domainmasterdata.SongMasters, location *time.Location) *RatingDataResponse {
+	var genreNames map[int]string
+	if masters != nil {
+		genreNames = masters.GenreNamesByID
+	}
+	var bestAverage, newAverage *float64
+	if output.Player != nil && output.Player.Player != nil {
+		bestAverage, newAverage = output.Player.Player.BestAverageRating, output.Player.Player.NewAverageRating
+	}
+	records := &usecase.UserRatingRecordOutput{}
+	if output.Records != nil {
+		records = output.Records
+	}
+
+	best := make([]service.RatingSlotRecord, 0, len(records.Best))
+	for _, record := range records.Best {
+		best = append(best, toRatingSlotRecord(record))
+	}
+	// 互換元の best_candidate_sss は「SSSを達成すればBEST枠に入る候補」なので、公式の候補枠をその条件で絞ります。
+	sssCandidates := slices.DeleteFunc(slices.Clone(records.BestCandidate), func(record *usecase.PlayerRecordOutput) bool {
+		return !service.EntersMainSlotAt(toRatingSlotRecord(record), best, constants.SSSScore)
+	})
+	candidates := toRatingRecordItems(records.BestCandidate, genreNames, location)
+	// 公式の候補枠はBEST枠外の譜面なので、互換元の best_outside にも同じ内容を返します。
+	return &RatingDataResponse{
+		Best:             RatingSlotDTO{Value: bestAverage, Entries: padRatingEntries(toRatingRecordItems(records.Best, genreNames, location), constants.BestSlotMaxCount)},
+		Recent:           RatingSlotDTO{Entries: make([]*RecordItemDTO, recentSlotCount)},
+		BestCandidate:    RatingEntriesDTO{Entries: candidates},
+		BestCandidateSSS: RatingEntriesDTO{Entries: toRatingRecordItems(sssCandidates, genreNames, location)},
+		BestOutside:      RatingEntriesDTO{Entries: candidates},
+		New:              RatingSlotDTO{Value: newAverage, Entries: padRatingEntries(toRatingRecordItems(records.New, genreNames, location), constants.NewSlotMaxCount)},
+		NewCandidate:     RatingEntriesDTO{Entries: toRatingRecordItems(records.NewCandidate, genreNames, location)},
+	}
+}
+
+func toRatingSlotRecord(record *usecase.PlayerRecordOutput) service.RatingSlotRecord {
+	return service.RatingSlotRecord{Score: uint32(record.Score), ChartConst: record.Chart.Const.Float64()}
+}
+
+func toRatingRecordItems(records []*usecase.PlayerRecordOutput, genreNames map[int]string, location *time.Location) []*RecordItemDTO {
+	values := make([]*dto.PlayerRecordDTO, 0, len(records))
+	genres := make(map[string]string, len(records))
+	for _, record := range records {
+		value := dto.ToPlayerRecordDTO(record.PlayerRecord)
+		if record.Song != nil && record.Song.GenreID != nil {
+			genres[value.ID] = genreNames[*record.Song.GenreID]
+		}
+		values = append(values, value)
+	}
+	return ToRecordsShowAllResponse(values, genres, location).Records
+}
+
+// padRatingEntries は互換元と同じく、本枠の件数に満たない分を null で埋めます。
+func padRatingEntries(entries []*RecordItemDTO, count int) []*RecordItemDTO {
+	return append(entries, make([]*RecordItemDTO, max(0, count-len(entries)))...)
+}
+
 // 旧ルートの文字列型を維持しながら、共通のプロフィール項目を同じ形式で返します。
 type ChunirecRecordsProfileDTO struct {
 	*ChunirecUserDTO
@@ -382,5 +467,27 @@ func ToChunirecRecordsProfileDTO(profile *repository.ChunirecProfile, masterCach
 		ChunirecUserDTO: legacy,
 		Rating:          rating,
 		RatingMax:       rating,
+	}
+}
+
+// ChunirecUserShowDTO は users/show の応答です。
+// 既存利用者向けのプロフィール項目はそのまま残し、互換元 users/show のアカウント情報を足しています。
+// ChuniSupport に対応するデータがない項目は null で返します。
+type ChunirecUserShowDTO struct {
+	*ChunirecUserDTO
+	UserName        string  `json:"user_name"`
+	Lang            *string `json:"lang"`
+	IsProtected     *bool   `json:"is_protected"`
+	UserDescription *string `json:"user_description"`
+	DefaultRegion   *string `json:"default_region"`
+}
+
+func ToChunirecUserShowDTO(profile *repository.ChunirecProfile, username string, masterCache *masterdata.Cache, location *time.Location) *ChunirecUserShowDTO {
+	if profile == nil {
+		return nil
+	}
+	return &ChunirecUserShowDTO{
+		ChunirecUserDTO: ToChunirecProfileDTO(profile, masterCache, location),
+		UserName:        username,
 	}
 }

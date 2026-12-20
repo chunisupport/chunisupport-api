@@ -198,7 +198,7 @@ func applyChunirecDateGroup(ctx context.Context, exec domainrepo.Executor, playe
 		}
 	}
 
-	// 変更数が多いため、譜面ごとの UPDATE ではなく同一表をまとめて更新する。
+	// 変更数が多いため、譜面ごとの UPDATE ではなく同一テーブルをまとめて更新する。
 	// before を CASE と WHERE の両方に含め、プレビュー後に変化した行を誤更新しない。
 	const chunkSize = 200
 	for start := 0; start < len(changes); start += chunkSize {

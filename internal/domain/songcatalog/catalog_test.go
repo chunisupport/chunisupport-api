@@ -287,3 +287,42 @@ func TestCatalog_MissingNotesCharts(t *testing.T) {
 	assert.NotNil(t, emptyGot)
 	assert.Empty(t, emptyGot)
 }
+
+func TestCatalog_SongByDisplayIDとWorldsendSongByDisplayID(t *testing.T) {
+	// Given
+	catalog := newTestCatalog()
+
+	// When / Then: 通常楽曲の検索と削除済み除外、複製の独立性
+	song, ok := catalog.SongByDisplayID("active", false)
+	require.True(t, ok)
+	assert.Equal(t, "active", song.DisplayID)
+	song.Title = "変更"
+	songAgain, ok := catalog.SongByDisplayID("active", false)
+	require.True(t, ok)
+	assert.Empty(t, songAgain.Title)
+
+	_, ok = catalog.SongByDisplayID("deleted", false)
+	assert.False(t, ok)
+	deletedSong, ok := catalog.SongByDisplayID("deleted", true)
+	require.True(t, ok)
+	assert.Equal(t, "deleted", deletedSong.DisplayID)
+	_, ok = catalog.SongByDisplayID("unknown", true)
+	assert.False(t, ok)
+
+	// When / Then: WORLD'S END楽曲の検索と削除済み除外、複製の独立性
+	weSong, ok := catalog.WorldsendSongByDisplayID("we-active", false)
+	require.True(t, ok)
+	assert.Equal(t, "we-active", weSong.Song.DisplayID)
+	weSong.Song.Title = "変更"
+	weAgain, ok := catalog.WorldsendSongByDisplayID("we-active", false)
+	require.True(t, ok)
+	assert.Empty(t, weAgain.Song.Title)
+
+	_, ok = catalog.WorldsendSongByDisplayID("we-deleted", false)
+	assert.False(t, ok)
+	deletedWE, ok := catalog.WorldsendSongByDisplayID("we-deleted", true)
+	require.True(t, ok)
+	assert.Equal(t, "we-deleted", deletedWE.Song.DisplayID)
+	_, ok = catalog.WorldsendSongByDisplayID("unknown", true)
+	assert.False(t, ok)
+}

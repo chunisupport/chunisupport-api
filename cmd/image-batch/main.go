@@ -14,14 +14,17 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"sort"
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/chunisupport/chunisupport-api/internal/config"
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
+	"github.com/chunisupport/chunisupport-api/internal/info"
 	"github.com/chunisupport/chunisupport-api/internal/infra/db"
 	"github.com/chunisupport/chunisupport-api/internal/infra/masterdata"
 	infrarepo "github.com/chunisupport/chunisupport-api/internal/infra/repository"
@@ -77,6 +80,9 @@ type SongImage struct {
 
 // songLoader は削除済みを除いた通常曲と WORLD'S END の楽曲を返します。テストでは DB の代わりに固定値を返します。
 type songLoader func(ctx context.Context) ([]SongImage, error)
+
+// batchLocker は多重起動を防ぐ排他ロックを取得します。acquired が false の場合は他プロセスが実行中です。
+type batchLocker func(ctx context.Context) (release func(), acquired bool, err error)
 
 // songImages は通常曲と WORLD'S END の楽曲をジャケット取得対象へ変換します。
 // ジャケット未設定の楽曲は取得元の URL もオブジェクトキーも決まらないため対象外にします。
@@ -188,19 +194,25 @@ var jacketRetryDelay = 5 * time.Second
 var imageJobInterval = time.Second
 
 // fetchJacket はジャケット画像を取得してデコードする。5xx・429・通信エラーはリトライする。
-func fetchJacket(url string) (image.Image, error) {
+func fetchJacket(ctx context.Context, url string) (image.Image, error) {
 	var lastErr error
 	for attempt := 1; attempt <= jacketFetchAttempts; attempt++ {
 		if attempt > 1 {
-			time.Sleep(jacketRetryDelay * time.Duration(attempt-1))
+			timer := time.NewTimer(jacketRetryDelay * time.Duration(attempt-1))
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				return nil, ctx.Err()
+			case <-timer.C:
+			}
 		}
 
-		img, err := fetchJPEG(context.Background(), httpClient, url)
+		img, err := fetchJPEG(ctx, httpClient, url)
 		if err == nil {
 			return img, nil
 		}
 		lastErr = err
-		if !isRetryable(err) {
+		if ctx.Err() != nil || !isRetryable(err) {
 			break
 		}
 	}
@@ -291,12 +303,45 @@ func parseRunOptions(args []string) (runOptions, error) {
 }
 
 func main() {
-	os.Exit(run(os.Args[1:], loadSongsFromDB))
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	os.Exit(run(ctx, os.Args[1:], loadSongsFromDB, acquireImageBatchLock))
+}
+
+// acquireImageBatchLock は DB の接続単位アドバイザリロックを取得し、定期実行と手動実行の重複を防ぎます。
+func acquireImageBatchLock(ctx context.Context) (func(), bool, error) {
+	cfg, err := config.LoadBatchConfig()
+	if err != nil {
+		return nil, false, fmt.Errorf("load batch config: %w", err)
+	}
+	database, err := db.ConnectWithRetry(ctx, cfg.Database.DbConfig)
+	if err != nil {
+		return nil, false, fmt.Errorf("connect db: %w", err)
+	}
+	lock, acquired, err := db.NewAdvisoryLockProvider(database).TryAcquire(ctx, info.ImageBatchLockName)
+	if err != nil {
+		_ = database.Close()
+		return nil, false, fmt.Errorf("acquire lock: %w", err)
+	}
+	if !acquired {
+		_ = database.Close()
+		return nil, false, nil
+	}
+	release := func() {
+		releaseCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		if err := lock.Release(releaseCtx); err != nil {
+			fmt.Println("Error releasing batch lock:", err)
+		}
+		_ = database.Close()
+	}
+	return release, true, nil
 }
 
 // run はバッチを1回実行し、終了コードを返す。
 // 実行モードに必要な設定を R2 へ接続する前にすべて確認し、不足していれば何も書き込まずに終了する。
-func run(args []string, loadSongs songLoader) int {
+// acquireLock が nil のときは排他ロックを取らない（テスト用）。
+func run(ctx context.Context, args []string, loadSongs songLoader, acquireLock batchLocker) int {
 	opts, err := parseRunOptions(args)
 	if err != nil {
 		if errors.Is(err, flag.ErrHelp) {
@@ -323,15 +368,29 @@ func run(args []string, loadSongs songLoader) int {
 		return 1
 	}
 
+	// backfill は DB に接続しない設計のため、DB のアドバイザリロックは取らない。
 	if opts.backfillCacheControl {
-		if err := backfillCacheControl(context.Background(), minioClient, cfg, opts.dryRun); err != nil {
+		if err := backfillCacheControl(ctx, minioClient, cfg, opts.dryRun); err != nil {
 			fmt.Println("Error backfilling cache-control:", err)
 			return 1
 		}
 		return 0
 	}
 
-	if err := runBatch(cfg, minioClient, opts, loadSongs); err != nil {
+	if !opts.dryRun && acquireLock != nil {
+		release, acquired, err := acquireLock(ctx)
+		if err != nil {
+			fmt.Println("Error acquiring batch lock:", err)
+			return 1
+		}
+		if !acquired {
+			fmt.Println("Skipping image-batch: another instance is already running")
+			return 0
+		}
+		defer release()
+	}
+
+	if err := runBatch(ctx, cfg, minioClient, opts, loadSongs); err != nil {
 		return 1
 	}
 	return 0
@@ -374,6 +433,9 @@ func backfillCacheControl(ctx context.Context, client *minio.Client, cfg config.
 
 	var failures int
 	for _, key := range keys {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		_, err := client.CopyObject(ctx, minio.CopyDestOptions{
 			Bucket:          cfg.R2Bucket,
 			Object:          key,
@@ -409,14 +471,14 @@ func planJackets(songs []SongImage, existing map[string]bool, prefix string, ref
 }
 
 // runBatch は楽曲を先に読み込む。DB 設定の不足や DB 障害では R2 に触れずに終了させるため。
-func runBatch(cfg config.ImageBatchConfig, minioClient *minio.Client, opts runOptions, loadSongs songLoader) error {
-	songs, err := loadSongs(context.Background())
+func runBatch(ctx context.Context, cfg config.ImageBatchConfig, minioClient *minio.Client, opts runOptions, loadSongs songLoader) error {
+	songs, err := loadSongs(ctx)
 	if err != nil {
 		fmt.Println("Error loading songs:", err)
 		return err
 	}
 
-	keys, err := listWebPKeys(context.Background(), minioClient, cfg.R2Bucket, cfg.R2Prefix)
+	keys, err := listWebPKeys(ctx, minioClient, cfg.R2Bucket, cfg.R2Prefix)
 	if err != nil {
 		fmt.Println("Error listing objects:", err)
 		return err
@@ -439,8 +501,8 @@ func runBatch(cfg config.ImageBatchConfig, minioClient *minio.Client, opts runOp
 		fmt.Println("Skipping existing file: " + song.Title + " (" + song.Jacket + ".webp)")
 	}
 
-	failures := runImageJobs(upload, func(SongImage) bool { return false }, func(song SongImage) error {
-		return processSong(cfg, minioClient, song)
+	failures := runImageJobs(ctx, upload, func(jobCtx context.Context, song SongImage) error {
+		return processSong(jobCtx, cfg, minioClient, song)
 	})
 	if failures > 0 {
 		fmt.Printf("Error: %d image processing failure(s)\n", failures)
@@ -481,10 +543,10 @@ func webpPutOptions(cfg config.ImageBatchConfig) minio.PutObjectOptions {
 
 // processSong は1曲のジャケットを取得して WebP に変換し、R2 へアップロードする。
 // 取得または変換に失敗したときは PutObject を呼ばない。既存オブジェクトは上書きされない。
-func processSong(cfg config.ImageBatchConfig, minioClient *minio.Client, song SongImage) error {
+func processSong(ctx context.Context, cfg config.ImageBatchConfig, minioClient *minio.Client, song SongImage) error {
 	fmt.Println("Fetching: " + song.Title + " (" + song.Jacket + ".jpg)")
 
-	img, err := fetchJacket(cfg.ImageBaseURL + song.Jacket + ".jpg")
+	img, err := fetchJacket(ctx, cfg.ImageBaseURL+song.Jacket+".jpg")
 	if err != nil {
 		fmt.Println("Error fetching image:", song.Title, err)
 		return err
@@ -501,7 +563,7 @@ func processSong(cfg config.ImageBatchConfig, minioClient *minio.Client, song So
 	}
 
 	_, err = minioClient.PutObject(
-		context.Background(),
+		ctx,
 		cfg.R2Bucket,
 		jacketObjectKey(cfg.R2Prefix, song.Jacket),
 		bytes.NewReader(buf.Bytes()),
@@ -515,28 +577,39 @@ func processSong(cfg config.ImageBatchConfig, minioClient *minio.Client, song So
 	return nil
 }
 
-// runImageJobs はスキップ対象以外を処理し、失敗件数を返す。
+// runImageJobs は対象楽曲を処理し、失敗件数を返す。
 // 1件が失敗しても残りの処理は続ける。同時に処理するのは maxConcurrentJobs 件まで。
-func runImageJobs(songs []SongImage, skip func(SongImage) bool, process func(SongImage) error) int {
+// ctx がキャンセルされた場合は新規ジョブの投入を止め、未処理分も失敗件数に含めて終了する。
+func runImageJobs(ctx context.Context, songs []SongImage, process func(context.Context, SongImage) error) int {
 	sem := make(chan struct{}, maxConcurrentJobs)
 	var wg sync.WaitGroup
 	var failures atomic.Int32
 
-	for _, song := range songs {
-		if skip(song) {
-			fmt.Println("Skipping existing file: " + song.Title + " (" + song.Jacket + ".webp)")
-			continue
+	for i, song := range songs {
+		select {
+		case <-ctx.Done():
+			wg.Wait()
+			return int(failures.Load()) + len(songs) - i
+		case sem <- struct{}{}:
 		}
 
-		sem <- struct{}{}
 		wg.Go(func() {
 			defer func() { <-sem }()
-			if err := process(song); err != nil {
+			if err := process(ctx, song); err != nil {
 				failures.Add(1)
 			}
 		})
 
-		time.Sleep(imageJobInterval)
+		if i+1 < len(songs) && imageJobInterval > 0 {
+			timer := time.NewTimer(imageJobInterval)
+			select {
+			case <-ctx.Done():
+				timer.Stop()
+				wg.Wait()
+				return int(failures.Load()) + len(songs) - i - 1
+			case <-timer.C:
+			}
+		}
 	}
 
 	wg.Wait()

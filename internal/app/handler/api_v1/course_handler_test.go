@@ -29,7 +29,7 @@ func (s *stubV1CourseUsecase) Get(ctx context.Context, displayID string, include
 }
 
 func TestV1CourseHandler_GetUsesIDPathParameter(t *testing.T) {
-	// Given: usecaseが全項目を持つ出力を返す（内部の数値IDや削除状態は公開しない）
+	// Given: usecaseが全項目を持つ出力を返す（削除状態や更新日時は公開しない）
 	const id = "0123456789abcdef"
 	var actualID string
 	internalUpdatedAt := time.Date(2024, 1, 15, 0, 0, 0, 0, time.UTC)
@@ -37,7 +37,6 @@ func TestV1CourseHandler_GetUsesIDPathParameter(t *testing.T) {
 		get: func(ctx context.Context, displayID string, includeDeleted bool) (*usecase.CourseOutput, error) {
 			actualID = displayID
 			return &usecase.CourseOutput{
-				ID:        999,
 				DisplayID: displayID,
 				Idx:       "50020",
 				Name:      "CLASS I COURSE",

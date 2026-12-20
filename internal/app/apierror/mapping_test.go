@@ -497,7 +497,7 @@ func TestFromUsecaseError_エラーコードとステータスの対応(t *testi
 		// リポジトリ層のエラー
 		{name: "楽曲未検出はsong_not_foundの404", err: repository.ErrSongNotFound, wantStatus: 404, wantCode: "song_not_found"},
 		{name: "一括更新の対象譜面未検出はchart_not_foundの404", err: fmt.Errorf("%w (song_id=1, difficulty_id=4)", entity.ErrChartNotFound), wantStatus: 404, wantCode: "chart_not_found"},
-		{name: "公式レベル帯外の譜面定数はchart_constant_out_of_levelの422", err: fmt.Errorf("%w: level=15, const=15.5", entity.ErrChartConstantOutOfLevel), wantStatus: 422, wantCode: "chart_constant_out_of_level"},
+		{name: "公式レベル帯から外れたの譜面定数はchart_constant_out_of_levelの422", err: fmt.Errorf("%w: level=15, const=15.5", entity.ErrChartConstantOutOfLevel), wantStatus: 422, wantCode: "chart_constant_out_of_level"},
 		{name: "公式インデックス重複はduplicate_official_idxの409", err: repository.ErrDuplicateOfficialIdx, wantStatus: 409, wantCode: "duplicate_official_idx"},
 		{name: "リポジトリ側のコース未検出も汎用not_foundの404へ丸める", err: repository.ErrCourseNotFound, wantStatus: 404, wantCode: "not_found"},
 		{name: "未知のコースクラスはvalidation_failedの422へ丸める", err: repository.ErrCourseClassNotFound, wantStatus: 422, wantCode: "validation_failed"},
@@ -530,7 +530,7 @@ func TestFromUsecaseError_エラーコードとステータスの対応(t *testi
 		{name: "称号入力不正はvalidation_failedの422へ丸める", err: usecase.ErrInvalidHonorInput, wantStatus: 422, wantCode: "validation_failed"},
 		// バージョン系
 		{name: "バージョン入力不正はinvalid_version_inputの422", err: usecase.ErrInvalidVersionInput, wantStatus: 422, wantCode: "invalid_version_input"},
-		{name: "最新版でないバージョン指定はversion_not_latestの409", err: usecase.ErrVersionNotLatest, wantStatus: 409, wantCode: "version_not_latest"},
+		{name: "最新でないバージョン指定はversion_not_latestの409", err: usecase.ErrVersionNotLatest, wantStatus: 409, wantCode: "version_not_latest"},
 		{name: "使用中バージョンの変更はversion_in_useの409", err: usecase.ErrVersionInUse, wantStatus: 409, wantCode: "version_in_use"},
 		// プロフィールコメント・ユーザー名系
 		{name: "長すぎるコメントはcomment_too_longの400", err: usecase.ErrCommentTooLong, wantStatus: 400, wantCode: "comment_too_long"},

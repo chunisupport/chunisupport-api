@@ -211,7 +211,7 @@ func streamChartStatsBatchRows(ctx context.Context, tx *sqlx.Tx, query string, h
 	return rows.Err()
 }
 
-// ReplaceAll は統計テーブル（レーティング帯別統計4表・上位%境界3表）を削除してから snapshot を挿入し、
+// ReplaceAll は統計テーブル（レーティング帯別統計4テーブル・上位%境界の3テーブル）を削除してから snapshot を挿入し、
 // chart_stats_revision の更新と合わせて単一トランザクションでコミットします。
 // コミットまでは他のセッションから直前の統計が見え続け、失敗やキャンセル時はロールバックされます。
 func (r *chartStatsBatchRepository) ReplaceAll(ctx context.Context, snapshot *chartstatsbatch.Snapshot) (err error) {

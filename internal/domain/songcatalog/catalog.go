@@ -26,10 +26,12 @@ type MissingNotesChart struct {
 // プロセス内で共有するため、構築時と取得時の両方で複製し、利用側の変更が他のリクエストへ伝わらないようにします。
 // 楽曲と更新時刻を1つの値として差し替えることで、更新時刻だけが新しい世代へ先行することを防ぎます。
 type Catalog struct {
-	revision       uint64
-	songs          []*entity.Song
-	worldsendSongs []*entity.WorldsendSongWithChart
-	updatedAt      *time.Time
+	revision                  uint64
+	songs                     []*entity.Song
+	songsByDisplayID          map[string]*entity.Song
+	worldsendSongs            []*entity.WorldsendSongWithChart
+	worldsendSongsByDisplayID map[string]*entity.WorldsendSongWithChart
+	updatedAt                 *time.Time
 	// overpowerTotal と songMaxOverpowers は OVER POWER 割合の分母です。
 	// 楽曲と同じ世代で算出するため、楽曲の差し替えと分母の更新がずれません。
 	overpowerTotal     float64
@@ -58,13 +60,27 @@ func New(revision uint64, songs []*entity.Song, worldsendSongs []*entity.Worldse
 	slices.SortStableFunc(clonedWorldsendSongs, func(a, b *entity.WorldsendSongWithChart) int {
 		return cmp.Compare(a.Song.ID, b.Song.ID)
 	})
+	songsByDisplayID := make(map[string]*entity.Song, len(clonedSongs))
+	for _, song := range clonedSongs {
+		if song.DisplayID != "" {
+			songsByDisplayID[song.DisplayID] = song
+		}
+	}
+	worldsendSongsByDisplayID := make(map[string]*entity.WorldsendSongWithChart, len(clonedWorldsendSongs))
+	for _, ws := range clonedWorldsendSongs {
+		if ws.Song.DisplayID != "" {
+			worldsendSongsByDisplayID[ws.Song.DisplayID] = ws
+		}
+	}
 	catalog := &Catalog{
-		revision:           revision,
-		songs:              clonedSongs,
-		worldsendSongs:     clonedWorldsendSongs,
-		updatedAt:          cloneTime(updatedAt),
-		songMaxOverpowers:  make(map[int]SongMaxOverpower, len(clonedSongs)),
-		missingNotesCharts: buildMissingNotesCharts(clonedSongs, clonedWorldsendSongs),
+		revision:                  revision,
+		songs:                     clonedSongs,
+		songsByDisplayID:          songsByDisplayID,
+		worldsendSongs:            clonedWorldsendSongs,
+		worldsendSongsByDisplayID: worldsendSongsByDisplayID,
+		updatedAt:                 cloneTime(updatedAt),
+		songMaxOverpowers:         make(map[int]SongMaxOverpower, len(clonedSongs)),
+		missingNotesCharts:        buildMissingNotesCharts(clonedSongs, clonedWorldsendSongs),
 	}
 	for _, song := range clonedSongs {
 		if !song.IsActive() {
@@ -119,6 +135,26 @@ func (c *Catalog) Songs(includeDeleted bool) []*entity.Song {
 // includeDeleted が false の場合、削除済み楽曲は除外します。
 func (c *Catalog) WorldsendSongs(includeDeleted bool) []*entity.WorldsendSongWithChart {
 	return cloneWorldsendSongs(c.worldsendSongs, includeDeleted)
+}
+
+// SongByDisplayID は表示用IDに一致する通常楽曲を譜面付きで複製して返します。
+// includeDeleted が false の場合、削除済み楽曲は除外します。
+func (c *Catalog) SongByDisplayID(displayID string, includeDeleted bool) (*entity.Song, bool) {
+	song, ok := c.songsByDisplayID[displayID]
+	if !ok || (!includeDeleted && !song.IsActive()) {
+		return nil, false
+	}
+	return song.Clone(), true
+}
+
+// WorldsendSongByDisplayID は表示用IDに一致する WORLD'S END 楽曲を譜面付きで複製して返します。
+// includeDeleted が false の場合、削除済み楽曲は除外します。
+func (c *Catalog) WorldsendSongByDisplayID(displayID string, includeDeleted bool) (*entity.WorldsendSongWithChart, bool) {
+	song, ok := c.worldsendSongsByDisplayID[displayID]
+	if !ok || (!includeDeleted && !song.Song.IsActive()) {
+		return nil, false
+	}
+	return song.Clone(), true
 }
 
 // MissingNotesCharts は有効な楽曲のうちノーツ数が未設定または0の譜面一覧を複製して返します。

@@ -48,7 +48,6 @@
 
 - `/internal/auth/login`: **1分あたり10回/IP**
 - `/internal/auth/signup`: **1分あたり5回/IP**
-- `/internal/me/register-data`: **30秒あたり1回/ユーザー**
 - `PUT /internal/me/x-account`: **1分あたり10回/ユーザー**
 - `PUT /internal/me/comment`: **1分あたり10回/ユーザー**
 - `/internal/player-data/missing-notes-charts`: **1分あたり60回/IP**（認証不要のため常にIP単位。公開参照系の匿名IP枠と共有）
@@ -79,8 +78,7 @@ JSONボディを受け取るエンドポイントは、原則として `BindStri
 
 例外:
 
-- `POST /internal/me/register-data`: 公式エクスポートJSONの前方互換のため、未知フィールドは無視し、フィールド名を警告ログに記録します。
-- `POST /internal/player-data/temp`: 受付時はJSONをデコードしないため、構文不正でも 201 を返します。デコードは `POST /internal/player-data/commit` の実行時に行い、未知フィールドは直接登録と同じく無視して警告ログに記録し、構文不正は 400 です。
+- `POST /internal/player-data/temp`: 受付時はJSONをデコードしないため、構文不正でも 201 を返します。デコードは `POST /internal/player-data/commit` の実行時に行い、公式エクスポートJSONの前方互換のため未知フィールドは無視してフィールド名を警告ログに記録し、構文不正は 400 です。
 - `DELETE /internal/me/locked-songs/:id`: JSONボディではなく path / query をバインドします。
 
 ## 共通レスポンス仕様
@@ -180,7 +178,7 @@ ADMIN / EDITORの判定は、`/internal` と `/` ではFirebase IDトークン�
 
 ### 標準APIのメンテナンス応答
 
-互換API以外のメンテナンス遮断では、次のレスポンスを返します。コメントはこのレスポンスに含めず、`GET /internal/system/status` から取得してください。
+互換API以外のメンテナンス中の利用制限では、次のレスポンスを返します。コメントはこのレスポンスに含めず、`GET /internal/system/status` から取得してください。
 
 ```http
 HTTP/1.1 503 Service Unavailable
@@ -215,12 +213,13 @@ Content-Type: application/json
 | HTTPステータス | `message` | 主な発生条件 |
 | ---- | ---- | ---- |
 | 400 | `bad request.` | 互換元仕様との対応のため定義（入力検証エラーは422扱いで503になるため、現行では通常発生しない） |
+| 403 | `invalid token.` | APIトークン未指定・無効 |
 | 404 | `not found.` | 対象の楽曲・ユーザーが存在しない、未登録パス、登録済みパスへのメソッド不一致 |
 | 405 | `the requested method is not allowed.` | 互換元仕様との対応のため定義（現行ルーティングではメソッド不一致も404） |
 | 429 | `too many requests.` | レートリミット超過、または同時実行数の上限超過 |
 | 503 | `service unavailable.` | メンテナンス中、および上記以外のすべてのエラー |
 
-互換元の仕様は上記5種類のステータスだけを定義しているため、APIトークン未指定・無効（標準APIの401）、クエリパラメータの入力検証エラー（422）、サーバー内部エラー（500）などは `503 service unavailable.` に変換します。chunirec API 2.0は更新が終了しており、この対応表は変更しません。
+互換元の仕様は上記6種類のステータスだけを定義しています。APIトークン未指定・無効（標準APIの401）は、互換元と同じ `403 invalid token.` で返します。クエリパラメータの入力検証エラー（422）、サーバー内部エラー（500）など、それ以外は `503 service unavailable.` に変換します。
 
 未登録パスとメソッド不一致は、APIトークン認証・メンテナンス判定より前に `404 not found.` を返します。クライアント切断時は応答が届かないため、互換形式へ変換せずHTTP 499として記録します。
 
@@ -286,7 +285,6 @@ Content-Type: application/json
 | `/internal/me` | GET | Firebase Bearer | 自身のユーザー情報 |
 | `/internal/me/privacy` | PUT | Firebase Bearer | 非公開設定更新 |
 | `/internal/me` | DELETE | Firebase Bearer + X-Reauth-Token | アカウント物理削除 |
-| `/internal/me/register-data` | POST | Firebase Bearer | CHUNITHMプレイヤーデータ登録 |
 | `/internal/me/player-data/latest-update` | GET | Firebase Bearer | 自分の最新プレイヤーデータ登録結果を取得 |
 | `/internal/me/player-data/updates` | GET | Firebase Bearer | 自分の直近5件のプレイヤーデータ登録結果を取得 |
 | `/internal/me/player-data` | DELETE | Firebase Bearer | プレイヤー連携を解除し、プレイヤー関連レコードを削除 |
@@ -390,7 +388,7 @@ Content-Type: application/json
 | `/internal/editor/courses` | GET | Firebase Bearer (EDITOR+) | 削除済みを含むコース一覧取得 |
 | `/internal/editor/courses/:id` | GET | Firebase Bearer (EDITOR+) | 削除済みを含むコース詳細取得 |
 | `/internal/users/:username/record/courses` | GET | Firebase Bearer (任意) | ユーザーのコースレコード取得 |
-| `/internal/users/:username/record/courses/:id` | GET | Firebase Bearer (任意) | ユーザーのコースレコード単件取得 |
+| `/internal/users/:username/record/courses/:id` | GET | Firebase Bearer (任意) | ユーザーのコースレコード1件取得 |
 | `/internal/users/:username/record/courses/:id/history` | GET | Firebase Bearer (任意) | コーススコア履歴取得 |
 | `/internal/master` | GET | 不要 | フロントエンド向けマスターデータ取得 |
 | `/internal/master/permissions` | GET | Firebase Bearer (ADMIN) | 権限一覧取得 |
@@ -411,7 +409,7 @@ Content-Type: application/json
 | `/v1/users/:username/rating` | GET | APIトークン | レーティング枠のみ取得 |
 | `/v1/users/:username/rating-op-history` | GET | APIトークン | 公式RATING・公式OVER POWER・公式OP%履歴取得 |
 | `/v1/courses` | GET | APIトークン | 有効なコースマスタ一覧取得 |
-| `/v1/courses/:id` | GET | APIトークン | コースマスタ単件取得 |
+| `/v1/courses/:id` | GET | APIトークン | コースマスタ1件取得 |
 | `/v1/courses/:id/score-history` | GET | APIトークン | コーススコア履歴取得 |
 | `/v1/courses/:id/stats` | GET | APIトークン | コース統計取得 |
 | `/v1/courses` | POST | APIトークン (`read_write`、ADMIN+) | コース追加 |
@@ -423,6 +421,7 @@ Content-Type: application/json
 | `/compat/chunirec/2.0/music/show` | GET | APIトークン | chunirec互換：1楽曲情報取得 |
 | `/compat/chunirec/2.0/records/showall` | GET | APIトークン | chunirec互換：通常譜面全レコード取得 |
 | `/compat/chunirec/2.0/records/profile` | GET | APIトークン | chunirec互換：プレイヤープロフィール取得 |
+| `/compat/chunirec/2.0/records/rating_data` | GET | APIトークン | chunirec互換：レーティング枠取得 |
 | `/compat/chunirec/2.0/users/show` | GET | APIトークン | Deprecated：プレイヤープロフィール取得（レーティングは文字列） |
 | `/compat/reiwa/1/chunithm_record/original` | GET | APIトークン | reiwa互換：通常譜面全楽曲一覧取得 |
 | `/compat/reiwa/1/chunirec_all.json` | GET | APIトークン | reiwa互換：通常楽曲・WORLD'S END楽曲一覧取得 |
@@ -773,7 +772,7 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 ### バージョン管理 `/internal/admin/versions`
 
 - **認証**: Firebase Bearer（ADMINのみ）
-- **GET**: 未来版を含む全件を `released_at` 昇順、同日はID昇順で返します。レスポンスは管理者向け `VersionDTO` の配列です。
+- **GET**: 稼働開始前のバージョンを含む全件を `released_at` 昇順、同日はID昇順で返します。レスポンスは管理者向け `VersionDTO` の配列です。
 - **POST**: バージョンを追加し、201 Createdで作成した管理者向け `VersionDTO` を返します。未来日を指定できます。
 
 ```json
@@ -784,7 +783,7 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 }
 ```
 
-`name` は前後空白除去後1〜50文字かつ `CHUNITHM ` 接頭辞が必要です。`short_name` は表示幅を抑えるための超ショート名（例: `CRY+`、`PAR×`）で、前後空白除去後1〜10文字が必要です。`released_at` は `YYYY-MM-DD` 形式で、既存版と同日は指定できません。`name` または `short_name` が既存版と重複する場合は `version_name_conflict`（409）を返します。
+`name` は前後空白除去後1〜50文字かつ `CHUNITHM ` 接頭辞が必要です。`short_name` は表示幅を抑えるための超ショート名（例: `CRY+`、`PAR×`）で、前後空白除去後1〜10文字が必要です。`released_at` は `YYYY-MM-DD` 形式で、既存のバージョンと同日は指定できません。`name` または `short_name` が既存のバージョンと重複する場合は `version_name_conflict`（409）を返します。
 
 管理者向け `VersionDTO`:
 
@@ -799,13 +798,13 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 
 - **認証**: Firebase Bearer（ADMINのみ）
 - **PUT**: `{"name":"CHUNITHM VERSE","short_name":"VRS"}` の形式で名前と超ショート名を変更し、200 OKで変更後の管理者向け `VersionDTO` を返します。`name`・`short_name` とも必須で、制約は作成時と同じです。`released_at` を含む要求は拒否します。
-- **DELETE**: 対象が最新版で、そのリリース日以降にリリースされた曲が1件もない場合だけ物理削除し、204 No Contentを返します。`songs.is_deleted` にかかわらず曲ありと判定し、`songs.released_at IS NULL` は対象外です。
+- **DELETE**: 対象が最新のバージョンで、そのリリース日以降にリリースされた曲が1件もない場合だけ物理削除し、204 No Contentを返します。`songs.is_deleted` にかかわらず曲ありと判定し、`songs.released_at IS NULL` は対象外です。
 
 主なエラーは `validation_failed`（400、JSONまたはID形式不正）、`invalid_version_input`（422）、`version_not_found`（404）、`version_name_conflict`・`version_not_latest`・`version_in_use`（409）です。
 
-`released_at` を誤登録した場合は、対象区間の曲を既存の楽曲更新APIで正しい日付範囲へ移し、最新版が曲なしになってから削除し、正しい日付で作成し直してください。中間版は削除できません。
+`released_at` を誤登録した場合は、対象区間の曲を既存の楽曲更新APIで正しい日付範囲へ移し、最新のバージョンに紐づく楽曲がない状態になってから削除し、正しい日付で作成し直してください。最新以外のバージョンは削除できません。
 
-バージョン管理APIは単一APIプロセスでの運用を前提とし、バージョン書込の直列化、削除と楽曲書込の排他、キャッシュのホットリロードを同一プロセス内で保証します。
+バージョン管理APIは単一APIプロセスでの運用を前提とし、バージョン書き込みの直列化、削除と楽曲書き込みの排他、キャッシュのホットリロードを同一プロセス内で保証します。
 
 ### GET `/internal/admin/user-stats`
 
@@ -1078,7 +1077,7 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 | ---------- | -- | ---- |
 | `type` | string | `official` / `additional_songs` / `st1027` / `mainframe` / `otoge_db` |
 | `enabled` | boolean | 楽曲バッチで使うか。`false` の間は取得せず、必須からも外します |
-| `can_disable` | boolean | 止められるか。`official` のみ `false` |
+| `can_disable` | boolean | 無効化できるか。`official` のみ `false` |
 | `location_kind` | string | 取得先の形式。`URL` または `SHEET_ID`（Google スプレッドシートの ID） |
 | `location` | string \| null | 取得先。未設定は `null` |
 | `updated_at` | string | 設定の最終更新日時（RFC3339） |
@@ -1093,13 +1092,13 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 
 - **パスパラメータ**: `type` はデータソースの種類（`GET` の `type`）
 - **リクエストボディ**: `{"enabled": false, "location": "<スプレッドシートID>"}`。`enabled`（boolean）と `location`（string）は必須で、未知のフィールドは受け付けません
-- **取得先の形式**: `location_kind` が `URL` なら `http` / `https` の絶対 URL、`SHEET_ID` なら英数字・`-`・`_` だけ。最大500文字です。取得先が未設定の止められるデータソース（`official` 以外）を無効にする場合は、`location` に空文字を指定できます
+- **取得先の形式**: `location_kind` が `URL` なら `http` / `https` の絶対 URL、`SHEET_ID` なら英数字・`-`・`_` だけ。最大500文字です。取得先が未設定の無効化可能なデータソース（`official` 以外）を無効にする場合は、`location` に空文字を指定できます
 - **レスポンス**: 200 OK。`GET` の要素と同じ形式を返します
 - **冪等性**: 現在と同じ内容の場合はno-opとなり、最終更新日時は変更されません。ただし対象の保存済みの行が形式に合わず復元できない場合は、初期状態（有効・取得先未設定）から検証し直した値で必ず上書きします
 - **主なエラー**:
   - 400 Bad Request (`bad_request`): JSON不正、`enabled` / `location` 未指定、または未知のフィールド
   - 400 Bad Request (`invalid_song_batch_datasource_location`): 取得先の形式が不正
-  - 400 Bad Request (`song_batch_datasource_cannot_be_disabled`): 止められないデータソースを止めようとした
+  - 400 Bad Request (`song_batch_datasource_cannot_be_disabled`): 無効化できないデータソースを無効化しようとした
   - 403 Forbidden (`forbidden`): ADMIN以外による変更
   - 404 Not Found (`song_batch_datasource_not_found`): 未定義のデータソース
 
@@ -1152,7 +1151,7 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 | `status` | string | `RUNNING` / `SUCCEEDED` / `FAILED` / `INTERRUPTED`（プロセス停止などで中断） |
 | `started_at` | string | 開始日時 |
 | `finished_at` | string \| null | 終了日時。実行中は `null` |
-| `error_message` | string \| null | 失敗・中断の理由（最大1,000文字）。成功・実行中、および取り残されて中断扱いにしたジョブは `null` |
+| `error_message` | string \| null | 失敗・中断の理由（最大1,000文字）。成功・実行中、および実行中のまま残留して中断扱いになったジョブは `null` |
 
 `FAILED` の場合、統計テーブルは更新されていません。`INTERRUPTED` のうち、API の停止などで実行中にキャンセルされたものはロールバック済みです。プロセスの異常終了で `RUNNING` のまま残り、次の実行時に `INTERRUPTED` へ更新したものは、入れ替えの成否が不明です。
 
@@ -1279,7 +1278,7 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
   - 400 Bad Request (`username_too_short`): ユーザー名が5文字未満
   - 400 Bad Request (`username_too_long`): ユーザー名が50文字超過
   - 400 Bad Request (`username_invalid_char`): ユーザー名に使用できない文字が含まれている（小文字英数字とアンダーバーのみ可。英数字を1文字以上含むこと）
-  - 400 Bad Request (`registration_failed`): ユーザー登録失敗（詳細隠蔽）
+  - 400 Bad Request (`registration_failed`): ユーザー登録失敗（詳細は非公開）
   - 401 Unauthorized (`missing_token`): Bearerトークン未指定
   - 401 Unauthorized (`invalid_token`): Firebase IDトークンが不正または失効済み
   - 401 Unauthorized (`invalid_turnstile_token`): Turnstileトークンが不正、使用済み、または hostname / action (`signup`) が一致しない
@@ -1492,7 +1491,7 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 
 ユーザーを物理削除します。ユーザーに紐づく `players` / `player_records` / `player_worldsend_records` / `player_honors` / `api_tokens` も外部キー制約により削除されます。Firebase UID が連携されている場合は Firebase ユーザー削除も試行します（失敗時はサーバーログに記録し、APIレスポンスは成功を維持します）。
 
-このエンドポイントでは通常の Bearer 認証に加えて、退会直前に取得した recent sign-in 済み Firebase ID トークンを `X-Reauth-Token` ヘッダで送る必要があります。バックエンドは `X-Reauth-Token` の `auth_time` が 5 分以内であること、およびトークンの UID が削除対象ユーザーに連携された Firebase UID と一致することを検証します。
+このエンドポイントでは通常の Bearer 認証に加えて、退会直前に取得した 再認証直後の Firebase ID トークンを `X-Reauth-Token` ヘッダで送る必要があります。バックエンドは `X-Reauth-Token` の `auth_time` が 5 分以内であること、およびトークンの UID が削除対象ユーザーに連携された Firebase UID と一致することを検証します。
 
 最後の ADMIN が退会しようとすると、API は 409 `last_admin_cannot_delete_account` を返し、DB と Firebase のユーザーを保持します。
 
@@ -1737,7 +1736,7 @@ Firebase Bearer Token（必須）
 
 フレンド関係は片方向レコード2件で管理します。申請中は `pending` の片方向レコード、承認後は双方向 `accepted` レコードです。拒否は申請レコード削除で表現し、`rejected` 状態は持ちません。`blocked` はDB上の予約ステータスですが、APIでは作成・更新しません。
 
-フレンド枠の上限は、自分から外向きの `pending` / `accepted` 合計100件です。予約ステータスの `blocked` は上限カウント対象外です。
+フレンド枠の上限は、自分から送信した申請（`pending`）と承認済みフレンド（`accepted`）の合計100件です。予約ステータスの `blocked` は上限カウント対象外です。
 
 非公開ユーザーのプロフィール、レーティング、レコード、スコア履歴、未解禁曲、お気に入り楽曲は、承認済みフレンドからは公開ユーザーと同じように閲覧できます。未認証または非フレンドからの参照では、ユーザー列挙を避けるため従来通り `user_not_found` 相当になります。
 
@@ -1785,7 +1784,7 @@ Firebase Bearer Token（必須）
 | `validation_failed` | 400 | 自分自身への申請 |
 | `validation_failed` | 422 | 不正な `username` |
 | `user_not_found` | 404 | 対象ユーザーが存在しない |
-| `friendship_limit_exceeded` | 400 | 自分の外向き `pending` / `accepted` が100件に達している |
+| `friendship_limit_exceeded` | 400 | 自分から送信した申請（`pending`）と承認済みフレンド（`accepted`）の合計が100件に達している |
 | `friendship_conflict` | 409 | 既に申請中、承認済み、または相手から承認済み関係がある |
 
 ### GET `/internal/friends/requests/received`
@@ -1798,7 +1797,7 @@ Firebase Bearer Token（必須）
 
 ### GET `/internal/friends/slots`
 
-フレンド枠の上限と使用数を取得します。`used` は申請・承認時の上限判定と同じく、自分から外向きの `pending` / `accepted` の合計です。相手から届いた申請は含みません。
+フレンド枠の上限と使用数を取得します。`used` は申請・承認時の上限判定と同じく、自分から送信した申請（`pending`）と承認済みフレンド（`accepted`）の合計です。相手から届いた申請は含みません。
 
 ```json
 {
@@ -1809,7 +1808,7 @@ Firebase Bearer Token（必須）
 
 ### POST `/internal/friends/requests/:username/accept`
 
-指定ユーザーからの申請を承認し、双方向の `accepted` レコードを作成します。承認時に自分の外向き `pending` / `accepted` が100件に達している場合は失敗します。
+指定ユーザーからの申請を承認し、双方向の `accepted` レコードを作成します。承認時に自分から送信した申請（`pending`）と承認済みフレンド（`accepted`）の合計が100件に達している場合は失敗します。
 
 成功時は `204 No Content` です。
 
@@ -1817,9 +1816,9 @@ Firebase Bearer Token（必須）
 | --- | --- | --- |
 | `validation_failed` | 400 | 自分自身を指定 |
 | `username_too_short` / `username_too_long` / `username_invalid_char` | 400 | `username` の形式不正 |
-| `user_not_found` | 404 | ロック対象ユーザーが存在しない |
+| `user_not_found` | 404 | 対象ユーザーが存在しない |
 | `friend_request_not_found` | 404 | 指定ユーザーからの `pending` 申請が存在しない |
-| `friendship_limit_exceeded` | 400 | 自分の外向き `pending` / `accepted` が100件に達している |
+| `friendship_limit_exceeded` | 400 | 自分から送信した申請（`pending`）と承認済みフレンド（`accepted`）の合計が100件に達している |
 
 ### POST `/internal/friends/requests/:username/reject`
 
@@ -1829,7 +1828,7 @@ Firebase Bearer Token（必須）
 | --- | --- | --- |
 | `validation_failed` | 400 | 自分自身を指定 |
 | `username_too_short` / `username_too_long` / `username_invalid_char` | 400 | `username` の形式不正 |
-| `user_not_found` | 404 | ロック対象ユーザーが存在しない |
+| `user_not_found` | 404 | 対象ユーザーが存在しない |
 | `friend_request_not_found` | 404 | 指定ユーザーからの `pending` 申請が存在しない |
 
 ### DELETE `/internal/friends/requests/:username`
@@ -1840,7 +1839,7 @@ Firebase Bearer Token（必須）
 | --- | --- | --- |
 | `validation_failed` | 400 | 自分自身を指定 |
 | `username_too_short` / `username_too_long` / `username_invalid_char` | 400 | `username` の形式不正 |
-| `user_not_found` | 404 | ロック対象ユーザーが存在しない |
+| `user_not_found` | 404 | 対象ユーザーが存在しない |
 | `friend_request_not_found` | 404 | 指定ユーザーへの自分からの `pending` 申請が存在しない |
 
 ### DELETE `/internal/friends/:username`
@@ -2062,7 +2061,7 @@ WORLD'S END はレーティング・OVER POWER計算の対象外のため、通�
 
 `song.id` は楽曲の `display_id` です。数値の内部ユーザーIDと内部楽曲IDは返しません。通常譜面・WORLD'S ENDともに `song.reading` は楽曲名ソート用の読み（string | null）で、未設定の場合も `null` を返します。`song.jacket` は楽曲一覧などと同じジャケット画像IDで、未登録の場合は `null` です。`clear_lamp` / `combo_lamp` / `full_chain` は未プレイ、またはマスタ値 `NONE` の場合 `null` です。対象譜面が0件でもエラーにはせず、集計0かつ `items: []` を返します。
 
-集計は次の不変条件を満たします。
+集計値には次の関係が成り立ちます。
 
 ```text
 total_charts = self_wins + draws + friend_wins
@@ -2108,7 +2107,7 @@ friend_played = both_played + friend_only_played
 
 ### GET `/internal/users/:username/locked-songs`
 - **認証**: Firebase Bearer 任意
-- **概要**: 指定ユーザーのプレイヤーに紐づく未解禁曲一覧を取得します。通常未解禁とULTIMA未解禁は `is_ultima` で区別されます。対象ユーザーが非公開設定の場合、本人または承認済みフレンド以外にはユーザー未発見として扱われます。
+- **概要**: 指定ユーザーのプレイヤーに紐づく未解禁曲一覧を取得します。通常未解禁とULTIMA未解禁は `is_ultima` で区別されます。対象ユーザーが非公開設定の場合、本人または承認済みフレンド以外にはユーザーが存在しないものとして扱われます。
 - **パスパラメータ**:
 
 | パラメータ | 型 | 説明 |
@@ -2237,86 +2236,222 @@ friend_played = both_played + friend_only_played
   - 404 Not Found (`chart_not_found`): 追加対象で `is_ultima=true` かつ ULTIMA譜面が存在しない
   - 500 Internal Server Error (`internal_error`): サーバー内部エラー
 
-### POST `/internal/me/register-data`
+### GET `/internal/me/player-data/latest-update`
 
-スコア差分、集計差分、件数の厳密な定義は [プレイヤーデータ登録時の差分仕様](./player_data_registration_diff_specification.md) を参照してください。
+認証済みユーザーに紐づくプレイヤーの最新データ登録結果を返します。
 
-- **認証**: Firebase Bearer 必須
-- **コンテンツタイプ**: 
-  - デフォルト（クエリパラメータなし）: `application/octet-stream` または `text/plain`（base64+gzip形式）
-  - `?format=json`: `application/json`（デバッグ用、通常は使用しない）
-- **レートリミット**: ユーザーIDベースで30秒に1回
-- **制限**: リクエストボディ最大5MiB（圧縮前のJSONデータに対して適用）。空ボディや余分なデータは 400。ファイルサイズ超過で 413。
-- **リクエストボディ**: 
-  - **デフォルト形式（推奨）**: JSONデータをgzip圧縮後、base64エンコードした文字列
-  - **デバッグ形式（`?format=json`）**: `PlayerDataPayload` 構造に準拠した生JSON。ブックマークレットが収集するプレイヤーデータと同じ形式です。
-  - **未知のフィールドの扱い**: 構造体に定義されていないフィールドは無視されます。将来の互換性のため、クライアント側で追加情報を含めることができます。未知のフィールドが含まれていた場合、サーバーログに警告が記録されますが、エラーにはなりません。
+- **認証**: Firebase Bearer必須
+- **成功レスポンス**: `200 OK`
+- **レスポンス形式**: `POST /internal/player-data/commit` の成功レスポンスから `skipped_records` を除き、保存形式の `schema_version` を追加したJSON
+- DBの数値ID（プレイヤーID・マスタID）は返さず、`profile.class_emblem` / `profile.class_emblem_base` / `profile.possession` は名称で返します。ポゼッションを記録していない古い登録結果は `"normal"` として返します
+- `counts` 内の各スキップ件数はそのまま含みます
+- 保存済みの結果がない場合は `204 No Content` を返します。既存プレイヤーが本機能の導入後にまだデータ登録していない場合などが該当します
 
-#### リクエスト形式
-
-##### デフォルト形式（base64+gzip）
-
-1. JSONデータをUTF-8でエンコード
-2. gzip圧縮（CompressionStream等）
-3. base64エンコード
-4. POSTリクエストのボディとして送信
-
-フロントエンド実装例（JavaScript）:
-```javascript
-// 1. JSONをUTF-8エンコード
-const encoder = new TextEncoder();
-const uint8Array = encoder.encode(JSON.stringify(data));
-
-// 2. gzip圧縮
-const compressionStream = new CompressionStream("gzip");
-const writer = compressionStream.writable.getWriter();
-writer.write(uint8Array);
-writer.close();
-
-// 3. 圧縮データを取得
-const reader = compressionStream.readable.getReader();
-const chunks = [];
-while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
+```json
+{
+  "schema_version": 4,
+  "app_ver": "0.1.0",
+  "imported_at": "2026-07-16T12:00:00+09:00",
+  "profile": {},
+  "summary": {},
+  "metric_diffs": {},
+  "statistics": {},
+  "counts": {},
+  "changes": []
 }
-const totalLength = chunks.reduce((acc, chunk) => acc + chunk.length, 0);
-const compressedData = new Uint8Array(totalLength);
-let offset = 0;
-for (const chunk of chunks) {
-    compressedData.set(chunk, offset);
-    offset += chunk.length;
-}
+```
 
-// 4. base64エンコード
-let binary = "";
-for (const byte of compressedData) {
-    binary += String.fromCharCode(byte);
-}
-const base64Data = btoa(binary);
+schema version 1の保存済み結果も取得できますが、`metric_diffs` は含まれません。schema version 2には `rating` と `overpower_value` の差分だけが含まれ、`overpower_percent` はschema version 3から追加されます。
 
-// 5. POST
-fetch('/internal/me/register-data', {
-    method: 'POST',
-    headers: {
-        Authorization: `Bearer ${firebaseIdToken}`
+`record_statistics` の `fch_platinum` / `fch_rainbow` / `hard` / `brave` / `absolute` / `catastrophy` はschema version 4から保存されます。schema version 3以前の結果には、これらの項目は含まれません。
+
+- **主なエラー**:
+  - 401 Unauthorized (`missing_token` / `invalid_token`): Bearerトークン未指定または無効
+  - 404 Not Found (`player_not_linked`): プレイヤー未連携
+
+---
+
+### GET `/internal/me/player-data/updates`
+
+認証済みユーザーに紐づくプレイヤーの保存済みデータ登録結果を、収集日時の新しい順に最大5件返します。配列内の各要素は `GET /internal/me/player-data/latest-update` と同じ形式です。最新結果は先頭に含まれます。同じ収集日時・本文の再登録は世代を増やしません。保存済み結果がない場合は `200 OK` と空配列 `[]` を返します。プレイヤー未連携の場合は `404 player_not_linked` を返します。
+
+---
+
+## `/internal/player-data` グループ
+
+### GET `/internal/player-data/missing-notes-charts`
+
+有効な楽曲（削除済み除く）の通常譜面および WORLD'S END 譜面のうち、`notes` が未設定（`NULL`）または `0` の譜面を、ジャケットIDと難易度の組で返します。ジャケットIDが未設定の楽曲は対象外です。
+
+ブックマークレットがプレイ履歴の詳細取得対象を絞り込む用途を想定しています。通常はプロセス内の共有楽曲カタログから返すため、DB へは問い合わせません。
+
+- **認証**: 不要
+- **レート制限**: 60 req/IP/min（内部API公開参照系の匿名IP枠と共有）
+- **CORS**:
+  - `https://new.chunithm-net.com` からの `GET` / `OPTIONS` を許可します。
+  - それ以外の許可オリジンは通常どおり `cors.allow_origins` に従います。
+- **レスポンスヘッダー**: `Cache-Control: no-store`
+
+#### レスポンス（200 OK）
+
+```json
+{
+  "charts": [
+    {
+      "jacket_img_id": "abc123def456",
+      "difficulty": "MASTER"
     },
-    body: base64Data,
-});
+    {
+      "jacket_img_id": "999888777666",
+      "difficulty": "WORLDSEND"
+    }
+  ]
+}
 ```
 
-##### デバッグ形式（?format=json）
+| フィールド | 型 | 説明 |
+| ---------- | -- | ---- |
+| `charts` | array | ノーツ数が未設定または0の譜面の一覧。対象がない場合は空配列 `[]` |
+| `charts[].jacket_img_id` | string | 楽曲のジャケットID（`songs.jacket`） |
+| `charts[].difficulty` | string | 難易度（大文字統一：`BASIC` / `ADVANCED` / `EXPERT` / `MASTER` / `ULTIMA` / `WORLDSEND`） |
 
-クエリパラメータ `?format=json` を付与し、JSONを直接送信します。
-この形式は開発・デバッグ目的でのみ使用してください。
+#### 主なエラー
 
-```bash
-curl -X POST \
-  'http://localhost:8080/internal/me/register-data?format=json' \
-  -H 'Content-Type: application/json' \
-  -d '{ "app_ver": "0.0.1a", ... }'
+- `429 Too Many Requests` (`too_many_requests`): レート制限超過
+- `503 Service Unavailable` (`maintenance_mode`): メンテナンス中
+
+---
+
+### POST `/internal/player-data/temp`
+
+プレイヤーデータ（gzip圧縮JSON）を一時保存します。保存データは5分で失効します。
+
+このエンドポイントの一時保存先はDBではなく、APIプロセス内のインメモリ領域です。したがって、APIプロセスの再起動後や複数インスタンス構成では、発行済み `uploadToken` が引き継がれない場合があります。
+また、有効期限切れデータの判定とメモリ回収は、この一時保存機能へのアクセス時にまとめて行う遅延クリーンアップ方式です。TTL経過直後に即座にメモリから削除されるわけではありませんが、次回アクセス時には期限切れとして扱われます。
+
+- **認証**: 不要
+- **レート制限**: 30 req/IP/min
+- **CORS**:
+  - `https://new.chunithm-net.com` からの `POST` / `OPTIONS` を許可します。
+  - それ以外の許可オリジンは通常どおり `cors.allow_origins` に従います。
+- **ヘッダー**:
+  - `Content-Encoding: gzip`
+  - `Content-Type: application/json`
+- **制限**:
+  - gzip後サイズ: 500KiB以下
+  - 解凍後JSONサイズ: 5MiB以下
+  - 同時保持件数: 1送信元あたり最大3件（IPv4はアドレス単位、IPv6は `/64` 単位）
+  - 同時保持量: 1送信元あたり最大 約1.5MB（gzip後サイズの上限 × 3件）
+  - 全体の保持量: gzip後サイズの合計で `temp_data.max_total_mb`（既定 64MB）まで
+- **検証内容**:
+  - この時点では `Content-Encoding: gzip`、`Content-Type: application/json`、gzip展開の可否、およびサイズ制限のみを検証します。
+  - 受信したgzip本文をそのまま保持し、`PlayerDataPayload` へのデコードや妥当性検証は行いません。
+  - そのため、JSON構文が壊れている本文や、`PlayerDataPayload` として解釈できない本文でも一時保存される場合があります。
+  - 厳密な検証および実際の登録処理は `/internal/player-data/commit` 実行時に初めて行われます。
+  - 認証状態は判定に使いません。認証済みブラウザから呼び出した場合でも、未認証と同じ扱いで受け付けます。
+
+#### レスポンス（201 Created）
+
+```json
+{
+  "uploadToken": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
+  "expiresAt": "2026-04-08T12:34:56Z"
+}
 ```
+
+#### 主なエラー
+
+- `400 Bad Request`: gzip不正 / `Content-Encoding` 不正 / `Content-Type` 不正
+- `413 Payload Too Large`: サイズ上限超過
+- `409 Conflict`: 1送信元あたり保持件数上限超過
+- `429 Too Many Requests`: レート超過
+- `503 Service Unavailable`: 一時データ総量上限超過
+
+### POST `/internal/player-data/commit`
+
+一時保存済みデータを、認証済みユーザーに紐づけて確定保存します。
+
+このエンドポイントでは、保存済み本文を `PlayerDataPayload` として解釈し、後述の登録処理を実行します。スコア差分、集計差分、件数の厳密な定義は [プレイヤーデータ登録時の差分仕様](./player_data_registration_diff_specification.md) を参照してください。一時データは登録処理の間 `uploadToken` 単位で処理中として予約され、登録に成功した時点で削除されます。登録処理がエラーになった場合は予約が解除されるため、有効期限内であれば同じ `uploadToken` で再試行できます。
+
+第三者が一時保存したデータの `uploadToken` を開かせて、利用者のデータを上書きさせる攻撃を防ぐため、一時保存時と確定時の送信元を比べます。送信元はレートリミットと同じく、IPv4はアドレス単位、IPv6は `/64` 単位で比べます。送信元が異なり `confirmed` が `true` でない場合は登録せず、一時データに含まれる公式プロフィールを添えて `409 confirmation_required` を返します。このとき予約は解除され、一時データは残るため、利用者が自分のデータだと確認したあと、有効期限内であれば同じ `uploadToken` に `confirmed: true` を付けて確定できます。
+
+- **認証**: 必須（Firebase Bearer）
+- **レート制限**: 30秒あたり1回/ユーザー（`409 confirmation_required` は数えません）。確認要求も含めた試行は30秒あたり10回/ユーザーまで
+- **リクエスト**:
+
+```json
+{
+  "uploadToken": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
+  "confirmed": false
+}
+```
+
+| フィールド | 型 | 必須 | 説明 |
+| --- | --- | --- | --- |
+| `uploadToken` | string | ○ | `POST /internal/player-data/temp` が返した UUID v4 |
+| `confirmed` | boolean | - | 利用者が本人確認の画面で、自分のデータとして登録すると確認した場合に `true`。省略時は `false` |
+
+#### レスポンス（200 OK）
+
+登録結果の `PlayerDataResult` を返します（形式は後述のレスポンス例・レスポンススキーマを参照）。保存前状態との差分がある場合は `changes` も含まれます。
+
+#### レスポンス（409 Conflict / `confirmation_required`）
+
+一時保存時と送信元が異なり、`confirmed` が `true` でない場合に返します。通常のエラー形式の `error` に加え、利用者が CHUNITHM-NET の表示と見比べられるよう、一時データに含まれる公式値を `profile` に返します。
+
+```json
+{
+  "error": {
+    "status": 409,
+    "code": "confirmation_required"
+  },
+  "profile": {
+    "name": "PLAYER",
+    "level": 120,
+    "rating": 17.25,
+    "overpower_value": 1234.56,
+    "overpower_percent": 12.34,
+    "class_emblem": "5",
+    "class_emblem_base": "4",
+    "possession": "rainbow",
+    "team_name": "TEAM",
+    "honors": [
+      { "slot": 1, "name": "称号", "type_name": "normal", "image_url": "" }
+    ],
+    "last_played": "2026/12/01 12:34"
+  }
+}
+```
+
+| フィールド | 型 | 説明 |
+| --- | --- | --- |
+| `name` | string | プレイヤー名 |
+| `level` | integer | プレイヤーレベル |
+| `rating` | number \| null | 公式のプレイヤーレーティング |
+| `overpower_value` | number \| null | 公式の OVER POWER 値 |
+| `overpower_percent` | number \| null | 公式の OVER POWER 割合（%） |
+| `class_emblem` | string \| null | クラスエンブレム名。登録時と同じ正規化でマスタに解決できない場合は `null` |
+| `class_emblem_base` | string \| null | クラスエンブレムベース名。解決できない場合は `null` |
+| `possession` | string | ポゼッション名。解決できない場合は登録時と同じく `normal` |
+| `team_name` | string \| null | チーム名。前後の空白を除いて空なら `null` |
+| `honors` | array | 登録時に保存対象となる称号のスロット順の配列。「お気に入りからランダム」、マスタにない称号種別、画像のないSP称号は含めません。形式は `PlayerDTO.honors` と同じで、`image_url` はSP称号のみ設定し、それ以外は空文字です |
+| `last_played` | string \| null | CHUNITHM-NET に表示された最終プレイ日時の文字列。前後の空白を除いて空なら `null` |
+
+#### 主なエラー
+
+- `401 Unauthorized`: 未認証
+- `400 Bad Request`: 保存済み本文がJSONとして解釈できない（再送しても結果が変わらないため、この時点で一時データは削除されます）
+- `404 Not Found`: token期限切れ / 存在しない（登録成功後、または本文を解釈できず削除された後のtokenを含む）
+- `409 Conflict`: 同じ `uploadToken` の確定処理が実行中（`conflict`）、本人確認が必要（`confirmation_required`、上記参照）、または `research_player_id` が記録済みのCHUNITHMアカウントと一致しない（`player_account_mismatch`。一時データは残るが、同じ本文では再試行しても拒否される）
+- `422 Unprocessable Entity`: `uploadToken` の形式不正、プレイヤー名・日時形式・スコア整合性など `PlayerDataPayload` のバリデーション不正
+- `500 Internal Server Error`: DB保存失敗などの想定外エラー（有効期限内であれば同じ `uploadToken` で再試行できる）
+
+#### バリデーションの補足
+
+- `uploadToken` は UUID v4 を要求します。
+- 一時保存時点では厳密な妥当性検証を行わないため、`commit` 時に初めて不正データとして拒否されることがあります。
+- 一時保存時点では JSON デコードすら行わないため、構文破損や型不一致も `commit` 時まで遅延します。
+- `app_ver` は検証せず、未指定・任意文字列を許容します。プレイヤー名・日時形式を含むプレイヤーデータの入力不正は `422` として扱われます。
 
 #### プレイヤーレーティング再計算の仕様
 
@@ -2332,9 +2467,9 @@ curl -X POST \
 
 1. **本枠の判定**:
    - 登録時は公式 `best` と `new` だけを集計し、候補枠を含めません
-   - 日次バッチでは現行版プレイヤーの正常な公式本枠を保持します。最終プレイ日時が現行バージョン稼働日のJST 07:00以降であるプレイヤーを現行版として扱います。今日と現行バージョンの切り替わりは [日付の切り替わり](chunithm_specs/date_boundary.md) のとおりで、公開バージョン一覧も同じ時刻です
-   - 旧版プレイヤーと、対象となる通常譜面の記録があるのに `best` / `new` 本枠が両方とも空、または本枠の件数・`slot_order` が不正な現行版プレイヤーは、最新マスタと対象となる通常譜面のスコアから枠を再構築します
-   - 候補枠だけが不正な現行版プレイヤーは公式本枠を保持し、枠を再構築しません
+   - 日次バッチでは現行バージョンのプレイヤーの正常な公式本枠を保持します。最終プレイ日時が現行バージョン稼働日のJST 07:00以降であるプレイヤーを現行バージョンとして扱います。今日と現行バージョンの切り替わりは [日付の切り替わり](chunithm_specs/date_boundary.md) のとおりで、公開バージョン一覧も同じ時刻です
+   - 旧バージョンのプレイヤーと、対象となる通常譜面の記録があるのに `best` / `new` 本枠が両方とも空、または本枠の件数・`slot_order` が不正な現行バージョンのプレイヤーは、最新マスタと対象となる通常譜面のスコアから枠を再構築します
+   - 候補枠だけが不正な現行バージョンのプレイヤーは公式本枠を保持し、枠を再構築しません
    - 不正な本枠からの再構築は再計算失敗にせず、再構築した本枠からレーティング3値とOVER POWERを更新します。推定した枠は次回のプレイヤーデータ登録で公式枠に置き換わります
    - バッチの新曲判定にはリリース日を使います
    - 日次バッチは、前回の再計算からマスタ（譜面定数・楽曲の削除など計算に使う項目）と計算ロジックが変わっておらず、登録や未解禁曲の更新もないプレイヤーを再計算しません。計算結果が前回と同じになるためです
@@ -2359,9 +2494,9 @@ curl -X POST \
 - `official_player_rating` は入力データの `rating` フィールドから設定され、`calculated_player_rating` とは独立して保存されます
 - `calculated_player_rating`、`best_average_rating`、`new_average_rating` は単曲レーティングを集計し、小数点以下4桁で切り捨てて保存されます
 
-- **コンテンツタイプ**: `application/json`
-
 #### リクエストボディ例
+
+`POST /internal/player-data/temp` で一時保存する本文（`PlayerDataPayload`）の例です。
 
 ```json
 {
@@ -2462,7 +2597,7 @@ curl -X POST \
 | `scores.course` | array | | コーススコア配列。省略時は空配列として扱う |
 | `score_history` | array | ✓ | 直近のプレイ履歴。新しい順で1〜50件 |
 | `updated_at` | string | ✓ | 更新日時 (ISO8601) |
-| `research_player_id` | string | | 譜面定数調査用ID。ブックマークレットがブラウザー内でフレンドコードから作るSHA-256の16進表記（小文字64文字）。値そのものはプレイヤーデータとして保存せず、[譜面定数調査サイトへの送信](#譜面定数調査サイトへの送信)と[CHUNITHMアカウントの切り替え検知](#chunithmアカウントの切り替え検知)にだけ使います（`POST /internal/player-data/temp` では本文ごと一時データに含まれ、commit または有効期限切れで消えます）。切り替え検知のため、サーバーの秘密鍵でHMAC-SHA256した不可逆なハッシュだけを保存します。省略時や形式が違う場合は、送信と切り替え検知を行わないだけでエラーにしません |
+| `research_player_id` | string | | 譜面定数調査用ID。ブックマークレットがブラウザ内でフレンドコードから作るSHA-256の16進表記（小文字64文字）。値そのものはプレイヤーデータとして保存せず、[譜面定数調査サイトへの送信](#譜面定数調査サイトへの送信)と[CHUNITHMアカウントの切り替え検知](#chunithmアカウントの切り替え検知)にだけ使います（`POST /internal/player-data/temp` では本文ごと一時データに含まれ、commit または有効期限切れで消えます）。切り替え検知のため、サーバーの秘密鍵でHMAC-SHA256した不可逆なハッシュだけを保存します。省略時や形式が違う場合は、送信と切り替え検知を行わないだけでエラーにしません |
 
 `rating`、`overpower.value`、`overpower.percentage`は常にセットかつ小数第2位までの値として必要です。いずれかの省略・`null`・小数第3位以下を含む値は`422 validation_failed`となり、既存の公式値を更新しません。`overpower.percentage`は0以上100以下です。既存の`data_collected_at`より古い`updated_at`、同一`updated_at`で異なる公式指標を送信した場合、または同一`updated_at`で保存済み本文と異なる本文を送信した場合は`409 conflict`となり、現在値と履歴の時系列を維持します。同一`updated_at`の再送は、本文のSHA-256ハッシュも一致する場合のみ冪等な入力として受け付けます。
 
@@ -2494,7 +2629,6 @@ curl -X POST \
 - プレイヤーにハッシュが記録されていなければ（新規プレイヤーを含む）、そのハッシュを記録して登録します
 - 記録済みのハッシュと一致すれば登録します。一致しない場合は `409 player_account_mismatch` を返し、登録全体をロールバックします。この場合は譜面定数調査サイトへも送信しません。記録済みのハッシュを置き換えるオプションはありません
 - `research_player_id` がない、または形式が違う場合は照合せず、記録済みのハッシュもそのまま維持します（古いブックマークレットとの互換のため）
-- `POST /internal/player-data/commit` と `POST /internal/me/register-data` のどちらの登録でも照合します
 
 #### 所属チーム
 
@@ -2515,7 +2649,7 @@ curl -X POST \
 - 同じ譜面（公式IDと難易度）が複数ある場合は、登録と同じくスコアが範囲外の要素を除いたうえで最後の要素だけを使います（最後の要素が枠外なら送りません）
 - 枠の要素のスコアが `0`〜`1010000` の範囲外で同じ譜面に範囲内の要素がない場合、または枠の譜面の `order` がない・`1`〜枠の上限（ベスト枠30、新曲枠20、各候補枠10）の範囲外・同じ枠内で重複している場合は、その登録の送信をすべて取りやめます
 - 送信は登録の確定後にバックグラウンドで行い、レスポンスは送信の完了を待たずに返します。送信の失敗やタイムアウト（60秒）、調査サイト側で計算を適用できなかった場合はログに残すだけで、登録結果とレスポンスは変わりません。クライアントが切断しても送信は打ち切りません。サーバー停止時に送信中だったデータは送られません
-- `POST /internal/player-data/commit` と `POST /internal/me/register-data` のどちらの登録でも送ります。同じ内容の再登録でも毎回送ります
+- 同じ内容の再登録でも毎回送ります
 
 **スコアエントリスキーマ (`scores.standard` / `scores.worldsend` の各要素)**:
 
@@ -2530,7 +2664,7 @@ curl -X POST \
 | `slot` | string \| null | | スロット (`best`, `best_candidate`, `new`, `new_candidate`, `null`=none) |
 | `order` | number \| null | | スロット内順序 |
 
-`scores.standard` は登録時点の公式レーティング枠の完全な写しとして扱います。登録後の通常譜面の枠は、保存対象になった各要素の `slot` / `order` と一致します。成績・枠情報ともに変わらない行は書き込まず、枠情報だけが変わる行は成績の更新日時を維持します。配列に含まれない譜面やマスタ解決などでスキップされた枠外・候補枠の譜面は、スコア行を残したまま `slot=none`、`order=null` になります。空配列の場合も既存枠をすべて解除します。ただし、要素が1件以上あるのに `slot` が `best` / `new` の要素が1件もない場合は、枠ページの取得失敗とみなして `422 validation_failed` で拒否し、既存枠を保持します。また、`best` / `new` の要素を範囲外スコア、難易度・ランプの解決失敗などで保存できない場合も、登録全体を `422 validation_failed` で拒否します。ただし、楽曲・譜面マスタに未登録の譜面は、新曲の公開からマスタ反映までの時間差で正しいデータにも含まれるため拒否しません。その譜面だけを保存せずに `skipped_records` へ含め、残りの枠を登録します。保存しなかった譜面はレーティングの再計算に含まれないため、マスタ反映後に再登録するまで `calculated_player_rating` は低めになります。`best` / `new` の要素が1件も保存できない場合は、収集やマスタ読み込みの異常とみなして `422 validation_failed` で拒否します。WORLD'S ENDとコースはこの枠解除処理の対象外です。
+`scores.standard` は登録時点の公式レーティング枠の完全なスナップショットとして扱います。登録後の通常譜面の枠は、保存対象になった各要素の `slot` / `order` と一致します。成績・枠情報ともに変わらない行は書き込まず、枠情報だけが変わる行は成績の更新日時を維持します。配列に含まれない譜面やマスタ解決などでスキップされた枠外・候補枠の譜面は、スコア行を残したまま `slot=none`、`order=null` になります。空配列の場合も既存枠をすべて解除します。ただし、要素が1件以上あるのに `slot` が `best` / `new` の要素が1件もない場合は、枠ページの取得失敗とみなして `422 validation_failed` で拒否し、既存枠を保持します。また、`best` / `new` の要素を範囲外スコア、難易度・ランプの解決失敗などで保存できない場合も、登録全体を `422 validation_failed` で拒否します。ただし、楽曲・譜面マスタに未登録の譜面は、新曲の公開からマスタ反映までの時間差で正しいデータにも含まれるため拒否しません。その譜面だけを保存せずに `skipped_records` へ含め、残りの枠を登録します。保存しなかった譜面はレーティングの再計算に含まれないため、マスタ反映後に再登録するまで `calculated_player_rating` は低めになります。`best` / `new` の要素が1件も保存できない場合は、収集やマスタ読み込みの異常とみなして `422 validation_failed` で拒否します。WORLD'S ENDとコースはこの枠解除処理の対象外です。
 
 同一譜面が複数ある場合は最後の要素へ正規化してから枠を検証します。`none` の `order` は `null`、`best` は1〜30で最大30件、`new` は1〜20で最大20件、`best_candidate` / `new_candidate` は1〜10でそれぞれ最大10件とし、同じ枠内の `order` は一意でなければなりません。違反時は `422 validation_failed` となり、既存枠を含む登録内容は更新しません。
 
@@ -2548,7 +2682,7 @@ curl -X POST \
 - **レスポンス**: 200 OK。登録結果 `PlayerDataResult` を返します。
   - `profile.rating` と `summary.rating` は保存済み全スコアから再計算した `calculated_player_rating` です。入力データの公式RATINGではありません。
   - `summary.overpower_value` は通常楽曲レコードから再集計して保存されるOVER POWER値です。
-  - `summary.overpower_percentage` は登録処理時点の計算結果です。`players` テーブルには保存されず、プロフィール系レスポンスでは最新マスタデータとプレイヤーの未解禁設定（未解放/解放済みの譜面）を組み合わせて分母を再計算し、その分母を使って随時計算された `overpower_percent` が返ります。
+  - `summary.overpower_percentage` は登録処理時点の計算結果です。`players` テーブルには保存されず、プロフィール系レスポンスでは最新マスタデータとプレイヤーの未解禁設定（未解禁/解禁済みの譜面）を組み合わせて分母を再計算し、その分母を使って随時計算された `overpower_percent` が返ります。
 
 #### レスポンス例
 
@@ -2716,233 +2850,6 @@ curl -X POST \
 
 通常譜面とWORLD'S ENDの`before` / `after` は常に `score`, `clear_lamp`, `combo_lamp`, `full_chain` を含みます。コースではこれに`is_clear`を追加し、`course_class`でクラスを返します。ランプ名はマスタの `Name` を返し、`none`相当・未設定は`null`です。`slot` / `order`は保存されますが、差分判定および`changes`には含めません。同一payload内で同じ対象キーが複数回現れた場合は、最後の1件を保存・差分表示の対象にします。`changes`は`idx`を数値として昇順に並べ、同一`idx`の場合は`record_type`、`diff`（`BASIC`→`ADVANCED`→`EXPERT`→`MASTER`→`ULTIMA`→`WE`、定義外の値は末尾に文字列昇順）の順で並びます。`idx`を数値として解釈できない値は末尾に並びます。`counts.*_actually_changed`は実際に変化した全件数で、`changes`はレスポンスサイズ抑制のため最大100件です。
 
-- **主なエラー**:
-  - 400 Bad Request (`bad_request` / `resource_not_found`): JSON構文不備・楽曲マスタ未登録など
-  - 401 Unauthorized (`missing_token` / `invalid_token`): Bearerトークン欠如または無効
-  - 409 Conflict (`conflict`): 別ユーザーのプレイヤーデータと競合
-  - 409 Conflict (`player_account_mismatch`): `research_player_id` が記録済みのCHUNITHMアカウントと一致しない（[CHUNITHMアカウントの切り替え検知](#chunithmアカウントの切り替え検知)）
-  - 413 Request Entity Too Large (`payload_too_large`): ボディサイズ5MiB超過
-  - 422 Unprocessable Entity (`validation_failed`): バリデーションエラー（スコア範囲外など）
-
----
-
-### GET `/internal/me/player-data/latest-update`
-
-認証済みユーザーに紐づくプレイヤーの最新データ登録結果を返します。
-
-- **認証**: Firebase Bearer必須
-- **成功レスポンス**: `200 OK`
-- **レスポンス形式**: `POST /internal/me/register-data` の成功レスポンスから `skipped_records` を除き、保存形式の `schema_version` を追加したJSON
-- DBの数値ID（プレイヤーID・マスタID）は返さず、`profile.class_emblem` / `profile.class_emblem_base` / `profile.possession` は名称で返します。ポゼッションを記録していない古い登録結果は `"normal"` として返します
-- `counts` 内の各スキップ件数はそのまま含みます
-- 保存済みの結果がない場合は `204 No Content` を返します。既存プレイヤーが本機能の導入後にまだデータ登録していない場合などが該当します
-
-```json
-{
-  "schema_version": 4,
-  "app_ver": "0.1.0",
-  "imported_at": "2026-07-16T12:00:00+09:00",
-  "profile": {},
-  "summary": {},
-  "metric_diffs": {},
-  "statistics": {},
-  "counts": {},
-  "changes": []
-}
-```
-
-schema version 1の保存済み結果も取得できますが、`metric_diffs` は含まれません。schema version 2には `rating` と `overpower_value` の差分だけが含まれ、`overpower_percent` はschema version 3から追加されます。
-
-`record_statistics` の `fch_platinum` / `fch_rainbow` / `hard` / `brave` / `absolute` / `catastrophy` はschema version 4から保存されます。schema version 3以前の結果には、これらの項目は含まれません。
-
-- **主なエラー**:
-  - 401 Unauthorized (`missing_token` / `invalid_token`): Bearerトークン欠如または無効
-  - 404 Not Found (`player_not_linked`): プレイヤー未連携
-
----
-
-### GET `/internal/me/player-data/updates`
-
-認証済みユーザーに紐づくプレイヤーの保存済みデータ登録結果を、収集日時の新しい順に最大5件返します。配列内の各要素は `GET /internal/me/player-data/latest-update` と同じ形式です。最新結果は先頭に含まれます。同じ収集日時・本文の再登録は世代を増やしません。保存済み結果がない場合は `200 OK` と空配列 `[]` を返します。プレイヤー未連携の場合は `404 player_not_linked` を返します。
-
----
-
-## `/internal/player-data` グループ
-
-### GET `/internal/player-data/missing-notes-charts`
-
-有効な楽曲（削除済み除く）の通常譜面および WORLD'S END 譜面のうち、`notes` が未設定（`NULL`）または `0` の譜面を、ジャケットIDと難易度の組で返します。ジャケットIDが未設定の楽曲は対象外です。
-
-ブックマークレットがプレイ履歴の詳細取得対象を絞り込む用途を想定しています。通常はプロセス内の共有楽曲カタログから返すため、DB へは問い合わせません。
-
-- **認証**: 不要
-- **レート制限**: 60 req/IP/min（内部API公開参照系の匿名IP枠と共有）
-- **CORS**:
-  - `https://new.chunithm-net.com` からの `GET` / `OPTIONS` を許可します。
-  - それ以外の許可オリジンは通常どおり `cors.allow_origins` に従います。
-- **レスポンスヘッダー**: `Cache-Control: no-store`
-
-#### レスポンス（200 OK）
-
-```json
-{
-  "charts": [
-    {
-      "jacket_img_id": "abc123def456",
-      "difficulty": "MASTER"
-    },
-    {
-      "jacket_img_id": "999888777666",
-      "difficulty": "WORLDSEND"
-    }
-  ]
-}
-```
-
-| フィールド | 型 | 説明 |
-| ---------- | -- | ---- |
-| `charts` | array | ノーツ数不足譜面の一覧。対象がない場合は空配列 `[]` |
-| `charts[].jacket_img_id` | string | 楽曲のジャケットID（`songs.jacket`） |
-| `charts[].difficulty` | string | 難易度（大文字統一：`BASIC` / `ADVANCED` / `EXPERT` / `MASTER` / `ULTIMA` / `WORLDSEND`） |
-
-#### 主なエラー
-
-- `429 Too Many Requests` (`too_many_requests`): レート制限超過
-- `503 Service Unavailable` (`maintenance_mode`): メンテナンス中
-
----
-
-### POST `/internal/player-data/temp`
-
-プレイヤーデータ（gzip圧縮JSON）を一時保存します。保存データは5分で失効します。
-
-このエンドポイントの一時保存先はDBではなく、APIプロセス内のインメモリ領域です。したがって、APIプロセスの再起動後や複数インスタンス構成では、発行済み `uploadToken` が引き継がれない場合があります。
-また、有効期限切れデータの判定とメモリ回収は、この一時保存機能へのアクセス時にまとめて行う遅延クリーンアップ方式です。TTL経過直後に即座にメモリから削除されるわけではありませんが、次回アクセス時には期限切れとして扱われます。
-
-- **認証**: 不要
-- **レート制限**: 30 req/IP/min
-- **CORS**:
-  - `https://new.chunithm-net.com` からの `POST` / `OPTIONS` を許可します。
-  - それ以外の許可オリジンは通常どおり `cors.allow_origins` に従います。
-- **ヘッダー**:
-  - `Content-Encoding: gzip`
-  - `Content-Type: application/json`
-- **制限**:
-  - gzip後サイズ: 500KiB以下
-  - 解凍後JSONサイズ: 5MiB以下
-  - 同時保持件数: 1送信元あたり最大3件（IPv4はアドレス単位、IPv6は `/64` 単位）
-  - 同時保持量: 1送信元あたり最大 約1.5MB（gzip後サイズの上限 × 3件）
-  - 全体の保持量: gzip後サイズの合計で `temp_data.max_total_mb`（既定 64MB）まで
-- **検証内容**:
-  - この時点では `Content-Encoding: gzip`、`Content-Type: application/json`、gzip展開の可否、およびサイズ制限のみを検証します。
-  - 受信したgzip本文をそのまま保持し、`PlayerDataPayload` へのデコードや妥当性検証は行いません。
-  - そのため、JSON構文が壊れている本文や、`PlayerDataPayload` として解釈できない本文でも一時保存される場合があります。
-  - 厳密な検証および実際の登録処理は `/internal/player-data/commit` 実行時に初めて行われます。
-  - 認証状態は判定に使いません。認証済みブラウザから呼び出した場合でも、未認証と同じ扱いで受け付けます。
-
-#### レスポンス（201 Created）
-
-```json
-{
-  "uploadToken": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
-  "expiresAt": "2026-04-08T12:34:56Z"
-}
-```
-
-#### 主なエラー
-
-- `400 Bad Request`: gzip不正 / `Content-Encoding` 不正 / `Content-Type` 不正
-- `413 Payload Too Large`: サイズ上限超過
-- `409 Conflict`: 1送信元あたり保持件数上限超過
-- `429 Too Many Requests`: レート超過
-- `503 Service Unavailable`: 一時データ総量上限超過
-
-### POST `/internal/player-data/commit`
-
-一時保存済みデータを、認証済みユーザーに紐づけて確定保存します。
-
-このエンドポイントでは、保存済み本文を `PlayerDataPayload` として解釈し、通常の `/internal/me/register-data` と同じ登録処理を実行します。一時データは登録処理の間 `uploadToken` 単位で処理中として予約され、登録に成功した時点で削除されます。登録処理がエラーになった場合は予約が解除されるため、有効期限内であれば同じ `uploadToken` で再試行できます。
-
-第三者が一時保存したデータの `uploadToken` を開かせて、利用者のデータを上書きさせる攻撃を防ぐため、一時保存時と確定時の送信元を比べます。送信元はレートリミットと同じく、IPv4はアドレス単位、IPv6は `/64` 単位で比べます。送信元が異なり `confirmed` が `true` でない場合は登録せず、一時データに含まれる公式プロフィールを添えて `409 confirmation_required` を返します。このとき予約は解除され、一時データは残るため、利用者が自分のデータだと確認したあと、有効期限内であれば同じ `uploadToken` に `confirmed: true` を付けて確定できます。
-
-- **認証**: 必須（Firebase Bearer）
-- **レート制限**: 30秒あたり1回/ユーザー（`409 confirmation_required` は数えません）。確認要求も含めた試行は30秒あたり10回/ユーザーまで
-- **リクエスト**:
-
-```json
-{
-  "uploadToken": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
-  "confirmed": false
-}
-```
-
-| フィールド | 型 | 必須 | 説明 |
-| --- | --- | --- | --- |
-| `uploadToken` | string | ○ | `POST /internal/player-data/temp` が返した UUID v4 |
-| `confirmed` | boolean | - | 利用者が本人確認の画面で、自分のデータとして登録すると確認した場合に `true`。省略時は `false` |
-
-#### レスポンス（200 OK）
-
-`/internal/me/register-data` と同じ `PlayerDataResult` を返します。保存前状態との差分がある場合は `changes` も含まれます。
-
-#### レスポンス（409 Conflict / `confirmation_required`）
-
-一時保存時と送信元が異なり、`confirmed` が `true` でない場合に返します。通常のエラー形式の `error` に加え、利用者が CHUNITHM-NET の表示と見比べられるよう、一時データに含まれる公式値を `profile` に返します。
-
-```json
-{
-  "error": {
-    "status": 409,
-    "code": "confirmation_required"
-  },
-  "profile": {
-    "name": "PLAYER",
-    "level": 120,
-    "rating": 17.25,
-    "overpower_value": 1234.56,
-    "overpower_percent": 12.34,
-    "class_emblem": "5",
-    "class_emblem_base": "4",
-    "possession": "rainbow",
-    "team_name": "TEAM",
-    "honors": [
-      { "slot": 1, "name": "称号", "type_name": "normal", "image_url": "" }
-    ],
-    "last_played": "2026/12/01 12:34"
-  }
-}
-```
-
-| フィールド | 型 | 説明 |
-| --- | --- | --- |
-| `name` | string | プレイヤー名 |
-| `level` | integer | プレイヤーレベル |
-| `rating` | number \| null | 公式のプレイヤーレーティング |
-| `overpower_value` | number \| null | 公式の OVER POWER 値 |
-| `overpower_percent` | number \| null | 公式の OVER POWER 割合（%） |
-| `class_emblem` | string \| null | クラスエンブレム名。登録時と同じ正規化でマスタに解決できない場合は `null` |
-| `class_emblem_base` | string \| null | クラスエンブレムベース名。解決できない場合は `null` |
-| `possession` | string | ポゼッション名。解決できない場合は登録時と同じく `normal` |
-| `team_name` | string \| null | チーム名。前後の空白を除いて空なら `null` |
-| `honors` | array | 登録時に保存対象となる称号のスロット順の配列。「お気に入りからランダム」、マスタにない称号種別、画像のないSP称号は含めません。形式は `PlayerDTO.honors` と同じで、`image_url` はSP称号のみ設定し、それ以外は空文字です |
-| `last_played` | string \| null | CHUNITHM-NET に表示された最終プレイ日時の文字列。前後の空白を除いて空なら `null` |
-
-#### 主なエラー
-
-- `401 Unauthorized`: 未認証
-- `400 Bad Request`: 保存済み本文がJSONとして解釈できない（再送しても結果が変わらないため、この時点で一時データは削除されます）
-- `404 Not Found`: token期限切れ / 未存在（登録成功後、または本文を解釈できず削除された後のtokenを含む）
-- `409 Conflict`: 同じ `uploadToken` の確定処理が実行中（`conflict`）、本人確認が必要（`confirmation_required`、上記参照）、または `research_player_id` が記録済みのCHUNITHMアカウントと一致しない（`player_account_mismatch`。一時データは残るが、同じ本文では再試行しても拒否される）
-- `422 Unprocessable Entity`: `uploadToken` の形式不正、プレイヤー名・日時形式・スコア整合性など `PlayerDataPayload` のバリデーション不正
-- `500 Internal Server Error`: DB保存失敗などの想定外エラー（有効期限内であれば同じ `uploadToken` で再試行できる）
-
-#### バリデーションの補足
-
-- `uploadToken` は UUID v4 を要求します。
-- 一時保存時点では厳密な妥当性検証を行わないため、`commit` 時に初めて不正データとして弾かれることがあります。
-- 一時保存時点では JSON デコードすら行わないため、構文破損や型不一致も `commit` 時まで遅延します。
-- `app_ver` は検証せず、未指定・任意文字列を許容します。プレイヤー名・日時形式を含むプレイヤーデータの入力不正は `422` として扱われます。
-
 ---
 
 ## 目標（Goal）API
@@ -3022,7 +2929,7 @@ schema version 1の保存済み結果も取得できますが、`metric_diffs` �
 | `avg_score` | 0以上1,010,000以下の整数 |
 | 上記以外（件数系・`total_score`） | 0以上の整数 |
 
-- いずれの種別も 9,999,999,999,999.999 以下です（保存列の上限）。
+- いずれの種別も 9,999,999,999,999.999 以下です（DBカラムの上限）。
 - 目標値は「すべて」「残数」「割合」で動的に決まるため、`gauge_start` が目標値未満かどうかはサーバー側で検証しません。目標値以上になった場合の扱いはクライアントに委ねます。
 
 ### `achievement_type` 一覧
@@ -3170,7 +3077,7 @@ schema version 1の保存済み結果も取得できますが、`metric_diffs` �
 | `PLATINUM` | `FULL CHAIN PLATINUM` |
 | `RAINBOW` | `FULL CHAIN RAINBOW` |
 
-達成数は指定したランプ以上を数えます。GOLDは金・鉑・虹、PLATINUMは鉑・虹、RAINBOWは虹が対象です。
+達成数は指定したランプ以上を数えます。GOLDは金・プラチナ・虹、PLATINUMはプラチナ・虹、RAINBOWは虹が対象です。
 
 #### `rainbow_count`
 
@@ -3261,7 +3168,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 | 4 | `MASTER` |
 | 5 | `ULTIMA` |
 
-**マスタ整合**:
+**マスタデータとの整合性**:
 - `genre` / `ver` は起動時プリロード済みのマスタIDのみ許可。存在しないIDは `goal_invalid_attributes` エラー。
 - `genre` / `ver` のIDは存在確認（一致判定）のみに使用し、IDの数値による順序比較・レンジ判定は行いません。
 - `name_folder` は楽曲名順フォルダマスタに存在するコードのみ許可（完全一致）。存在しないコードや数値は `goal_invalid_attributes` エラー。
@@ -3281,11 +3188,11 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 
 #### 境界（Handler/DTO）での検査
 
-- リクエストボディは厳格デコード（`BindStrictJSON`）されるため、`group_id` / `title` / `achievement_type` / `achievement_params` / `attributes` / `invert_value` / `invert_percentage` / `gauge_start` / `apply_gauge_start_to_percentage` 以外の未知キーを含むと `bad_request` になります。
+- リクエストボディは厳密にデコード（`BindStrictJSON`）されるため、`group_id` / `title` / `achievement_type` / `achievement_params` / `attributes` / `invert_value` / `invert_percentage` / `gauge_start` / `apply_gauge_start_to_percentage` 以外の未知キーを含むと `bad_request` になります。
 
 #### Usecase層での業務ルール検査
 
-1. **`title`**: trim後に空文字・30ルーン超・制御文字を含む場合はエラー
+1. **`title`**: trim後に空文字・30文字超・制御文字を含む場合はエラー
 2. **`achievement_type`**: マスタキャッシュで検証。完全一致のみ許可（例: `score_count` は可、`Score_Count` は不可）
 3. **`attributes`**: 許可キーのみ。各値をマスタ検証。`diff` / `genre` / `ver` は `integer | integer[]` を受け付け、配列は重複除去+昇順ソートで正規化（要素1はスカラー化）。`name_folder` は `string | string[]` を受け付け、重複除去+`sort_order` 昇順で正規化（要素1はスカラー化）。`chart_target` は `"OP_TARGET"` のみ許可し、`diff` とは排他。`const_filter_mode` は `"level"` / `"number"` のみ許可。`const` は小数1桁に丸め、`min <= max`、有効範囲 `[1.0, 16.0]`
 4. **`achievement_params`**: `achievement_type` に対応する構造体へデコードし、パラメータ値を検証
@@ -3540,7 +3447,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
     - `is_suspicious` (任意): 不審アカウントなら `true`、それ以外なら `false`
     - `is_private` (任意): 非公開アカウントなら `true`、公開アカウントなら `false`
     - `account_type` (任意): アカウント種別（`PLAYER` / `EDITOR` / `ADMIN` / `EXTDEV`）
-    - 指定された検索条件をすべて満たすユーザーに絞ってからページ分けします。クエリ文字列の形式が不正な場合や、`is_suspicious`、`is_private`、`account_type` に不正な値（空文字列を含む）を指定した場合は 422 Unprocessable Entity (`validation_failed`) を返します。
+    - 指定された検索条件をすべて満たすユーザーに絞ってからページ分割します。クエリ文字列の形式が不正な場合や、`is_suspicious`、`is_private`、`account_type` に不正な値（空文字列を含む）を指定した場合は 422 Unprocessable Entity (`validation_failed`) を返します。
 - **レスポンス**: `AdminUserListResponse` の配列を返します。
 
 #### レスポンス例
@@ -3700,7 +3607,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 | ---------- | -- | ---- |
 | `comment` | string \| null | 保存済みのコメント。未設定は `null` |
 
-公開ユーザーは誰でも閲覧できます。非公開ユーザーは本人または相互フレンドのみ閲覧でき、許可されていない相手には未発見と同じ404を返します。プレイヤー未連携でも閲覧できます。
+公開ユーザーは誰でも閲覧できます。非公開ユーザーは本人または相互フレンドのみ閲覧でき、許可されていない相手には存在しない場合と同じ404を返します。プレイヤー未連携でも閲覧できます。
 
 コメントは独立したリソースです。既存の `/internal/me` や `/internal/users/:username`、`/profile` などのレスポンスには追加しません。コメント変更では既存の `/updated-at` は更新されないため、コメントはこのエンドポイントから別途取得してください。外部APIの対象には含めません。
 
@@ -4109,7 +4016,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 }
 ```
 
-両APIともユーザー不存在・非公開ユーザー・楽曲不存在・パスと楽曲種別の不一致は `404` を返します。`id` の形式不正は `422 validation_failed` です。`username` の形式不正は `400`（`username_empty` / `username_too_short` / `username_too_long` / `username_invalid_char`）を返します。
+両APIともユーザーや楽曲が存在しない場合、非公開ユーザーの場合、パスと楽曲種別が一致しない場合は `404` を返します。`id` の形式不正は `422 validation_failed` です。`username` の形式不正は `400`（`username_empty` / `username_too_short` / `username_too_long` / `username_invalid_char`）を返します。
 
 ### GET `/internal/songs/updated-at`
 - **認証**: Firebase Bearer (任意)
@@ -4195,9 +4102,9 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 
 - `FIXED` は `charts` に通常譜面またはWORLD'S END譜面を1譜面指定します。
 - `RANDOM_POOL` は `charts` に1譜面以上を指定します。通常譜面とWORLD'S END譜面を混在でき、同じ `id` と `difficulty` の組を重複して指定できません。
-- `RANDOM_FILTER` は通常譜面だけを対象とし、`filter` で選択します。`min_level`、`max_level`、`genres` のうち少なくとも1つを指定します。下限と上限はそれぞれ独立に指定でき、指定した境界は包含します。
+- `RANDOM_FILTER` は通常譜面だけを対象とし、`filter` で選択します。`min_level`、`max_level`、`genres` のうち少なくとも1つを指定します。下限と上限はそれぞれ独立に指定でき、指定した境界値を含みます。
 
-`RANDOM_FILTER` は通常譜面のみを対象とします。`FIXED` と `RANDOM_POOL` は通常譜面とWORLD'S END譜面を同じ参照形式で扱え、`RANDOM_POOL` では混在できます。通常譜面・WORLD'S END譜面とも、公開取得の `charts` から削除済み楽曲を除外します。公開できる譜面がない場合もトラック番号は残り、`charts` は省略されます。編集者向け取得では登録済みの参照が残り、同じコースに再保存できます。一方、詳細の `candidates` は現在のカタログから生成し、削除済み楽曲を選択種別にかかわらず除外します。同名の楽曲は曲ごとに異なる公開IDで表現します。
+`RANDOM_FILTER` は通常譜面のみを対象とします。`FIXED` と `RANDOM_POOL` は通常譜面とWORLD'S END譜面を同じ参照形式で扱え、`RANDOM_POOL` では混在できます。通常譜面・WORLD'S END譜面とも、公開APIでの取得では `charts` から削除済み楽曲を除外します。公開できる譜面がない場合もトラック番号は残り、`charts` は省略されます。編集者向けAPIでの取得では登録済みの参照が残り、同じコースに再保存できます。一方、詳細の `candidates` は現在のカタログから生成し、削除済み楽曲を選択種別にかかわらず除外します。同名の楽曲は曲ごとに異なる公開IDで表現します。
 
 #### 詳細レスポンスの候補
 
@@ -4299,7 +4206,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 ### GET `/internal/courses/:id`
 - **認証**: Firebase Bearer (任意)
 - **レートリミット**: 認証なしで1分間60回/IP
-- **概要**: 有効なコースマスタ単件を取得します。`tracks` と、各トラックの現在の候補 `candidates` を含みます。`tracks` が未設定の場合は `[]` です。
+- **概要**: 有効なコースマスタ1件を取得します。`tracks` と、各トラックの現在の候補 `candidates` を含みます。`tracks` が未設定の場合は `[]` です。
 - **主なエラー**:
   - 404 Not Found (`not_found`): コースが存在しない、または削除済み
 
@@ -4488,7 +4395,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 ### GET `/internal/users/:username/record/courses/:id`
 - **認証**: Firebase Bearer (任意)
 - **レートリミット**: 認証なしで1分間60回/IP
-- **概要**: 指定したコースのユーザーレコード単件を返します。未プレイの場合も `is_played=false` のオブジェクトを返します。
+- **概要**: 指定したコースのユーザーレコード1件を返します。未プレイの場合やプレイヤー未連携の場合も、有効なコースであれば `is_played=false` のオブジェクトを返します。
 - **レスポンス**: `CourseRecordDTO`
 - **主なエラー**:
   - 404 Not Found (`user_not_found`): ユーザーが存在しない、または非公開で閲覧できない
@@ -4569,7 +4476,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 
 - **主なエラー**:
   - 401 Unauthorized (`invalid_token`): Bearerトークンが指定されているが不正
-  - 404 Not Found (`user_not_found`): ユーザーが見つからない（非公開/プレイヤー未紐付含む）
+  - 404 Not Found (`user_not_found`): ユーザーが見つからない（非公開・プレイヤー未連携を含む）
 
 ### PATCH `/internal/users/:username/permission`
 
@@ -4633,7 +4540,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
   - 401 Unauthorized (`missing_token` / `invalid_token`): 認証が必要
   - 403 Forbidden (`forbidden`): ADMIN権限が不足
   - 404 Not Found (`user_not_found`): ユーザーが存在しない
-  - 400 Bad Request (`operation_failed`): 操作失敗（詳細隠蔽）
+  - 400 Bad Request (`operation_failed`): 操作失敗（詳細は非公開）
 
 ---
 
@@ -4707,7 +4614,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 | `jacket` | string \| null | ジャケット画像ファイル名（未設定の場合null） |
 | `official_idx` | string | 公式インデックス |
 | `maxop` | number | その曲の全譜面のうち最も定数が高い譜面で理論値(AJC)を取ったときのOP値 |
-| `is_maxop_unknown` | bool | `maxop` が暫定値である可能性があるかどうか。MASTERまたはULTIMAの譜面定数が未判明（`is_const_unknown=true`）の場合に`true` |
+| `is_maxop_unknown` | bool | `maxop` が暫定値である可能性があるかどうか。MASTERまたはULTIMAの譜面定数が未確定（`is_const_unknown=true`）の場合に`true` |
 | `op_target_difficulty` | string \| null | `maxop` の算出対象となった譜面の難易度。譜面が存在しない場合は `null` |
 | `is_new` | bool | 最新の2週間ごとの更新で追加された楽曲かどうか。レーティングの新曲枠の判定には使いません（[rating_calculation.md](rating_calculation.md)） |
 | `unlock_required` | bool | 楽曲のプレイに解禁が必要かどうか。初期値はfalse。st1027から値を取得できない場合は既存値を維持。楽曲データ収集バッチは既存楽曲をtrueからfalseへのみ更新する |
@@ -4918,7 +4825,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 | `ranking[].best_player_count` | number | 指定レート帯でこの譜面をベスト枠に持つプレイヤー数 |
 | `ranking[].best_player_percentage` | number | `best_player_count / eligible_player_count * 100`（小数点以下4桁まで。float64で `math.Round(value * 10000) / 10000` を適用） |
 | `ranking[].average_score` | number\|null | 指定レート帯でこの譜面をクリアしたプレイヤーの平均スコア（クリア済み記録が0件の場合はnull） |
-| `next_cursor` | string\|null | 次ページがある場合の不透明カーソル |
+| `next_cursor` | string\|null | 次ページ取得用カーソル（内部形式に依存しない文字列。クライアント側で解釈しないでください） |
 
 採用率の丸めはfloat64の計算結果を使用し、十進数としての厳密な四捨五入は保証しません。例えば `25.12345` は `25.1234` になります。
 
@@ -5046,8 +4953,8 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 
 - **エラー**:
   - 400 Bad Request (`bad_request`): リクエスト形式が不正
-  - 422 Unprocessable Entity (`validation_failed`): バリデーションエラー
-  - 400 Bad Request (`invalid_difficulty`): 難易度またはジャンルが無効
+  - 422 Unprocessable Entity (`validation_failed`): バリデーションエラー（ジャンル、譜面定数、ノーツ数などの不正を含む）
+  - 400 Bad Request (`invalid_difficulty`): 難易度が無効
   - 401 Unauthorized (`unauthorized`): 認証が必要
   - 403 Forbidden (`forbidden`): 権限不足（ADMIN権限が必要）
   - 409 Conflict (`duplicate_official_idx`): `official_idx` が既に存在する
@@ -5329,7 +5236,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 | `jacket` | string | - | ジャケット画像識別子（最大20文字、拡張子なし、省略可） |
 | `is_new` | bool | - | 最新の2週間ごとの更新で追加された楽曲かどうか（省略時はfalse） |
 | `unlock_required` | bool | - | 楽曲のプレイに解禁が必要かどうか（省略時はfalse） |
-| `chart` | object | - | 譜面情報（省略可、省略時は空行を挿入） |
+| `chart` | object | - | 譜面情報（省略可、省略時は空の譜面データを作成） |
 | `chart.attribute` | string | - | アトリビュート（省略可） |
 | `chart.level_star` | int | - | レベル星数（1〜5、省略可） |
 | `chart.notes` | int | - | ノーツ数（省略可） |
@@ -5758,7 +5665,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 | `genres` | GenreDTO[] | ジャンル一覧（表示順） |
 | `difficulties` | MasterItemDTO[] | 難易度一覧（sort_order順） |
 | `account_types` | MasterItemDTO[] | アカウント種別一覧（ID順） |
-| `versions` | VersionDTO[] | バージョン一覧（読取時点で稼働開始済みのバージョンをリリース日昇順。稼働開始は稼働日の日本時間7:00。[日付の切り替わり](chunithm_specs/date_boundary.md)） |
+| `versions` | VersionDTO[] | バージョン一覧（取得時点で稼働開始済みのバージョンをリリース日昇順。稼働開始は稼働日の日本時間7:00。[日付の切り替わり](chunithm_specs/date_boundary.md)） |
 | `rating_bands` | RatingBandDTO[] | レーティング帯マスタ一覧（sort_order順） |
 | `achievement_types` | MasterItemDTO[] | 成果種別一覧（ID順）。`name` には `achievement_types.code` の値が入ります |
 | `class_emblems` | MasterItemDTO[] | クラスエンブレム一覧（sort_order順）。`class_emblem` に対応するマスタ名を含む |
@@ -5897,7 +5804,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 ### GET `/internal/master/versions`
 
 - **認証**: 不要
-- **概要**: `/internal/master` の `versions` を単独で取得します。フロントエンドが内部マスタ全体に依存せず、バージョン一覧だけを分離取得するためのエンドポイントです。読取時点で稼働開始済みのバージョンのみを返します。稼働開始は稼働日の日本時間7:00です（[日付の切り替わり](chunithm_specs/date_boundary.md)）。フロントエンドの「今日」とスコア履歴のバージョン境界も、同じ7:00を使ってください。
+- **概要**: `/internal/master` の `versions` を単独で取得します。フロントエンドが内部マスタ全体に依存せず、バージョン一覧だけを分離取得するためのエンドポイントです。取得時点で稼働開始済みのバージョンのみを返します。稼働開始は稼働日の日本時間7:00です（[日付の切り替わり](chunithm_specs/date_boundary.md)）。フロントエンドの「今日」とスコア履歴のバージョン境界も、同じ7:00を使ってください。
 - **レスポンス**: 200 OK。レスポンス形式は後述の `GET /v1/master/versions` と同一です。
 
 - **主なエラー**:
@@ -5936,7 +5843,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 
 ### GET `/v1/master/versions`
 - **認証**: APIトークン必須
-- **概要**: バージョン一覧をリリース日昇順で返します。クライアントがバージョン辞書だけを独立取得する用途を想定しており、`id` は含みません。読取時点で稼働開始済みのバージョンのみを返します。稼働開始は稼働日の日本時間7:00です（[日付の切り替わり](chunithm_specs/date_boundary.md)）。
+- **概要**: バージョン一覧をリリース日昇順で返します。クライアントがバージョン辞書だけを独立取得する用途を想定しており、`id` は含みません。取得時点で稼働開始済みのバージョンのみを返します。稼働開始は稼働日の日本時間7:00です（[日付の切り替わり](chunithm_specs/date_boundary.md)）。
 - **レスポンス**: 200 OK
 
 ```json
@@ -5951,7 +5858,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 
 | フィールド | 型 | 説明 |
 | ---------- | -- | ---- |
-| `versions` | VersionSummaryDTO[] | バージョン一覧（読取時点で稼働開始済みのバージョンをリリース日昇順。稼働開始は稼働日の日本時間7:00） |
+| `versions` | VersionSummaryDTO[] | バージョン一覧（取得時点で稼働開始済みのバージョンをリリース日昇順。稼働開始は稼働日の日本時間7:00） |
 
 **VersionSummaryDTO**:
 
@@ -6022,7 +5929,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 | `songs[].jacket` | string\|null | ジャケット画像ファイル名 |
 | `songs[].official_idx` | string | 公式インデックス |
 | `songs[].maxop` | number | その曲の全譜面のうち最も定数が高い譜面で理論値(AJC)を取ったときのOP値 |
-| `songs[].is_maxop_unknown` | bool | `maxop` が暫定値である可能性があるかどうか。MASTERまたはULTIMAの譜面定数が未判明（`is_const_unknown=true`）の場合に`true` |
+| `songs[].is_maxop_unknown` | bool | `maxop` が暫定値である可能性があるかどうか。MASTERまたはULTIMAの譜面定数が未確定（`is_const_unknown=true`）の場合に`true` |
 | `songs[].op_target_difficulty` | string\|null | `maxop` の算出対象となった譜面の難易度。譜面が存在しない場合は `null` |
 | `songs[].is_new` | boolean | 最新の2週間ごとの更新で追加された楽曲かどうか。レーティングの新曲枠の判定には使いません |
 | `songs[].charts` | Map<string, ChartDTO> | 譜面情報のマップ。キーはBASIC, ADVANCED, EXPERT, MASTER, ULTIMA（大文字）の順序で固定されます。譜面が存在しない難易度はnullとなります |
@@ -6103,12 +6010,13 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 - **主なエラー**:
   - 400 Bad Request (`bad_request`): JSON形式またはContent-Typeが不正
   - 400 Bad Request (`validation_failed`): 必須項目、文字数などが不正
-  - 400 Bad Request (`invalid_difficulty`): 難易度または譜面定数が不正
+  - 400 Bad Request (`invalid_difficulty`): 難易度が不正
   - 401 Unauthorized (`missing_token`): APIトークン未指定
   - 401 Unauthorized (`invalid_token`): 無効なAPIトークン
   - 403 Forbidden (`forbidden`): 権限不足
   - 404 Not Found (`song_not_found`): 公式IDに対応する通常楽曲が存在しない
   - 404 Not Found (`chart_not_found`): 対象難易度の譜面が存在しない
+  - 422 Unprocessable Entity (`validation_failed`): 譜面定数の範囲または刻みが不正
   - 422 Unprocessable Entity (`chart_constant_out_of_level`): 譜面定数が公式表示レベル帯から外れている
 
 ### GET `/v1/worldsend-songs`
@@ -6304,9 +6212,9 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 | ---------- | -- | ---- |
 | `entries` | array | スコア履歴エントリの配列（新しい順） |
 | `entries[].score` | number | スコア |
-| `entries[].clear_lamp` | string \| null | クリアランプ名称。未設定または解決不能の場合は `null` |
-| `entries[].combo_lamp` | string \| null | コンボランプ名称。未設定または解決不能の場合は `null` |
-| `entries[].full_chain` | string \| null | フルチェイン名称。未設定または解決不能の場合は `null` |
+| `entries[].clear_lamp` | string \| null | クリアランプ名称。未設定または解決できない場合は `null` |
+| `entries[].combo_lamp` | string \| null | コンボランプ名称。未設定または解決できない場合は `null` |
+| `entries[].full_chain` | string \| null | フルチェイン名称。未設定または解決できない場合は `null` |
 | `entries[].updated_at` | string | 更新日時（ISO8601） |
 
 - **主なエラー**:
@@ -6523,7 +6431,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 
 ### GET `/v1/courses/:id`
 - **認証**: APIトークン必須
-- **概要**: 有効なコースマスタ単件を取得します。`tracks` と、各トラックの現在の候補 `candidates` を含みます。`tracks` が未設定の場合は `[]` です。
+- **概要**: 有効なコースマスタ1件を取得します。`tracks` と、各トラックの現在の候補 `candidates` を含みます。`tracks` が未設定の場合は `[]` です。
 - **主なエラー**:
   - 404 Not Found (`not_found`): コースが存在しない、または削除済み
 
@@ -6563,7 +6471,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 | `entries` | array | スコア履歴エントリの配列（先頭が現行ベスト、以降は新しい順） |
 | `entries[].score` | number | スコア（0〜3,030,000） |
 | `entries[].is_clear` | boolean | クリアしたかどうか |
-| `entries[].combo_lamp` | string \| null | コンボランプ名称。未設定または解決不能の場合は `null` |
+| `entries[].combo_lamp` | string \| null | コンボランプ名称。未設定または解決できない場合は `null` |
 | `entries[].updated_at` | string | 更新日時（ISO8601） |
 
 - **主なエラー**:
@@ -6674,7 +6582,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 chunirec互換APIはchunirec APIとの互換性を持つエンドポイントです。認証方法と、`public_only` トークンでの非公開ユーザーの扱いは`/v1`と同様です。  
 なお、楽曲IDにはChuniSupportのIDを使用します。chunirecの楽曲IDとは異なるため、他のchunirec互換APIから取得した楽曲IDを使用してください。
 
-メンテナンス中の遮断でも既存の互換エラー形式を維持し、文字列の `maintenance_mode` はレスポンス本文へ含めません。本文とヘッダーは「互換APIのメンテナンス応答」を参照してください。
+メンテナンス中の利用制限でも既存の互換エラー形式を維持し、文字列の `maintenance_mode` はレスポンス本文へ含めません。本文とヘッダーは「互換APIのメンテナンス応答」を参照してください。
 
 ### GET `/compat/chunirec/2.0/music/showall`
 - **認証**: APIトークン必須
@@ -6729,7 +6637,8 @@ chunirec互換APIはchunirec APIとの互換性を持つエンドポイントで
 | `data.*.is_const_unknown` | boolean | 定数が推定値の場合true |
 
 - **主なエラー**:
-  - 503 Service Unavailable: APIトークン未指定・無効、またはサーバー内部エラー（互換仕様により503へ変換）
+  - 403 Forbidden: APIトークン未指定・無効
+  - 503 Service Unavailable: サーバー内部エラー（互換仕様により503へ変換）
 
 ### GET `/compat/chunirec/2.0/music/show`
 - **認証**: APIトークン必須
@@ -6785,7 +6694,8 @@ chunirec互換APIはchunirec APIとの互換性を持つエンドポイントで
 
 - **主なエラー**:
   - 404 Not Found: 指定されたIDの楽曲が見つからない
-  - 503 Service Unavailable: クエリパラメータ`id`が未指定・形式不正、APIトークン未指定・無効、またはサーバー内部エラー（互換仕様により503へ変換）
+  - 403 Forbidden: APIトークン未指定・無効
+  - 503 Service Unavailable: クエリパラメータ`id`が未指定・形式不正、またはサーバー内部エラー（互換仕様により503へ変換）
 
 ### GET `/compat/chunirec/2.0/records/showall`
 - **認証**: APIトークン必須
@@ -6840,7 +6750,8 @@ chunirec互換APIはchunirec APIとの互換性を持つエンドポイントで
 - **主なエラー**:
   - 404 Not Found: ユーザーが見つからない（非公開ユーザー含む）
   - 429 Too Many Requests: レート制限超過、または重い参照処理の同時実行数の上限超過
-  - 503 Service Unavailable: APIトークン未指定・無効、またはサーバー内部エラー（互換仕様により503へ変換）
+  - 403 Forbidden: APIトークン未指定・無効
+  - 503 Service Unavailable: サーバー内部エラー（互換仕様により503へ変換）
 
 ### GET `/compat/chunirec/2.0/records/profile`
 - **認証**: APIトークン必須
@@ -6881,16 +6792,84 @@ chunirec互換APIはchunirec APIとの互換性を持つエンドポイントで
 
 - **主なエラー**:
   - 404 Not Found: ユーザーが見つからない（非公開ユーザーを含む）
-  - 503 Service Unavailable: APIトークン未指定・無効、またはサーバー内部エラー（互換仕様により503へ変換）
+  - 403 Forbidden: APIトークン未指定・無効
+  - 503 Service Unavailable: サーバー内部エラー（互換仕様により503へ変換）
 
 プレイヤー未連携ユーザーでは `200 OK` とJSONの `null` を返します。
 
+### GET `/compat/chunirec/2.0/records/rating_data`
+- **認証**: APIトークン必須
+- **概要**: 指定されたユーザーのレーティング枠をchunirec互換形式で取得します。枠は `GET /v1/users/:username/rating` と同じです。
+- **互換元との違い**: 現行の公式レーティングは「BEST枠30件＋新曲枠20件」のため、互換元のキーに `new`・`new_candidate` を追加しています。RECENT枠はないため、`recent` は既存クライアントでエラーが発生しないよう `value` を `null`、`entries` を `null` 10件で返します。
+- **クエリパラメータ**:
+  - `user_name` (string, optional): 取得対象のユーザー名。未指定の場合はAPIトークン所有者の枠を返します。
+- **レスポンス**: 200 OK
+
+```json
+{
+  "best": {
+    "value": 17.1234,
+    "entries": [
+      {
+        "id": "6a88218b1a936bd3",
+        "diff": "MAS",
+        "level": 14.5,
+        "title": "楽曲名",
+        "const": 14.7,
+        "score": 1008000,
+        "rating": 16.75,
+        "is_const_unknown": false,
+        "is_clear": true,
+        "is_fullcombo": true,
+        "is_alljustice": false,
+        "is_fullchain": false,
+        "genre": "POPS&ANIME",
+        "updated_at": "2026-10-03T12:04:05+0900",
+        "is_played": true
+      },
+      null
+    ]
+  },
+  "recent": { "value": null, "entries": [null, null, null, null, null, null, null, null, null, null] },
+  "best_candidate": { "entries": [] },
+  "best_candidate_sss": { "entries": [] },
+  "best_outside": { "entries": [] },
+  "new": { "value": 16.5, "entries": [null] },
+  "new_candidate": { "entries": [] }
+}
+```
+
+例の `entries` は省略しています。実際の `best.entries` は30件、`new.entries` は20件で、件数に満たない分は `null` で埋めます。
+
+| フィールド | 型 | 説明 |
+| ---------- | -- | ---- |
+| `best.value` | number\|null | BEST枠の平均RATING（プレイヤー未連携時は`null`） |
+| `best.entries` | array | BEST枠のレコード。常に30件で、足りない分は`null` |
+| `recent.value` | null | 常に`null`（現行の公式レーティングにRECENT枠はない） |
+| `recent.entries` | array | 常に`null` 10件 |
+| `best_candidate.entries` | array | BEST候補枠（SSS+を達成すればBEST枠の下限を上回る譜面）のレコード |
+| `best_candidate_sss.entries` | array | BEST候補枠のうち、スコアがSSS（1,007,500）未満で、SSSを達成したときの単曲RATINGがBEST枠の下限を上回るレコード（同値は含まない） |
+| `best_outside.entries` | array | `best_candidate.entries` と同じ内容（BEST候補枠はBEST枠外の譜面のため） |
+| `new.value` | number\|null | 新曲枠の平均RATING（プレイヤー未連携時は`null`） |
+| `new.entries` | array | 新曲枠のレコード。常に20件で、足りない分は`null` |
+| `new_candidate.entries` | array | 新曲候補枠のレコード |
+
+各レコードは `GET /compat/chunirec/2.0/records/showall` の `records[]` と同じ形式です。
+
+プレイヤー未連携ユーザーでは `200 OK` で、各 `value` は `null`、`best`・`new`・`recent` の `entries` は全件 `null`、候補枠は空配列を返します。
+
+- **主なエラー**:
+  - 404 Not Found: ユーザーが見つからない（非公開ユーザーを含む）
+  - 403 Forbidden: APIトークン未指定・無効
+  - 503 Service Unavailable: サーバー内部エラー（互換仕様により503へ変換）
 
 ---
 
 ### GET `/compat/chunirec/2.0/users/show`
 
-Deprecatedです。新規利用には `GET /compat/chunirec/2.0/records/profile` を使用してください。このエンドポイントは既存利用者向けに `rating`・`rating_max` を文字列で返します。それ以外のレスポンス項目とアクセス制御は `records/profile` と同じです。
+Deprecatedです。新規利用には `GET /compat/chunirec/2.0/records/profile` を使用してください。このエンドポイントは既存利用者向けに `rating`・`rating_max` を文字列で返します。それ以外のプロフィール項目とアクセス制御は `records/profile` と同じです。
+
+chunirec の `users/show` はアカウント情報を返すため、互換元のアカウント情報の項目（`user_name`・`lang`・`is_protected`・`user_description`・`default_region`）も追加で返します。ChuniSupport に対応するデータがない項目は `null` です。
 
 - **認証**: APIトークン必須
 - **概要**: 指定されたユーザーのプロフィールをchunirec互換形式で取得します。
@@ -6910,13 +6889,23 @@ Deprecatedです。新規利用には `GET /compat/chunirec/2.0/records/profile`
   "classemblem": "inf",
   "classemblem_base": null,
   "is_joined_team": null,
-  "updated_at": "2026-01-24T18:39:52+09:00"
+  "updated_at": "2026-01-24T18:39:52+09:00",
+  "user_name": "testuser",
+  "lang": null,
+  "is_protected": null,
+  "user_description": null,
+  "default_region": null
 }
 ```
 
 | フィールド | 型 | 説明 |
 | ---------- | -- | ---- |
 | `user_id` | number | 内部ユーザーIDを公開しないため常に `0` |
+| `user_name` | string | 対象のユーザー名 |
+| `lang` | null | 言語設定（ChuniSupportでは保持しないため常にnull） |
+| `is_protected` | null | 非公開設定（現在は常にnull） |
+| `user_description` | null | 自己紹介（ChuniSupportでは保持しないため常にnull） |
+| `default_region` | null | 既定のリージョン（ChuniSupportでは保持しないため常にnull） |
 | `player_name` | string | プレイヤー名 |
 | `title` | string\|null | 1番目の称号（スロット1） |
 | `title_rarity` | string\|null | 1番目の称号のレアリティ（normal, copper, silver, gold, platinum, rainbow等）。ChuniSupport内部では"platina"を"platinum"に変換 |
@@ -6930,7 +6919,8 @@ Deprecatedです。新規利用には `GET /compat/chunirec/2.0/records/profile`
 
 - **主なエラー**:
   - 404 Not Found: ユーザーが見つからない（非公開ユーザーを含む）
-  - 503 Service Unavailable: APIトークン未指定・無効、またはサーバー内部エラー（互換仕様により503へ変換）
+  - 403 Forbidden: APIトークン未指定・無効
+  - 503 Service Unavailable: サーバー内部エラー（互換仕様により503へ変換）
 
 プレイヤー未連携ユーザーでは `200 OK` とJSONの `null` を返します。
 
@@ -6940,7 +6930,7 @@ Deprecatedです。新規利用には `GET /compat/chunirec/2.0/records/profile`
 
 reiwa互換APIは外部ツールとの互換性を持つエンドポイントです。APIトークン認証を使用し、`Authorization: Bearer <token>` ヘッダーで送信してください。
 
-メンテナンス中の遮断でも既存の互換エラー形式を維持し、文字列の `maintenance_mode` はレスポンス本文へ含めません。本文とヘッダーは「互換APIのメンテナンス応答」を参照してください。
+メンテナンス中の利用制限でも既存の互換エラー形式を維持し、文字列の `maintenance_mode` はレスポンス本文へ含めません。本文とヘッダーは「互換APIのメンテナンス応答」を参照してください。
 
 ### GET `/compat/reiwa/1/chunirec_all.json`
 
@@ -7045,7 +7035,7 @@ WORLD'S END楽曲は楽曲識別子の昇順で並べます。
 ### GET `/compat/reiwa/1/chunithm_versions.json`
 
 - **認証**: APIトークン必須
-- **概要**: 読取時点で稼働開始済みのCHUNITHMバージョン一覧をreiwa互換形式で取得します。稼働開始は稼働日の日本時間7:00です（[日付の切り替わり](chunithm_specs/date_boundary.md)）。レスポンスの `release` は稼働日の日付であり、7:00という時刻ではありません。
+- **概要**: 取得時点で稼働開始済みのCHUNITHMバージョン一覧をreiwa互換形式で取得します。稼働開始は稼働日の日本時間7:00です（[日付の切り替わり](chunithm_specs/date_boundary.md)）。レスポンスの `release` は稼働日の日付であり、7:00という時刻ではありません。
 - **レスポンス**: 200 OK
 
 ```json
@@ -7068,7 +7058,7 @@ WORLD'S END楽曲は楽曲識別子の昇順で並べます。
 
 - **ソート順**: リリース日昇順
 - **主なエラー**:
-  - 503 Service Unavailable: APIトークン未指定・無効（互換仕様により503へ変換）
+  - 403 Forbidden: APIトークン未指定・無効
 
 ---
 
@@ -7118,7 +7108,8 @@ WORLD'S END楽曲は楽曲識別子の昇順で並べます。
 
 - **ソート順**: `idx` を数値として昇順 → 難易度順（BAS → ADV → EXP → MAS → ULT）
 - **主なエラー**:
-  - 503 Service Unavailable: APIトークン未指定・無効、またはサーバー内部エラー（互換仕様により503へ変換）
+  - 403 Forbidden: APIトークン未指定・無効
+  - 503 Service Unavailable: サーバー内部エラー（互換仕様により503へ変換）
 
 ---
 
@@ -7427,7 +7418,7 @@ interface SkippedRecord {
 - `POST /internal/me/chunirec-date-correction/preview` と `POST /internal/me/chunirec-date-correction/apply` は Firebase Bearer 認証が必要です。
 - 利用者本人のchunirec APIトークンで、国内版（`jp2`）の通常譜面とWORLD’S ENDを確認します。トークンはリクエスト本文に渡し、データベースには保存しません（キャッシュキーにもトークンのSHA-256ハッシュのみを使います）。
 - 利用者が自分で発行したトークンを使うため、取得した記録は本人のものとして扱い、本人確認はしません。
-- chunirecサーバーへの負荷集中を防ぐため、ChuniSupport側でリクエストを直列化（1秒間隔）し、全利用者合計で15分あたり60回までの自主上限を設けています。楽曲一覧は6時間、トークンごとの記録は最初の取得から15分間サーバーで使い回し、その間のプレビューのやり直しや確定ではchunirecを呼びません。自主上限に達した場合は、リセット時刻（最長15分）まで全利用者の呼び出しを止めます。chunirec側から429が返った場合は、そのリクエストにだけ429を返し、他の利用者の呼び出しは止めません。
+- chunirecサーバーへの負荷集中を防ぐため、ChuniSupport側でリクエストを直列化（1秒間隔）し、全利用者合計で15分あたり60回までの独自の上限を設けています。楽曲一覧は6時間、トークンごとの記録は最初の取得から15分間サーバーで再利用し、その間のプレビューのやり直しや確定ではchunirecを呼びません。独自の上限に達した場合は、リセット時刻（最長15分）まで全利用者の呼び出しを止めます。chunirec側から429が返った場合は、そのリクエストにだけ429を返し、他の利用者の呼び出しは止めません。
 - 1人で全体の枠を使い切れないよう、両操作は利用者ごとに15分あたり合計6回までです（超えると429）。同時実行は補正API専用の枠で、1利用者あたり2本、全体で2本までです（超えると429）。
 - 現行レコードとスコア履歴を秒単位で確認し、異なる譜面が10件以上集まった最古の秒を初回同期の候補とします。その秒にある行のうち、譜面と成績を照合でき、chunirecの記録更新日時がより古い行の日時だけを補正します。日時不明を表すUnix時刻0の行は除外します。初回同期が見つからない場合は補正せず、`initial_sync_at` が `null` のプレビューを返します。
 - 成績が一致しない譜面は補正しません。chunirecはクリアランプとFULL CHAINの段階を真偽値でしか持たないため、chunirecの記録からスコア履歴は作りません。
@@ -7447,5 +7438,5 @@ JSON本文に `token` とプレビューで返された `preview_id` を指定�
 | 400 | `bad_request` | `token` が空、256文字を超える、またはchunirec側で無効（401/403） |
 | 404 | `player_not_linked` | プレイヤーデータ未連携 |
 | 409 | `conflict` | 対象が変わったプレビュー、または適用対象がない |
-| 429 | `too_many_requests` | 利用者ごとの上限、全体の自主上限、またはchunirec APIの上限に達した。全体上限・chunirec APIの上限では `Retry-After` に再試行できるまでの秒数を返す |
+| 429 | `too_many_requests` | 利用者ごとの上限、全体の独自の上限、またはchunirec APIの上限に達した。全体上限・chunirec APIの上限では `Retry-After` に再試行できるまでの秒数を返す |
 | 502 | `internal_error` | chunirecとの通信に失敗した |

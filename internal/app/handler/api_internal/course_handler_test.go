@@ -56,7 +56,7 @@ func TestCourseHandler_Get_DisplayIDを渡してレスポンスへ含める(t *t
 	handler := NewCourseHandler(&courseUsecaseStub{get: func(_ context.Context, value string, includeDeleted bool) (*usecase.CourseOutput, error) {
 		assert.Equal(t, displayID, value)
 		assert.False(t, includeDeleted)
-		return &usecase.CourseOutput{ID: 42, DisplayID: displayID, Idx: "50020", Name: "通常コース", Class: "1"}, nil
+		return &usecase.CourseOutput{DisplayID: displayID, Idx: "50020", Name: "通常コース", Class: "1"}, nil
 	}})
 	e := echo.New()
 	req := httptest.NewRequest(http.MethodGet, "/internal/courses/"+displayID, nil)
@@ -128,6 +128,6 @@ func TestCourseHandler_GetCoursesUpdatedAt_コースが無い場合はnull(t *te
 	// Then
 	require.NoError(t, err)
 	assert.Equal(t, http.StatusOK, rec.Code)
-	// キーが存在して値が null であることを固定値で確かめる。{} やキー削除の退行を検出するため。
+	// キーが存在して値が null であることを固定値で確かめる。{} やキー削除のリグレッションを検出するため。
 	assert.JSONEq(t, `{"updated_at":null}`, rec.Body.String())
 }

@@ -93,7 +93,7 @@ func TestSongChangeChartConstant_確定済み譜面を定数不明に戻す(t *t
 	assert.True(t, song.IsMaxOPUnknown)
 }
 
-func TestSongChangeChartConstant_公式レベル帯外の定数を拒否する(t *testing.T) {
+func TestSongChangeChartConstant_公式レベル帯から外れたの定数を拒否する(t *testing.T) {
 	tests := []struct {
 		name    string
 		current float64

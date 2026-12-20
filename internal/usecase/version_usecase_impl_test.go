@@ -48,7 +48,7 @@ func (s *versionRepositoryStub) FindLatest(context.Context, repository.Executor)
 }
 
 // ExistsSongInRange は削除可否判定の検索範囲を記録します。
-// 下限へ対象版のReleasedAt、上限へnilを渡す契約を固定するため引数を捨てません。
+// 下限へ対象バージョンのReleasedAt、上限へnilを渡す契約を固定するため引数を捨てません。
 func (s *versionRepositoryStub) ExistsSongInRange(_ context.Context, _ repository.Executor, from time.Time, to *time.Time) (bool, error) {
 	s.rangeFrom = from
 	s.rangeTo = to
@@ -201,8 +201,8 @@ func TestVersionUsecase_Delete(t *testing.T) {
 		wantDelete int
 	}{
 		{name: "最新かつ曲なしは削除できる", id: 2, wantDelete: 2},
-		{name: "中間版は削除できない", id: 1, wantErr: ErrVersionNotLatest},
-		{name: "曲あり最新版は削除できない", id: 2, inUse: true, wantErr: ErrVersionInUse},
+		{name: "最新以外のバージョンは削除できない", id: 1, wantErr: ErrVersionNotLatest},
+		{name: "楽曲が紐づく最新バージョンは削除できない", id: 2, inUse: true, wantErr: ErrVersionInUse},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

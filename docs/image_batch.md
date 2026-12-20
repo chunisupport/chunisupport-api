@@ -28,6 +28,10 @@ go run ./cmd/image-batch --backfill-cache-control [--dry-run]
 
 1件の失敗で残りの処理は止めず、最後に失敗件数を表示して終了コード `1` で終了します。引数が不正な場合も終了コード `1` です。
 
+`--dry-run` と `--backfill-cache-control` 以外では、多重起動を防ぐため DB のアドバイザリロック（`chunisupport:image-batch`）を取得します。別のインスタンスが実行中の場合は何もせず終了コード `0` で終了します。
+
+SIGINT・SIGTERM を受け取ると新しい画像の処理を止め、実行中の処理の終了を待ってから、未処理分を失敗件数に含めて終了コード `1` で終了します。
+
 本番環境では、API と同じアーティファクトに同梱される `chunisupport-image-batch-linux-<arch>` を API のディレクトリで実行します。引数は `go run` の場合と同じです。
 
 ## アップロードするオブジェクト
@@ -52,7 +56,7 @@ go run ./cmd/image-batch --backfill-cache-control [--dry-run]
 | `IMAGE_BASE_URL` | `--backfill-cache-control` 以外で必須 | ジャケット画像の取得元ベースURL。末尾の `/` まで含めます |
 | `R2_ENDPOINT` | 必須 | R2 の S3 互換エンドポイントのホスト名。スキームは付けません（例: `<ACCOUNT_ID>.r2.cloudflarestorage.com`）。HTTPS で接続します |
 | `R2_BUCKET` | 必須 | アップロード先バケット名 |
-| `R2_PREFIX` | 任意 | オブジェクトキーの前置詞（例: `jackets/`）。未設定ならバケット直下です |
+| `R2_PREFIX` | 任意 | オブジェクトキーのプレフィックス（例: `jackets/`）。未設定ならバケット直下です |
 | `R2_ACCESS_KEY` | 必須 | 対象バケットへ書き込める認証情報の Access Key ID |
 | `R2_SECRET_KEY` | 必須 | 同じ認証情報の Secret Access Key |
 | `R2_CACHE_CONTROL` | 任意 | アップロード・付け直しに使う `Cache-Control`。改行などの制御文字を含む値はエラーです |

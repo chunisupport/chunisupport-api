@@ -1008,7 +1008,7 @@ func TestAddScheduledStartToSystemMaintenanceUp_開始予約日時を追加す�
 	assert.Contains(t, upSQL, "ALTER TABLE system_maintenance ADD COLUMN scheduled_start_at DATETIME(6) NULL AFTER comment")
 }
 
-func TestAddScheduledStartToSystemMaintenanceDown_予約を旧仕様の状態へ畳み込んでから列を削除する(t *testing.T) {
+func TestAddScheduledStartToSystemMaintenanceDown_予約を旧仕様の状態へ変換してから列を削除する(t *testing.T) {
 	// Given
 	downSQL := readNormalizedMigrationSQL(t, "000086_add_scheduled_start_to_system_maintenance.down.sql")
 	startedStatement := "UPDATE system_maintenance SET enabled = TRUE WHERE scheduled_start_at IS NOT NULL AND scheduled_start_at <= UTC_TIMESTAMP(6);"
