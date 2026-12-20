@@ -60,7 +60,6 @@ func routeRolePolicies() map[string]string {
 		"PUT /internal/me/comment":                                           "",
 		"PUT /internal/me/firebase-account":                                  "",
 		"DELETE /internal/me":                                                "",
-		"POST /internal/me/register-data":                                    "",
 		"DELETE /internal/me/player-data":                                    "",
 		"POST /internal/me/goals":                                            "",
 		"PUT /internal/me/goals/order":                                       "",

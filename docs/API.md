@@ -48,7 +48,6 @@
 
 - `/internal/auth/login`: **1分あたり10回/IP**
 - `/internal/auth/signup`: **1分あたり5回/IP**
-- `/internal/me/register-data`: **30秒あたり1回/ユーザー**
 - `/internal/me/data-transfer/*`: **1分あたり5回/ユーザー**
 - `PUT /internal/me/x-account`: **1分あたり10回/ユーザー**
 - `PUT /internal/me/comment`: **1分あたり10回/ユーザー**
@@ -82,8 +81,7 @@ JSONボディを受け取るエンドポイントは、原則として `BindStri
 
 例外:
 
-- `POST /internal/me/register-data`: 公式エクスポートJSONの前方互換のため、未知フィールドは無視し、フィールド名を警告ログに記録します。
-- `POST /internal/player-data/temp`: 受付時はJSONをデコードしないため、構文不正でも 201 を返します。デコードは `POST /internal/player-data/commit` の実行時に行い、未知フィールドは直接登録と同じく無視して警告ログに記録し、構文不正は 400 です。
+- `POST /internal/player-data/temp`: 受付時はJSONをデコードしないため、構文不正でも 201 を返します。デコードは `POST /internal/player-data/commit` の実行時に行い、公式エクスポートJSONの前方互換のため未知フィールドは無視してフィールド名を警告ログに記録し、構文不正は 400 です。
 - `POST /internal/me/data-transfer/validate` と `POST /internal/me/data-transfer/import`: 移行ファイル本体を受け取り、未知フィールドの拒否は専用コーデック側で行います。
 - `DELETE /internal/me/locked-songs/:id`: JSONボディではなく path / query をバインドします。
 
@@ -291,7 +289,6 @@ Content-Type: application/json
 | `/internal/me` | GET | Firebase Bearer | 自身のユーザー情報 |
 | `/internal/me/privacy` | PUT | Firebase Bearer | 非公開設定更新 |
 | `/internal/me` | DELETE | Firebase Bearer + X-Reauth-Token | アカウント物理削除 |
-| `/internal/me/register-data` | POST | Firebase Bearer | CHUNITHMプレイヤーデータ登録 |
 | `/internal/me/player-data/latest-update` | GET | Firebase Bearer | 自分の最新プレイヤーデータ登録結果を取得 |
 | `/internal/me/player-data/updates` | GET | Firebase Bearer | 自分の直近5件のプレイヤーデータ登録結果を取得 |
 | `/internal/me/player-data` | DELETE | Firebase Bearer | プレイヤー連携を解除し、プレイヤー関連レコードを削除 |
@@ -2246,86 +2243,222 @@ friend_played = both_played + friend_only_played
   - 404 Not Found (`chart_not_found`): 追加対象で `is_ultima=true` かつ ULTIMA譜面が存在しない
   - 500 Internal Server Error (`internal_error`): サーバー内部エラー
 
-### POST `/internal/me/register-data`
+### GET `/internal/me/player-data/latest-update`
 
-スコア差分、集計差分、件数の厳密な定義は [プレイヤーデータ登録時の差分仕様](./player_data_registration_diff_specification.md) を参照してください。
+認証済みユーザーに紐づくプレイヤーの最新データ登録結果を返します。
 
-- **認証**: Firebase Bearer 必須
-- **コンテンツタイプ**: 
-  - デフォルト（クエリパラメータなし）: `application/octet-stream` または `text/plain`（base64+gzip形式）
-  - `?format=json`: `application/json`（デバッグ用、通常は使用しない）
-- **レートリミット**: ユーザーIDベースで30秒に1回
-- **制限**: リクエストボディ最大5MiB（圧縮前のJSONデータに対して適用）。空ボディや余分なデータは 400。ファイルサイズ超過で 413。
-- **リクエストボディ**: 
-  - **デフォルト形式（推奨）**: JSONデータをgzip圧縮後、base64エンコードした文字列
-  - **デバッグ形式（`?format=json`）**: `PlayerDataPayload` 構造に準拠した生JSON。ブックマークレットが収集するプレイヤーデータと同じ形式です。
-  - **未知のフィールドの扱い**: 構造体に定義されていないフィールドは無視されます。将来の互換性のため、クライアント側で追加情報を含めることができます。未知のフィールドが含まれていた場合、サーバーログに警告が記録されますが、エラーにはなりません。
+- **認証**: Firebase Bearer必須
+- **成功レスポンス**: `200 OK`
+- **レスポンス形式**: `POST /internal/player-data/commit` の成功レスポンスから `skipped_records` を除き、保存形式の `schema_version` を追加したJSON
+- DBの数値ID（プレイヤーID・マスタID）は返さず、`profile.class_emblem` / `profile.class_emblem_base` / `profile.possession` は名称で返します。ポゼッションを記録していない古い登録結果は `"normal"` として返します
+- `counts` 内の各スキップ件数はそのまま含みます
+- 保存済みの結果がない場合は `204 No Content` を返します。既存プレイヤーが本機能の導入後にまだデータ登録していない場合などが該当します
 
-#### リクエスト形式
-
-##### デフォルト形式（base64+gzip）
-
-1. JSONデータをUTF-8でエンコード
-2. gzip圧縮（CompressionStream等）
-3. base64エンコード
-4. POSTリクエストのボディとして送信
-
-フロントエンド実装例（JavaScript）:
-```javascript
-// 1. JSONをUTF-8エンコード
-const encoder = new TextEncoder();
-const uint8Array = encoder.encode(JSON.stringify(data));
-
-// 2. gzip圧縮
-const compressionStream = new CompressionStream("gzip");
-const writer = compressionStream.writable.getWriter();
-writer.write(uint8Array);
-writer.close();
-
-// 3. 圧縮データを取得
-const reader = compressionStream.readable.getReader();
-const chunks = [];
-while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    chunks.push(value);
+```json
+{
+  "schema_version": 4,
+  "app_ver": "0.1.0",
+  "imported_at": "2026-07-16T12:00:00+09:00",
+  "profile": {},
+  "summary": {},
+  "metric_diffs": {},
+  "statistics": {},
+  "counts": {},
+  "changes": []
 }
-const totalLength = chunks.reduce((acc, chunk) => acc + chunk.length, 0);
-const compressedData = new Uint8Array(totalLength);
-let offset = 0;
-for (const chunk of chunks) {
-    compressedData.set(chunk, offset);
-    offset += chunk.length;
-}
+```
 
-// 4. base64エンコード
-let binary = "";
-for (const byte of compressedData) {
-    binary += String.fromCharCode(byte);
-}
-const base64Data = btoa(binary);
+schema version 1の保存済み結果も取得できますが、`metric_diffs` は含まれません。schema version 2には `rating` と `overpower_value` の差分だけが含まれ、`overpower_percent` はschema version 3から追加されます。
 
-// 5. POST
-fetch('/internal/me/register-data', {
-    method: 'POST',
-    headers: {
-        Authorization: `Bearer ${firebaseIdToken}`
+`record_statistics` の `fch_platinum` / `fch_rainbow` / `hard` / `brave` / `absolute` / `catastrophy` はschema version 4から保存されます。schema version 3以前の結果には、これらの項目は含まれません。
+
+- **主なエラー**:
+  - 401 Unauthorized (`missing_token` / `invalid_token`): Bearerトークン未指定または無効
+  - 404 Not Found (`player_not_linked`): プレイヤー未連携
+
+---
+
+### GET `/internal/me/player-data/updates`
+
+認証済みユーザーに紐づくプレイヤーの保存済みデータ登録結果を、収集日時の新しい順に最大5件返します。配列内の各要素は `GET /internal/me/player-data/latest-update` と同じ形式です。最新結果は先頭に含まれます。同じ収集日時・本文の再登録は世代を増やしません。保存済み結果がない場合は `200 OK` と空配列 `[]` を返します。プレイヤー未連携の場合は `404 player_not_linked` を返します。
+
+---
+
+## `/internal/player-data` グループ
+
+### GET `/internal/player-data/missing-notes-charts`
+
+有効な楽曲（削除済み除く）の通常譜面および WORLD'S END 譜面のうち、`notes` が未設定（`NULL`）または `0` の譜面を、ジャケットIDと難易度の組で返します。ジャケットIDが未設定の楽曲は対象外です。
+
+ブックマークレットがプレイ履歴の詳細取得対象を絞り込む用途を想定しています。通常はプロセス内の共有楽曲カタログから返すため、DB へは問い合わせません。
+
+- **認証**: 不要
+- **レート制限**: 60 req/IP/min（内部API公開参照系の匿名IP枠と共有）
+- **CORS**:
+  - `https://new.chunithm-net.com` からの `GET` / `OPTIONS` を許可します。
+  - それ以外の許可オリジンは通常どおり `cors.allow_origins` に従います。
+- **レスポンスヘッダー**: `Cache-Control: no-store`
+
+#### レスポンス（200 OK）
+
+```json
+{
+  "charts": [
+    {
+      "jacket_img_id": "abc123def456",
+      "difficulty": "MASTER"
     },
-    body: base64Data,
-});
+    {
+      "jacket_img_id": "999888777666",
+      "difficulty": "WORLDSEND"
+    }
+  ]
+}
 ```
 
-##### デバッグ形式（?format=json）
+| フィールド | 型 | 説明 |
+| ---------- | -- | ---- |
+| `charts` | array | ノーツ数が未設定または0の譜面の一覧。対象がない場合は空配列 `[]` |
+| `charts[].jacket_img_id` | string | 楽曲のジャケットID（`songs.jacket`） |
+| `charts[].difficulty` | string | 難易度（大文字統一：`BASIC` / `ADVANCED` / `EXPERT` / `MASTER` / `ULTIMA` / `WORLDSEND`） |
 
-クエリパラメータ `?format=json` を付与し、JSONを直接送信します。
-この形式は開発・デバッグ目的でのみ使用してください。
+#### 主なエラー
 
-```bash
-curl -X POST \
-  'http://localhost:8080/internal/me/register-data?format=json' \
-  -H 'Content-Type: application/json' \
-  -d '{ "app_ver": "0.0.1a", ... }'
+- `429 Too Many Requests` (`too_many_requests`): レート制限超過
+- `503 Service Unavailable` (`maintenance_mode`): メンテナンス中
+
+---
+
+### POST `/internal/player-data/temp`
+
+プレイヤーデータ（gzip圧縮JSON）を一時保存します。保存データは5分で失効します。
+
+このエンドポイントの一時保存先はDBではなく、APIプロセス内のインメモリ領域です。したがって、APIプロセスの再起動後や複数インスタンス構成では、発行済み `uploadToken` が引き継がれない場合があります。
+また、有効期限切れデータの判定とメモリ回収は、この一時保存機能へのアクセス時にまとめて行う遅延クリーンアップ方式です。TTL経過直後に即座にメモリから削除されるわけではありませんが、次回アクセス時には期限切れとして扱われます。
+
+- **認証**: 不要
+- **レート制限**: 30 req/IP/min
+- **CORS**:
+  - `https://new.chunithm-net.com` からの `POST` / `OPTIONS` を許可します。
+  - それ以外の許可オリジンは通常どおり `cors.allow_origins` に従います。
+- **ヘッダー**:
+  - `Content-Encoding: gzip`
+  - `Content-Type: application/json`
+- **制限**:
+  - gzip後サイズ: 500KiB以下
+  - 解凍後JSONサイズ: 5MiB以下
+  - 同時保持件数: 1送信元あたり最大3件（IPv4はアドレス単位、IPv6は `/64` 単位）
+  - 同時保持量: 1送信元あたり最大 約1.5MB（gzip後サイズの上限 × 3件）
+  - 全体の保持量: gzip後サイズの合計で `temp_data.max_total_mb`（既定 64MB）まで
+- **検証内容**:
+  - この時点では `Content-Encoding: gzip`、`Content-Type: application/json`、gzip展開の可否、およびサイズ制限のみを検証します。
+  - 受信したgzip本文をそのまま保持し、`PlayerDataPayload` へのデコードや妥当性検証は行いません。
+  - そのため、JSON構文が壊れている本文や、`PlayerDataPayload` として解釈できない本文でも一時保存される場合があります。
+  - 厳密な検証および実際の登録処理は `/internal/player-data/commit` 実行時に初めて行われます。
+  - 認証状態は判定に使いません。認証済みブラウザから呼び出した場合でも、未認証と同じ扱いで受け付けます。
+
+#### レスポンス（201 Created）
+
+```json
+{
+  "uploadToken": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
+  "expiresAt": "2026-04-08T12:34:56Z"
+}
 ```
+
+#### 主なエラー
+
+- `400 Bad Request`: gzip不正 / `Content-Encoding` 不正 / `Content-Type` 不正
+- `413 Payload Too Large`: サイズ上限超過
+- `409 Conflict`: 1送信元あたり保持件数上限超過
+- `429 Too Many Requests`: レート超過
+- `503 Service Unavailable`: 一時データ総量上限超過
+
+### POST `/internal/player-data/commit`
+
+一時保存済みデータを、認証済みユーザーに紐づけて確定保存します。
+
+このエンドポイントでは、保存済み本文を `PlayerDataPayload` として解釈し、後述の登録処理を実行します。スコア差分、集計差分、件数の厳密な定義は [プレイヤーデータ登録時の差分仕様](./player_data_registration_diff_specification.md) を参照してください。一時データは登録処理の間 `uploadToken` 単位で処理中として予約され、登録に成功した時点で削除されます。登録処理がエラーになった場合は予約が解除されるため、有効期限内であれば同じ `uploadToken` で再試行できます。
+
+第三者が一時保存したデータの `uploadToken` を開かせて、利用者のデータを上書きさせる攻撃を防ぐため、一時保存時と確定時の送信元を比べます。送信元はレートリミットと同じく、IPv4はアドレス単位、IPv6は `/64` 単位で比べます。送信元が異なり `confirmed` が `true` でない場合は登録せず、一時データに含まれる公式プロフィールを添えて `409 confirmation_required` を返します。このとき予約は解除され、一時データは残るため、利用者が自分のデータだと確認したあと、有効期限内であれば同じ `uploadToken` に `confirmed: true` を付けて確定できます。
+
+- **認証**: 必須（Firebase Bearer）
+- **レート制限**: 30秒あたり1回/ユーザー（`409 confirmation_required` は数えません）。確認要求も含めた試行は30秒あたり10回/ユーザーまで
+- **リクエスト**:
+
+```json
+{
+  "uploadToken": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
+  "confirmed": false
+}
+```
+
+| フィールド | 型 | 必須 | 説明 |
+| --- | --- | --- | --- |
+| `uploadToken` | string | ○ | `POST /internal/player-data/temp` が返した UUID v4 |
+| `confirmed` | boolean | - | 利用者が本人確認の画面で、自分のデータとして登録すると確認した場合に `true`。省略時は `false` |
+
+#### レスポンス（200 OK）
+
+登録結果の `PlayerDataResult` を返します（形式は後述のレスポンス例・レスポンススキーマを参照）。保存前状態との差分がある場合は `changes` も含まれます。
+
+#### レスポンス（409 Conflict / `confirmation_required`）
+
+一時保存時と送信元が異なり、`confirmed` が `true` でない場合に返します。通常のエラー形式の `error` に加え、利用者が CHUNITHM-NET の表示と見比べられるよう、一時データに含まれる公式値を `profile` に返します。
+
+```json
+{
+  "error": {
+    "status": 409,
+    "code": "confirmation_required"
+  },
+  "profile": {
+    "name": "PLAYER",
+    "level": 120,
+    "rating": 17.25,
+    "overpower_value": 1234.56,
+    "overpower_percent": 12.34,
+    "class_emblem": "5",
+    "class_emblem_base": "4",
+    "possession": "rainbow",
+    "team_name": "TEAM",
+    "honors": [
+      { "slot": 1, "name": "称号", "type_name": "normal", "image_url": "" }
+    ],
+    "last_played": "2026/12/01 12:34"
+  }
+}
+```
+
+| フィールド | 型 | 説明 |
+| --- | --- | --- |
+| `name` | string | プレイヤー名 |
+| `level` | integer | プレイヤーレベル |
+| `rating` | number \| null | 公式のプレイヤーレーティング |
+| `overpower_value` | number \| null | 公式の OVER POWER 値 |
+| `overpower_percent` | number \| null | 公式の OVER POWER 割合（%） |
+| `class_emblem` | string \| null | クラスエンブレム名。登録時と同じ正規化でマスタに解決できない場合は `null` |
+| `class_emblem_base` | string \| null | クラスエンブレムベース名。解決できない場合は `null` |
+| `possession` | string | ポゼッション名。解決できない場合は登録時と同じく `normal` |
+| `team_name` | string \| null | チーム名。前後の空白を除いて空なら `null` |
+| `honors` | array | 登録時に保存対象となる称号のスロット順の配列。「お気に入りからランダム」、マスタにない称号種別、画像のないSP称号は含めません。形式は `PlayerDTO.honors` と同じで、`image_url` はSP称号のみ設定し、それ以外は空文字です |
+| `last_played` | string \| null | CHUNITHM-NET に表示された最終プレイ日時の文字列。前後の空白を除いて空なら `null` |
+
+#### 主なエラー
+
+- `401 Unauthorized`: 未認証
+- `400 Bad Request`: 保存済み本文がJSONとして解釈できない（再送しても結果が変わらないため、この時点で一時データは削除されます）
+- `404 Not Found`: token期限切れ / 存在しない（登録成功後、または本文を解釈できず削除された後のtokenを含む）
+- `409 Conflict`: 同じ `uploadToken` の確定処理が実行中（`conflict`）、本人確認が必要（`confirmation_required`、上記参照）、または `research_player_id` が記録済みのCHUNITHMアカウントと一致しない（`player_account_mismatch`。一時データは残るが、同じ本文では再試行しても拒否される）
+- `422 Unprocessable Entity`: `uploadToken` の形式不正、プレイヤー名・日時形式・スコア整合性など `PlayerDataPayload` のバリデーション不正
+- `500 Internal Server Error`: DB保存失敗などの想定外エラー（有効期限内であれば同じ `uploadToken` で再試行できる）
+
+#### バリデーションの補足
+
+- `uploadToken` は UUID v4 を要求します。
+- 一時保存時点では厳密な妥当性検証を行わないため、`commit` 時に初めて不正データとして拒否されることがあります。
+- 一時保存時点では JSON デコードすら行わないため、構文破損や型不一致も `commit` 時まで遅延します。
+- `app_ver` は検証せず、未指定・任意文字列を許容します。プレイヤー名・日時形式を含むプレイヤーデータの入力不正は `422` として扱われます。
 
 #### プレイヤーレーティング再計算の仕様
 
@@ -2368,9 +2501,9 @@ curl -X POST \
 - `official_player_rating` は入力データの `rating` フィールドから設定され、`calculated_player_rating` とは独立して保存されます
 - `calculated_player_rating`、`best_average_rating`、`new_average_rating` は単曲レーティングを集計し、小数点以下4桁で切り捨てて保存されます
 
-- **コンテンツタイプ**: `application/json`
-
 #### リクエストボディ例
+
+`POST /internal/player-data/temp` で一時保存する本文（`PlayerDataPayload`）の例です。
 
 ```json
 {
@@ -2503,7 +2636,7 @@ curl -X POST \
 - プレイヤーにハッシュが記録されていなければ（新規プレイヤーを含む）、そのハッシュを記録して登録します
 - 記録済みのハッシュと一致すれば登録します。一致しない場合は `409 player_account_mismatch` を返し、登録全体をロールバックします。この場合は譜面定数調査サイトへも送信しません。記録済みのハッシュを置き換えるオプションはありません
 - `research_player_id` がない、または形式が違う場合は照合せず、記録済みのハッシュもそのまま維持します（古いブックマークレットとの互換のため）
-- `POST /internal/player-data/commit` と `POST /internal/me/register-data` のどちらの登録でも照合します。記録したハッシュはユーザーデータ移行の対象外です
+- 記録したハッシュはユーザーデータ移行の対象外です
 
 #### 所属チーム
 
@@ -2524,7 +2657,7 @@ curl -X POST \
 - 同じ譜面（公式IDと難易度）が複数ある場合は、登録と同じくスコアが範囲外の要素を除いたうえで最後の要素だけを使います（最後の要素が枠外なら送りません）
 - 枠の要素のスコアが `0`〜`1010000` の範囲外で同じ譜面に範囲内の要素がない場合、または枠の譜面の `order` がない・`1`〜枠の上限（ベスト枠30、新曲枠20、各候補枠10）の範囲外・同じ枠内で重複している場合は、その登録の送信をすべて取りやめます
 - 送信は登録の確定後にバックグラウンドで行い、レスポンスは送信の完了を待たずに返します。送信の失敗やタイムアウト（60秒）、調査サイト側で計算を適用できなかった場合はログに残すだけで、登録結果とレスポンスは変わりません。クライアントが切断しても送信は打ち切りません。サーバー停止時に送信中だったデータは送られません
-- `POST /internal/player-data/commit` と `POST /internal/me/register-data` のどちらの登録でも送ります。同じ内容の再登録でも毎回送ります
+- 同じ内容の再登録でも毎回送ります
 
 **スコアエントリスキーマ (`scores.standard` / `scores.worldsend` の各要素)**:
 
@@ -2724,233 +2857,6 @@ curl -X POST \
 | `after` | object | 登録後状態 |
 
 通常譜面とWORLD'S ENDの`before` / `after` は常に `score`, `clear_lamp`, `combo_lamp`, `full_chain` を含みます。コースではこれに`is_clear`を追加し、`course_class`でクラスを返します。ランプ名はマスタの `Name` を返し、`none`相当・未設定は`null`です。`slot` / `order`は保存されますが、差分判定および`changes`には含めません。同一payload内で同じ対象キーが複数回現れた場合は、最後の1件を保存・差分表示の対象にします。`changes`は`idx`を数値として昇順に並べ、同一`idx`の場合は`record_type`、`diff`（`BASIC`→`ADVANCED`→`EXPERT`→`MASTER`→`ULTIMA`→`WE`、定義外の値は末尾に文字列昇順）の順で並びます。`idx`を数値として解釈できない値は末尾に並びます。`counts.*_actually_changed`は実際に変化した全件数で、`changes`はレスポンスサイズ抑制のため最大100件です。
-
-- **主なエラー**:
-  - 400 Bad Request (`bad_request` / `resource_not_found`): JSON構文不正・楽曲マスタ未登録など
-  - 401 Unauthorized (`missing_token` / `invalid_token`): Bearerトークン未指定または無効
-  - 409 Conflict (`conflict`): 別ユーザーのプレイヤーデータと競合
-  - 409 Conflict (`player_account_mismatch`): `research_player_id` が記録済みのCHUNITHMアカウントと一致しない（[CHUNITHMアカウントの切り替え検知](#chunithmアカウントの切り替え検知)）
-  - 413 Request Entity Too Large (`payload_too_large`): ボディサイズ5MiB超過
-  - 422 Unprocessable Entity (`validation_failed`): バリデーションエラー（スコア範囲外など）
-
----
-
-### GET `/internal/me/player-data/latest-update`
-
-認証済みユーザーに紐づくプレイヤーの最新データ登録結果を返します。
-
-- **認証**: Firebase Bearer必須
-- **成功レスポンス**: `200 OK`
-- **レスポンス形式**: `POST /internal/me/register-data` の成功レスポンスから `skipped_records` を除き、保存形式の `schema_version` を追加したJSON
-- DBの数値ID（プレイヤーID・マスタID）は返さず、`profile.class_emblem` / `profile.class_emblem_base` / `profile.possession` は名称で返します。ポゼッションを記録していない古い登録結果は `"normal"` として返します
-- `counts` 内の各スキップ件数はそのまま含みます
-- 保存済みの結果がない場合は `204 No Content` を返します。既存プレイヤーが本機能の導入後にまだデータ登録していない場合などが該当します
-
-```json
-{
-  "schema_version": 4,
-  "app_ver": "0.1.0",
-  "imported_at": "2026-07-16T12:00:00+09:00",
-  "profile": {},
-  "summary": {},
-  "metric_diffs": {},
-  "statistics": {},
-  "counts": {},
-  "changes": []
-}
-```
-
-schema version 1の保存済み結果も取得できますが、`metric_diffs` は含まれません。schema version 2には `rating` と `overpower_value` の差分だけが含まれ、`overpower_percent` はschema version 3から追加されます。
-
-`record_statistics` の `fch_platinum` / `fch_rainbow` / `hard` / `brave` / `absolute` / `catastrophy` はschema version 4から保存されます。schema version 3以前の結果には、これらの項目は含まれません。
-
-- **主なエラー**:
-  - 401 Unauthorized (`missing_token` / `invalid_token`): Bearerトークン未指定または無効
-  - 404 Not Found (`player_not_linked`): プレイヤー未連携
-
----
-
-### GET `/internal/me/player-data/updates`
-
-認証済みユーザーに紐づくプレイヤーの保存済みデータ登録結果を、収集日時の新しい順に最大5件返します。配列内の各要素は `GET /internal/me/player-data/latest-update` と同じ形式です。最新結果は先頭に含まれます。同じ収集日時・本文の再登録は世代を増やしません。保存済み結果がない場合は `200 OK` と空配列 `[]` を返します。プレイヤー未連携の場合は `404 player_not_linked` を返します。
-
----
-
-## `/internal/player-data` グループ
-
-### GET `/internal/player-data/missing-notes-charts`
-
-有効な楽曲（削除済み除く）の通常譜面および WORLD'S END 譜面のうち、`notes` が未設定（`NULL`）または `0` の譜面を、ジャケットIDと難易度の組で返します。ジャケットIDが未設定の楽曲は対象外です。
-
-ブックマークレットがプレイ履歴の詳細取得対象を絞り込む用途を想定しています。通常はプロセス内の共有楽曲カタログから返すため、DB へは問い合わせません。
-
-- **認証**: 不要
-- **レート制限**: 60 req/IP/min（内部API公開参照系の匿名IP枠と共有）
-- **CORS**:
-  - `https://new.chunithm-net.com` からの `GET` / `OPTIONS` を許可します。
-  - それ以外の許可オリジンは通常どおり `cors.allow_origins` に従います。
-- **レスポンスヘッダー**: `Cache-Control: no-store`
-
-#### レスポンス（200 OK）
-
-```json
-{
-  "charts": [
-    {
-      "jacket_img_id": "abc123def456",
-      "difficulty": "MASTER"
-    },
-    {
-      "jacket_img_id": "999888777666",
-      "difficulty": "WORLDSEND"
-    }
-  ]
-}
-```
-
-| フィールド | 型 | 説明 |
-| ---------- | -- | ---- |
-| `charts` | array | ノーツ数が未設定または0の譜面の一覧。対象がない場合は空配列 `[]` |
-| `charts[].jacket_img_id` | string | 楽曲のジャケットID（`songs.jacket`） |
-| `charts[].difficulty` | string | 難易度（大文字統一：`BASIC` / `ADVANCED` / `EXPERT` / `MASTER` / `ULTIMA` / `WORLDSEND`） |
-
-#### 主なエラー
-
-- `429 Too Many Requests` (`too_many_requests`): レート制限超過
-- `503 Service Unavailable` (`maintenance_mode`): メンテナンス中
-
----
-
-### POST `/internal/player-data/temp`
-
-プレイヤーデータ（gzip圧縮JSON）を一時保存します。保存データは5分で失効します。
-
-このエンドポイントの一時保存先はDBではなく、APIプロセス内のインメモリ領域です。したがって、APIプロセスの再起動後や複数インスタンス構成では、発行済み `uploadToken` が引き継がれない場合があります。
-また、有効期限切れデータの判定とメモリ回収は、この一時保存機能へのアクセス時にまとめて行う遅延クリーンアップ方式です。TTL経過直後に即座にメモリから削除されるわけではありませんが、次回アクセス時には期限切れとして扱われます。
-
-- **認証**: 不要
-- **レート制限**: 30 req/IP/min
-- **CORS**:
-  - `https://new.chunithm-net.com` からの `POST` / `OPTIONS` を許可します。
-  - それ以外の許可オリジンは通常どおり `cors.allow_origins` に従います。
-- **ヘッダー**:
-  - `Content-Encoding: gzip`
-  - `Content-Type: application/json`
-- **制限**:
-  - gzip後サイズ: 500KiB以下
-  - 解凍後JSONサイズ: 5MiB以下
-  - 同時保持件数: 1送信元あたり最大3件（IPv4はアドレス単位、IPv6は `/64` 単位）
-  - 同時保持量: 1送信元あたり最大 約1.5MB（gzip後サイズの上限 × 3件）
-  - 全体の保持量: gzip後サイズの合計で `temp_data.max_total_mb`（既定 64MB）まで
-- **検証内容**:
-  - この時点では `Content-Encoding: gzip`、`Content-Type: application/json`、gzip展開の可否、およびサイズ制限のみを検証します。
-  - 受信したgzip本文をそのまま保持し、`PlayerDataPayload` へのデコードや妥当性検証は行いません。
-  - そのため、JSON構文が壊れている本文や、`PlayerDataPayload` として解釈できない本文でも一時保存される場合があります。
-  - 厳密な検証および実際の登録処理は `/internal/player-data/commit` 実行時に初めて行われます。
-  - 認証状態は判定に使いません。認証済みブラウザから呼び出した場合でも、未認証と同じ扱いで受け付けます。
-
-#### レスポンス（201 Created）
-
-```json
-{
-  "uploadToken": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
-  "expiresAt": "2026-04-08T12:34:56Z"
-}
-```
-
-#### 主なエラー
-
-- `400 Bad Request`: gzip不正 / `Content-Encoding` 不正 / `Content-Type` 不正
-- `413 Payload Too Large`: サイズ上限超過
-- `409 Conflict`: 1送信元あたり保持件数上限超過
-- `429 Too Many Requests`: レート超過
-- `503 Service Unavailable`: 一時データ総量上限超過
-
-### POST `/internal/player-data/commit`
-
-一時保存済みデータを、認証済みユーザーに紐づけて確定保存します。
-
-このエンドポイントでは、保存済み本文を `PlayerDataPayload` として解釈し、通常の `/internal/me/register-data` と同じ登録処理を実行します。一時データは登録処理の間 `uploadToken` 単位で処理中として予約され、登録に成功した時点で削除されます。登録処理がエラーになった場合は予約が解除されるため、有効期限内であれば同じ `uploadToken` で再試行できます。
-
-第三者が一時保存したデータの `uploadToken` を開かせて、利用者のデータを上書きさせる攻撃を防ぐため、一時保存時と確定時の送信元を比べます。送信元はレートリミットと同じく、IPv4はアドレス単位、IPv6は `/64` 単位で比べます。送信元が異なり `confirmed` が `true` でない場合は登録せず、一時データに含まれる公式プロフィールを添えて `409 confirmation_required` を返します。このとき予約は解除され、一時データは残るため、利用者が自分のデータだと確認したあと、有効期限内であれば同じ `uploadToken` に `confirmed: true` を付けて確定できます。
-
-- **認証**: 必須（Firebase Bearer）
-- **レート制限**: 30秒あたり1回/ユーザー（`409 confirmation_required` は数えません）。確認要求も含めた試行は30秒あたり10回/ユーザーまで
-- **リクエスト**:
-
-```json
-{
-  "uploadToken": "xxxxxxxx-xxxx-xxxx-xxxx-xxxxxxxxxxxx",
-  "confirmed": false
-}
-```
-
-| フィールド | 型 | 必須 | 説明 |
-| --- | --- | --- | --- |
-| `uploadToken` | string | ○ | `POST /internal/player-data/temp` が返した UUID v4 |
-| `confirmed` | boolean | - | 利用者が本人確認の画面で、自分のデータとして登録すると確認した場合に `true`。省略時は `false` |
-
-#### レスポンス（200 OK）
-
-`/internal/me/register-data` と同じ `PlayerDataResult` を返します。保存前状態との差分がある場合は `changes` も含まれます。
-
-#### レスポンス（409 Conflict / `confirmation_required`）
-
-一時保存時と送信元が異なり、`confirmed` が `true` でない場合に返します。通常のエラー形式の `error` に加え、利用者が CHUNITHM-NET の表示と見比べられるよう、一時データに含まれる公式値を `profile` に返します。
-
-```json
-{
-  "error": {
-    "status": 409,
-    "code": "confirmation_required"
-  },
-  "profile": {
-    "name": "PLAYER",
-    "level": 120,
-    "rating": 17.25,
-    "overpower_value": 1234.56,
-    "overpower_percent": 12.34,
-    "class_emblem": "5",
-    "class_emblem_base": "4",
-    "possession": "rainbow",
-    "team_name": "TEAM",
-    "honors": [
-      { "slot": 1, "name": "称号", "type_name": "normal", "image_url": "" }
-    ],
-    "last_played": "2026/12/01 12:34"
-  }
-}
-```
-
-| フィールド | 型 | 説明 |
-| --- | --- | --- |
-| `name` | string | プレイヤー名 |
-| `level` | integer | プレイヤーレベル |
-| `rating` | number \| null | 公式のプレイヤーレーティング |
-| `overpower_value` | number \| null | 公式の OVER POWER 値 |
-| `overpower_percent` | number \| null | 公式の OVER POWER 割合（%） |
-| `class_emblem` | string \| null | クラスエンブレム名。登録時と同じ正規化でマスタに解決できない場合は `null` |
-| `class_emblem_base` | string \| null | クラスエンブレムベース名。解決できない場合は `null` |
-| `possession` | string | ポゼッション名。解決できない場合は登録時と同じく `normal` |
-| `team_name` | string \| null | チーム名。前後の空白を除いて空なら `null` |
-| `honors` | array | 登録時に保存対象となる称号のスロット順の配列。「お気に入りからランダム」、マスタにない称号種別、画像のないSP称号は含めません。形式は `PlayerDTO.honors` と同じで、`image_url` はSP称号のみ設定し、それ以外は空文字です |
-| `last_played` | string \| null | CHUNITHM-NET に表示された最終プレイ日時の文字列。前後の空白を除いて空なら `null` |
-
-#### 主なエラー
-
-- `401 Unauthorized`: 未認証
-- `400 Bad Request`: 保存済み本文がJSONとして解釈できない（再送しても結果が変わらないため、この時点で一時データは削除されます）
-- `404 Not Found`: token期限切れ / 存在しない（登録成功後、または本文を解釈できず削除された後のtokenを含む）
-- `409 Conflict`: 同じ `uploadToken` の確定処理が実行中（`conflict`）、本人確認が必要（`confirmation_required`、上記参照）、または `research_player_id` が記録済みのCHUNITHMアカウントと一致しない（`player_account_mismatch`。一時データは残るが、同じ本文では再試行しても拒否される）
-- `422 Unprocessable Entity`: `uploadToken` の形式不正、プレイヤー名・日時形式・スコア整合性など `PlayerDataPayload` のバリデーション不正
-- `500 Internal Server Error`: DB保存失敗などの想定外エラー（有効期限内であれば同じ `uploadToken` で再試行できる）
-
-#### バリデーションの補足
-
-- `uploadToken` は UUID v4 を要求します。
-- 一時保存時点では厳密な妥当性検証を行わないため、`commit` 時に初めて不正データとして拒否されることがあります。
-- 一時保存時点では JSON デコードすら行わないため、構文破損や型不一致も `commit` 時まで遅延します。
-- `app_ver` は検証せず、未指定・任意文字列を許容します。プレイヤー名・日時形式を含むプレイヤーデータの入力不正は `422` として扱われます。
 
 ---
 

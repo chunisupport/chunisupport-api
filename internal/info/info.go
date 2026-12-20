@@ -198,8 +198,8 @@ const (
 	TempDataRateLimitWindow    = 1 * time.Minute
 	ExternalCORSAllowOrigin    = "https://new.chunithm-net.com"
 
-	// PlayerDataMaxBytes は直接登録と一時保存で共通の、プレイヤーデータJSON（展開後）の上限です。
-	// 経路によって受け付ける大きさが食い違わないよう、1か所で定めます。
+	// PlayerDataMaxBytes は一時保存の受付時と確定時で共通の、プレイヤーデータJSON（展開後）の上限です。
+	// 受付時と確定時で受け付ける大きさが食い違わないよう、1か所で定めます。
 	PlayerDataMaxBytes = 5 * 1024 * 1024
 
 	// セキュリティヘッダー
