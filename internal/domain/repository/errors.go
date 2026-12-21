@@ -42,6 +42,9 @@ var (
 	// ErrAppAnnouncementNotFound はお知らせが見つからなかった場合に返されるエラーです。
 	ErrAppAnnouncementNotFound = errors.New("app announcement not found")
 
+	// ErrSongReportNotFound は未処理の報告が見つからなかった場合に返されるエラーです。
+	ErrSongReportNotFound = errors.New("song report not found")
+
 	// ErrVersionNotFound はバージョンが見つからなかった場合に返されるエラーです。
 	ErrVersionNotFound = errors.New("version not found")
 

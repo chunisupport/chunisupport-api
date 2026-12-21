@@ -15,6 +15,8 @@ var (
 	ErrVersionInUse                 = errors.New("version in use")
 	// ErrInvalidAppAnnouncementInput は管理画面から登録するお知らせの内容が不正な場合に返します。
 	ErrInvalidAppAnnouncementInput = errors.New("invalid app announcement input")
+	// ErrInvalidSongReportInput は楽曲・譜面データの報告の内容が不正な場合に返します。
+	ErrInvalidSongReportInput = errors.New("invalid song report input")
 
 	ErrAdminRequired = errors.New("admin permission required")
 	// ErrInvalidUserListPage はユーザー一覧の page から計算する OFFSET が int に収まらない場合に返します。

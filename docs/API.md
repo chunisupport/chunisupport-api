@@ -50,6 +50,7 @@
 - `/internal/auth/signup`: **1分あたり5回/IP**
 - `PUT /internal/me/x-account`: **1分あたり10回/ユーザー**
 - `PUT /internal/me/comment`: **1分あたり10回/ユーザー**
+- `POST /internal/songs/:id/reports`、`POST /internal/worldsend-songs/:id/reports`: **2つのエンドポイント合計で1分あたり10回/ユーザー**
 - `/internal/player-data/missing-notes-charts`: **1分あたり60回/IP**（認証不要のため常にIP単位。公開参照系の匿名IP枠と共有）
 - `/internal/player-data/temp`: **1分あたり30回/IP**
 - `/internal/player-data/commit`: **30秒あたり1回/ユーザー**（本人確認を求める `409 confirmation_required` は数えません）。確認要求も含めた試行回数は **30秒あたり10回/ユーザー** までです
@@ -363,12 +364,14 @@ Content-Type: application/json
 | `/internal/songs/:id` | DELETE | Firebase Bearer (ADMIN+) | 楽曲の論理削除 |
 | `/internal/songs/:id/charts/ULTIMA` | DELETE | Firebase Bearer (ADMIN+) | ULTIMA 譜面の物理削除 |
 | `/internal/songs/:id/restore` | POST | Firebase Bearer (EDITOR+) | 楽曲の復活 |
+| `/internal/songs/:id/reports` | POST | Firebase Bearer | 楽曲・譜面データの誤りや不足を報告 |
 | `/internal/worldsend-songs` | GET | Firebase Bearer (任意) | WORLD'S END楽曲一覧取得 |
 | `/internal/worldsend-songs/:id` | GET | Firebase Bearer (任意) | WORLD'S END楽曲詳細取得 |
 | `/internal/worldsend-songs` | POST | Firebase Bearer (ADMIN+) | WORLD'S END楽曲の新規追加 |
 | `/internal/worldsend-songs` | PUT | Firebase Bearer (EDITOR+) | WORLD'S END楽曲情報と譜面情報の一括更新 |
 | `/internal/worldsend-songs/:id` | DELETE | Firebase Bearer (ADMIN+) | WORLD'S END楽曲の論理削除 |
 | `/internal/worldsend-songs/:id/restore` | POST | Firebase Bearer (EDITOR+) | WORLD'S END楽曲の復活 |
+| `/internal/worldsend-songs/:id/reports` | POST | Firebase Bearer | WORLD'S END楽曲・譜面データの誤りや不足を報告 |
 | `/internal/honors` | GET | Firebase Bearer (ADMIN+) | 称号一覧取得 |
 | `/internal/honors/:id` | GET | Firebase Bearer (ADMIN+) | 称号詳細取得 |
 | `/internal/honors` | POST | Firebase Bearer (ADMIN+) | 称号の新規追加 |
@@ -378,6 +381,9 @@ Content-Type: application/json
 | `/internal/editor/songs/:id` | GET | Firebase Bearer (EDITOR+) | 編集者向け通常楽曲詳細取得（`is_deleted`, `updated_at`, 譜面の `updated_at` を含む） |
 | `/internal/editor/worldsend-songs` | GET | Firebase Bearer (EDITOR+) | 編集者向けWORLD'S END楽曲一覧取得（`is_deleted`, `updated_at`, 譜面の `updated_at` を含む） |
 | `/internal/editor/worldsend-songs/:id` | GET | Firebase Bearer (EDITOR+) | 編集者向けWORLD'S END楽曲詳細取得（`is_deleted`, `updated_at`, 譜面の `updated_at` を含む） |
+| `/internal/editor/song-reports` | GET | Firebase Bearer (EDITOR+) | 未処理の楽曲・譜面データの報告一覧 |
+| `/internal/editor/song-reports/:id/accept` | POST | Firebase Bearer (EDITOR+) | 報告を採用して楽曲・譜面に反映 |
+| `/internal/editor/song-reports/:id` | DELETE | Firebase Bearer (EDITOR+) | 報告を却下 |
 | `/internal/courses/updated-at` | GET | Firebase Bearer (任意) | コースマスタキャッシュ用の最終更新日時のみ取得 |
 | `/internal/courses` | GET | Firebase Bearer (任意) | 有効なコース一覧取得 |
 | `/internal/courses/:id` | GET | Firebase Bearer (任意) | 有効なコース詳細取得 |
@@ -5561,6 +5567,126 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
   - 500 Internal Server Error (`internal_error`): サーバー内部エラー
 
 ---
+
+## 楽曲・譜面データの報告
+
+ログイン済みユーザーが楽曲・譜面データの誤りや不足を報告し、EDITOR 以上が審査します。報告した時点では楽曲・譜面を変更しません。採用・却下した報告は削除し、履歴は残しません。
+
+報告できる項目（`field`）は次のとおりです。
+
+| `field` | 対象 | `value` の形式 |
+| ------- | ---- | -------------- |
+| `title` | 楽曲名 | 前後の空白を除いて1〜300文字 |
+| `notes` | ノーツ数 | 1以上の整数を表す文字列（例: `"2017"`）。`0` は未登録を表すため受け付けません |
+| `notes_designer` | 譜面製作者 | 前後の空白を除いて1〜100文字 |
+
+`value` は項目によらず文字列で送ります。前後の空白を除き、ノーツ数は先頭の0を除いた表記に正規化して保存します。報告時点の登録値と同じ値は受け付けません。
+
+### POST `/internal/songs/:id/reports`
+- **認証**: Firebase Bearer 必須（strict認証）。ロールは問いません
+- **概要**: 通常楽曲（WORLD'S END以外）への報告を受け付けます。削除済み楽曲は存在しない楽曲として扱います。
+- **リクエストボディ**:
+
+```json
+{
+  "field": "notes",
+  "difficulty": "MASTER",
+  "value": "2017"
+}
+```
+
+`difficulty` は譜面の項目（`notes` / `notes_designer`）でだけ指定し、`BASIC` / `ADVANCED` / `EXPERT` / `MASTER` / `ULTIMA` のいずれかを大文字で送ります。`title` では省略します。`notes_designer` は `BASIC` / `ADVANCED` を指定できません（譜面製作者が存在しないため）。
+
+- **レスポンス**: 201 Created
+
+```json
+{
+  "id": "0123456789abcdef"
+}
+```
+
+- **主なエラー**:
+  - 400 Bad Request (`validation_failed`): リクエスト形式不正（未知のフィールド、`value` が文字列でないなど）
+  - 401 Unauthorized (`missing_token` / `invalid_token`): 認証が必要
+  - 404 Not Found (`song_not_found`): 楽曲が存在しない、または削除済み
+  - 404 Not Found (`chart_not_found`): 指定した難易度の譜面が存在しない
+  - 422 Unprocessable Entity (`validation_failed`): 楽曲IDの形式不正、未知の項目・難易度、項目と難易度の組み合わせ不正、値の形式不正、登録値と同じ値
+  - 429 Too Many Requests (`too_many_requests`): レート制限超過
+
+### POST `/internal/worldsend-songs/:id/reports`
+- **認証**: Firebase Bearer 必須（strict認証）。ロールは問いません
+- **概要**: WORLD'S END楽曲への報告を受け付けます。1曲1譜面のため `difficulty` は受け付けません（送ると400）。それ以外は `POST /internal/songs/:id/reports` と同じです。
+- **リクエストボディ**:
+
+```json
+{
+  "field": "notes_designer",
+  "value": "譜面製作者名"
+}
+```
+
+- **レスポンス**: 201 Created（`POST /internal/songs/:id/reports` と同じ形式）
+
+### GET `/internal/editor/song-reports`
+- **認証**: Firebase Bearer 必須
+- **権限**: EDITOR または ADMIN 権限が必要
+- **概要**: 未処理の報告を、報告日時の古い順（同時刻は `id` 順）にすべて返します。未処理の報告だけを保持するため、ページングはありません。
+- **レスポンス**: 200 OK
+
+```json
+{
+  "reports": [
+    {
+      "id": "0123456789abcdef",
+      "song": {
+        "id": "fedcba9876543210",
+        "title": "楽曲名",
+        "is_worldsend": false
+      },
+      "difficulty": "MASTER",
+      "field": "notes",
+      "reported_value": null,
+      "current_value": "2017",
+      "proposed_value": "2018",
+      "created_at": "2026-12-21T12:00:00Z"
+    }
+  ]
+}
+```
+
+| フィールド | 型 | 説明 |
+| ---------- | -- | ---- |
+| `id` | string | 報告のID |
+| `song` | object | 対象楽曲の `id`・`title`（現在の楽曲名）・`is_worldsend` |
+| `difficulty` | string \| null | 通常譜面は難易度名、WORLD'S END譜面は `WORLDSEND`、楽曲の項目（`title`）は `null` |
+| `field` | string | 報告された項目 |
+| `reported_value` | string \| null | 報告時点の登録値。`null` は未登録（ノーツ数の `0` も未登録として `null`） |
+| `current_value` | string \| null | 現在の登録値。`null` の扱いは `reported_value` と同じです。`reported_value` と異なる場合は、報告後に値が変更されています |
+| `proposed_value` | string | 提案値 |
+| `created_at` | string | 報告日時 |
+
+報告者は返しません。
+
+### POST `/internal/editor/song-reports/:id/accept`
+- **認証**: Firebase Bearer 必須
+- **権限**: EDITOR または ADMIN 権限が必要
+- **概要**: 提案値を楽曲・譜面に反映し、報告を削除します。反映と削除は同じトランザクションで行い、反映に失敗した場合は報告を残します。現在の登録値が報告時点から変わっていても、確認せずに提案値で上書きします。対象楽曲が削除済みの場合は採用できません（却下は可能です）。
+- **レスポンス**: 204 No Content
+- **主なエラー**:
+  - 401 Unauthorized (`missing_token` / `invalid_token`): 認証が必要
+  - 403 Forbidden (`forbidden`): 権限不足
+  - 404 Not Found (`not_found`): 報告が存在しない（IDの形式不正を含む）
+  - 404 Not Found (`song_not_found`): 対象楽曲が削除済み（報告は残ります）
+
+### DELETE `/internal/editor/song-reports/:id`
+- **認証**: Firebase Bearer 必須
+- **権限**: EDITOR または ADMIN 権限が必要
+- **概要**: 楽曲・譜面を変更せずに報告を削除します。
+- **レスポンス**: 204 No Content
+- **主なエラー**:
+  - 401 Unauthorized (`missing_token` / `invalid_token`): 認証が必要
+  - 403 Forbidden (`forbidden`): 権限不足
+  - 404 Not Found (`not_found`): 報告が存在しない（IDの形式不正を含む）
 
 ## `/internal/master` グループ
 

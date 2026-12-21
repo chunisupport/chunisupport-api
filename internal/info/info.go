@@ -249,6 +249,10 @@ const (
 	// 保存のたびに OpenAI Moderation API を呼ぶため、通常の編集では届かない程度に絞ります。
 	ProfileCommentUpdateRateLimitRequests = 10
 	ProfileCommentUpdateRateLimitWindow   = time.Minute
+	// SongReportRateLimitRequests は楽曲・譜面データの報告を許す回数です。
+	// 報告は審査まで行が残るため、誤操作による連続送信でテーブルが膨らまないよう抑えます。
+	SongReportRateLimitRequests = 10
+	SongReportRateLimitWindow   = time.Minute
 
 	// バッチの排他ロックが専用接続を保持しても、SQLを実行する接続を1本残します。
 	MinAPIDBOpenConns   = 4 // 楽曲・譜面統計・プレイヤーデータ再計算の3バッチを同時実行できます。

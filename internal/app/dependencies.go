@@ -69,6 +69,7 @@ type Handlers struct {
 	ChartConstantResearchSetting *api_internal.ChartConstantResearchSettingHandler
 	AppAnnouncement              *api_internal.AppAnnouncementHandler
 	AdminAppAnnouncement         *api_internal.AdminAppAnnouncementHandler
+	SongReport                   *api_internal.SongReportHandler
 	SongBatch                    *api_internal.SongBatchHandler
 	SongBatchScheduleSetting     *api_internal.SongBatchScheduleSettingHandler
 	SongBatchDatasource          *api_internal.SongBatchDatasourceHandler
@@ -291,6 +292,7 @@ func buildRouterDependencies(startupCtx, ctx context.Context, db *sqlx.DB, cfg c
 		ChartConstantResearchSetting: api_internal.NewChartConstantResearchSettingHandler(chartConstantResearchSettingUsecase),
 		AppAnnouncement:              api_internal.NewAppAnnouncementHandler(usecase.NewAppAnnouncementUsecase(appAnnouncementRepo)),
 		AdminAppAnnouncement:         api_internal.NewAdminAppAnnouncementHandler(usecase.NewAdminAppAnnouncementUsecase(appAnnouncementRepo, tm)),
+		SongReport:                   api_internal.NewSongReportHandler(usecase.NewSongReportUsecase(infra.NewSongReportRepository(db), songRepo, worldsendChartRepo, masterCache, tm, db, songCatalogProvider)),
 		SongBatch:                    api_internal.NewSongBatchHandler(songBatchJobUsecase),
 		SongBatchScheduleSetting:     api_internal.NewSongBatchScheduleSettingHandler(usecase.NewSongBatchScheduleSettingUsecase(infra.NewSongBatchScheduleSettingRepository(db))),
 		SongBatchDatasource:          api_internal.NewSongBatchDatasourceHandler(usecase.NewSongBatchDatasourceUsecase(infra.NewSongBatchDatasourceRepository(db))),

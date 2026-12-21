@@ -131,6 +131,10 @@ func FromUsecaseError(err error) *APIError {
 		return ErrNotFound.WithInternal(err)
 	case errors.Is(err, usecase.ErrInvalidAppAnnouncementInput):
 		return ErrValidationFailed.WithInternal(err)
+	case errors.Is(err, repository.ErrSongReportNotFound):
+		return ErrNotFound.WithInternal(err)
+	case errors.Is(err, usecase.ErrInvalidSongReportInput):
+		return ErrValidationFailed.WithInternal(err)
 	case errors.Is(err, repository.ErrVersionNotFound):
 		return ErrVersionNotFound.WithInternal(err)
 	case errors.Is(err, repository.ErrVersionConflict):
