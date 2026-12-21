@@ -292,6 +292,8 @@ func (r *worldsendChartRepository) bulkUpdateSongs(ctx context.Context, exec rep
 			song:                update.Song,
 			updateWikiPageTitle: update.UpdateWikiPageTitle,
 			unlockRequired:      update.UnlockRequired,
+			// WORLD'S END の更新では is_new が必須項目のため、常に指定値で更新します。
+			isNew: &update.Song.IsNew,
 		})
 	}
 	return bulkUpdateSongRows(ctx, exec, rows, true)

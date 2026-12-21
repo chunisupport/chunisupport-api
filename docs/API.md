@@ -5020,7 +5020,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 | `bpm` | int \| null | | BPM（正の整数、nullの場合DBをNULLに更新） |
 | `released_at` | string \| null | | リリース日（YYYY-MM-DD形式、nullの場合DBをNULLに更新） |
 | `jacket` | string \| null | | ジャケット画像ファイル名（nullの場合DBをNULLに更新） |
-| `is_new` | bool \| null | | 最新の2週間ごとの更新で追加された楽曲かどうか（省略またはnullの場合はfalseとして更新） |
+| `is_new` | bool \| null | | 最新の2週間ごとの更新で追加された楽曲かどうか。省略またはnullの場合は既存値を維持 |
 | `unlock_required` | bool \| null | | 楽曲のプレイに解禁が必要かどうか。省略またはnullの場合は既存値を維持。trueに設定した値は、楽曲データ収集バッチがst1027からfalseを取得できた場合に上書きされる（バッチがfalseからtrueへ更新することはない） |
 | `create_ultima` | bool | | `true` の場合、`charts.ULTIMA` を未登録の ULTIMA 譜面として追加する。省略時は既存譜面の更新。 |
 | `charts` | Map<string, UpdateChartRequest> | | 更新する譜面情報のマップ |

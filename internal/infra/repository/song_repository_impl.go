@@ -616,6 +616,7 @@ func (r *songRepository) bulkUpdateSongs(ctx context.Context, exec repository.Ex
 			song:                update.Song,
 			updateWikiPageTitle: update.UpdateWikiPageTitle,
 			unlockRequired:      update.UnlockRequired,
+			isNew:               update.IsNew,
 		})
 	}
 	_, err := bulkUpdateSongRows(ctx, exec, rows, false)
@@ -629,6 +630,8 @@ type songRowUpdate struct {
 	song                *entity.Song
 	updateWikiPageTitle bool
 	unlockRequired      *bool
+	// isNew が nil の楽曲は is_new の既存値を維持します。
+	isNew *bool
 }
 
 // bulkUpdateSongRows は楽曲情報をCASE式で一括更新し、更新対象として一致した行数を返します。
@@ -683,8 +686,10 @@ func bulkUpdateSongRows(ctx context.Context, exec repository.Executor, rows []so
 		jacketCases = append(jacketCases, "WHEN id = ? THEN ?")
 		jacketArgs = append(jacketArgs, songID, song.Jacket)
 
-		isNewCases = append(isNewCases, "WHEN id = ? THEN ?")
-		isNewArgs = append(isNewArgs, songID, song.IsNew)
+		if row.isNew != nil {
+			isNewCases = append(isNewCases, "WHEN id = ? THEN ?")
+			isNewArgs = append(isNewArgs, songID, *row.isNew)
+		}
 
 		if row.unlockRequired != nil {
 			unlockRequiredCases = append(unlockRequiredCases, "WHEN id = ? THEN ?")
@@ -726,7 +731,7 @@ func bulkUpdateSongRows(ctx context.Context, exec repository.Executor, rows []so
 			bpm = CASE %s END,
 			released_at = CASE %s END,
 			jacket = CASE %s END,
-			is_new = CASE %s END,
+			is_new = %s,
 			unlock_required = %s
 		WHERE id %s
 		  AND is_worldsend = ?
@@ -740,7 +745,7 @@ func bulkUpdateSongRows(ctx context.Context, exec repository.Executor, rows []so
 		strings.Join(bpmCases, " "),
 		strings.Join(releasedCases, " "),
 		strings.Join(jacketCases, " "),
-		strings.Join(isNewCases, " "),
+		keepExistingUpdateExpr("is_new", isNewCases),
 		keepExistingUpdateExpr("unlock_required", unlockRequiredCases),
 		inClause,
 	)
