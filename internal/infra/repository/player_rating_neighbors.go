@@ -112,6 +112,19 @@ func (r *playerRepository) FindRatingNeighbors(ctx context.Context, exec reposit
 	if err != nil {
 		return nil, err
 	}
+	return toRatingNeighbors(rows), nil
+}
+
+// FindOverpowerNeighbors は計算OPの範囲を使い、同値のプレイヤーに同じ全体順位を返します。
+func (r *playerRepository) FindOverpowerNeighbors(ctx context.Context, exec repository.Executor, userID, limit int) ([]repository.OverpowerNeighbor, error) {
+	rows, err := findPlayerNeighbors(ctx, exec, overpowerNeighborsQuery, userID, limit)
+	if err != nil {
+		return nil, err
+	}
+	return toOverpowerNeighbors(rows), nil
+}
+
+func toRatingNeighbors(rows []playerNeighborRow) []repository.RatingNeighbor {
 	result := make([]repository.RatingNeighbor, len(rows))
 	for i, row := range rows {
 		result[i] = repository.RatingNeighbor{
@@ -125,15 +138,10 @@ func (r *playerRepository) FindRatingNeighbors(ctx context.Context, exec reposit
 			IsSelf:      row.IsSelf,
 		}
 	}
-	return result, nil
+	return result
 }
 
-// FindOverpowerNeighbors は計算OPの範囲を使い、同値のプレイヤーに同じ全体順位を返します。
-func (r *playerRepository) FindOverpowerNeighbors(ctx context.Context, exec repository.Executor, userID, limit int) ([]repository.OverpowerNeighbor, error) {
-	rows, err := findPlayerNeighbors(ctx, exec, overpowerNeighborsQuery, userID, limit)
-	if err != nil {
-		return nil, err
-	}
+func toOverpowerNeighbors(rows []playerNeighborRow) []repository.OverpowerNeighbor {
 	result := make([]repository.OverpowerNeighbor, len(rows))
 	for i, row := range rows {
 		result[i] = repository.OverpowerNeighbor{
@@ -145,5 +153,5 @@ func (r *playerRepository) FindOverpowerNeighbors(ctx context.Context, exec repo
 			IsSelf:     row.IsSelf,
 		}
 	}
-	return result, nil
+	return result
 }

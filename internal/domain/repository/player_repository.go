@@ -55,6 +55,10 @@ type PlayerRepository interface {
 	FindRatingNeighbors(ctx context.Context, exec Executor, userID, limit int) ([]RatingNeighbor, error)
 	// FindOverpowerNeighbors は本人を中心に、計算OP順で前後それぞれ指定人数まで返します。
 	FindOverpowerNeighbors(ctx context.Context, exec Executor, userID, limit int) ([]OverpowerNeighbor, error)
+	// FindTopRatingRanking は公開設定にかかわらず、計算レートの上位から指定人数まで名前付きで返します。
+	FindTopRatingRanking(ctx context.Context, exec Executor, limit int) ([]RatingNeighbor, error)
+	// FindTopOverpowerRanking は公開設定にかかわらず、計算OPの上位から指定人数まで名前付きで返します。
+	FindTopOverpowerRanking(ctx context.Context, exec Executor, limit int) ([]OverpowerNeighbor, error)
 	// Save はプロフィール・公式指標・計算指標・取得日時をまとめて保存します。
 	// 既存集約は更新用検索で取得し、関連レコードの読み書きからSaveまで同じトランザクションでロックを保持します。
 	// 新規集約は所有ユーザーのロック、またはuser_idの一意制約で重複を防ぎます。
