@@ -6,10 +6,12 @@ import (
 	"go/token"
 	"io/fs"
 	"path/filepath"
+	"reflect"
 	"strconv"
 	"strings"
 	"testing"
 
+	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -64,6 +66,39 @@ func TestUsecaseStructsDoNotHavePresentationTags(t *testing.T) {
 			}
 			return true
 		})
+	}
+}
+
+// TestUsecaseAndDomainDoNotCallExecutorMethods はSQLの組み立てと実行がリポジトリ実装に閉じていることを保証します。
+// RDB前提のため Executor をトランザクションの受け渡しに使うことは許容しますが、内側の層が中身を呼ぶことは禁止します。
+func TestUsecaseAndDomainDoNotCallExecutorMethods(t *testing.T) {
+	// Executor のメソッド名から禁止対象を作り、インターフェースの変更に追従させます。
+	executorType := reflect.TypeFor[repository.Executor]()
+	forbidden := make(map[string]bool, executorType.NumMethod())
+	for i := range executorType.NumMethod() {
+		forbidden[executorType.Method(i).Name] = true
+	}
+
+	for _, root := range []string{".", "../domain"} {
+		files, err := productionGoFiles(root)
+		require.NoError(t, err)
+
+		for _, file := range files {
+			fset := token.NewFileSet()
+			parsed, err := parser.ParseFile(fset, file, nil, 0)
+			require.NoError(t, err)
+			ast.Inspect(parsed, func(node ast.Node) bool {
+				call, ok := node.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				selector, ok := call.Fun.(*ast.SelectorExpr)
+				if ok && forbidden[selector.Sel.Name] {
+					assert.Failf(t, "Executor のメソッドを直接呼び出しています", "%s: %s はリポジトリ実装でのみ呼び出してください", fset.Position(call.Pos()), selector.Sel.Name)
+				}
+				return true
+			})
+		}
 	}
 }
 
