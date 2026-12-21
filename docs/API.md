@@ -5962,7 +5962,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 - **認証**: APIトークン必須
 - **権限**: `read_write` APIトークンかつEDITORまたはADMIN権限が必要（`read`トークンは利用不可）
 - **概要**: 通常楽曲（WORLD'S ENDを除く）の楽曲情報と譜面情報を一括更新します。既存データの修正専用で、新規追加・削除は行いません。
-- **リクエスト**: JSON配列。形式は PUT `/internal/songs` と同じですが、`wiki_page_title` と `create_ultima` は指定できません（指定すると `bad_request`）。v1 API での更新時、Wikiのページタイトルは既存値が維持されます。
+- **リクエスト**: JSON配列。形式は PUT `/internal/songs` と同じですが、`wiki_page_title` と `create_ultima` は指定できません（指定すると `bad_request`）。v1 API での更新時、Wikiのページタイトルは既存値が維持されます。`is_new` を省略またはnullにした場合も既存値が維持されます。
 
 ```json
 [
