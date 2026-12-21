@@ -17,6 +17,7 @@ import (
 	appmiddleware "github.com/chunisupport/chunisupport-api/internal/app/middleware"
 	"github.com/chunisupport/chunisupport-api/internal/config"
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
+	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/apitokenpermission"
 	"github.com/chunisupport/chunisupport-api/internal/info"
 	"github.com/chunisupport/chunisupport-api/internal/infra/masterdata"
@@ -237,6 +238,8 @@ func TestRegisterRoutes_全体ランキングはADMINだけが取得できる(t 
 		{name: "通常譜面", path: "/internal/admin/chart-rankings/songs/0000000000000001/charts/MASTER"},
 		{name: "WORLD'S END", path: "/internal/admin/chart-rankings/worldsend-songs/0000000000000002"},
 		{name: "コース", path: "/internal/admin/course-rankings/0000000000000001"},
+		{name: "計算レート", path: "/internal/admin/rating-rankings"},
+		{name: "計算OVER POWER", path: "/internal/admin/overpower-rankings"},
 	}
 
 	for _, path := range paths {
@@ -245,6 +248,7 @@ func TestRegisterRoutes_全体ランキングはADMINだけが取得できる(t 
 				// Given
 				handlers := newAuthorizationTestHandlers()
 				handlers.AdminChartRanking = internalhandler.NewAdminChartRankingHandler(stubAdminChartRankingUsecase{})
+				handlers.User = internalhandler.NewUserHandler(stubAdminPlayerRankingUserUsecase{})
 				e := echo.New()
 				e.HTTPErrorHandler = appmiddleware.CustomHTTPErrorHandler
 				registerRoutes(e, handlers, stubFirebaseAuthenticator{}, stubFirebaseAuthenticator{}, nil, stubMaintenanceUsecase{}, config.Config{})
@@ -348,6 +352,18 @@ func (stubAdminChartRankingUsecase) GetStandard(context.Context, string, string)
 
 func (stubAdminChartRankingUsecase) GetWorldsend(context.Context, string) (*usecase.AdminChartRankingResult, error) {
 	return &usecase.AdminChartRankingResult{}, nil
+}
+
+type stubAdminPlayerRankingUserUsecase struct {
+	usecase.UserUsecase
+}
+
+func (stubAdminPlayerRankingUserUsecase) GetAdminRatingRanking(context.Context) ([]repository.RatingNeighbor, error) {
+	return nil, nil
+}
+
+func (stubAdminPlayerRankingUserUsecase) GetAdminOverpowerRanking(context.Context) ([]repository.OverpowerNeighbor, error) {
+	return nil, nil
 }
 
 func TestRegisterRoutes_外部楽曲更新はEDITOR以上のAPIトークンを要求する(t *testing.T) {

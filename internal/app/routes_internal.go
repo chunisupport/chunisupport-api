@@ -256,6 +256,8 @@ func registerInternalAdminRoutes(internal *echo.Group, handlers *Handlers, mw in
 	adminGroup.GET("/chart-rankings/songs/:id/charts/:difficulty", handlers.AdminChartRanking.GetStandard)
 	adminGroup.GET("/chart-rankings/worldsend-songs/:id", handlers.AdminChartRanking.GetWorldsend)
 	adminGroup.GET("/course-rankings/:id", handlers.CourseRanking.GetAdmin)
+	adminGroup.GET("/rating-rankings", handlers.User.GetAdminRatingRanking)
+	adminGroup.GET("/overpower-rankings", handlers.User.GetAdminOverpowerRanking)
 	adminGroup.PUT("/maintenance", handlers.SystemMaintenance.Update)
 	adminGroup.DELETE("/maintenance/schedule", handlers.SystemMaintenance.CancelSchedule)
 	adminGroup.GET("/chart-constant-research", handlers.ChartConstantResearchSetting.Get)
