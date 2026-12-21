@@ -14,6 +14,7 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/info"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/mock"
+	"github.com/stretchr/testify/require"
 )
 
 func TestUpdateChartConstant_公式IDと難易度接頭辞で譜面定数を更新する(t *testing.T) {
@@ -802,6 +803,33 @@ func TestCreateSong_不正なジャンルや譜面定数やノーツ数は入力
 			wantErr: ErrInvalidSongInput,
 		},
 		{
+			name: "下限をわずかに下回る譜面定数",
+			input: &CreateSongInput{
+				OfficialIdx: "123",
+				Genre:       "ORIGINAL",
+				Charts:      []*CreateChartInput{{Difficulty: "MASTER", Const: 0.9}},
+			},
+			wantErr: ErrInvalidSongInput,
+		},
+		{
+			name: "上限をわずかに超える譜面定数",
+			input: &CreateSongInput{
+				OfficialIdx: "123",
+				Genre:       "ORIGINAL",
+				Charts:      []*CreateChartInput{{Difficulty: "MASTER", Const: 16.1}},
+			},
+			wantErr: ErrInvalidSongInput,
+		},
+		{
+			name: "小数第2位を含む譜面定数",
+			input: &CreateSongInput{
+				OfficialIdx: "123",
+				Genre:       "ORIGINAL",
+				Charts:      []*CreateChartInput{{Difficulty: "MASTER", Const: 14.55}},
+			},
+			wantErr: ErrInvalidSongInput,
+		},
+		{
 			name: "負のノーツ数",
 			input: &CreateSongInput{
 				OfficialIdx: "123",
@@ -851,6 +879,53 @@ func TestCreateSong_不正なジャンルや譜面定数やノーツ数は入力
 			if tt.wantErr == ErrInvalidSongInput {
 				assert.NotErrorIs(t, err, ErrInvalidDifficulty)
 			}
+		})
+	}
+}
+
+func TestCreateSong_境界値の譜面定数とノーツ数は登録できる(t *testing.T) {
+	tests := []struct {
+		name string
+		// Given
+		constant float64
+		notes    int
+	}{
+		{name: "譜面定数の下限とノーツ数0", constant: 1.0, notes: 0},
+		{name: "譜面定数の上限", constant: 16.0, notes: 999999},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Given
+			mockRepo := new(MockSongRepository)
+			mockMasterCache := new(MockSongMasterProvider)
+			mockExec := new(MockExecutor)
+			mockMasterCache.On("SongMasters").Return(&masterdata.SongMasters{
+				Genres:       map[string]master.Genre{"ORIGINAL": {ID: 1, Name: "ORIGINAL"}},
+				Difficulties: map[string]master.ChartDifficulty{"MASTER": {ID: 4, Name: "MASTER", SortOrder: 4}},
+			})
+			var created *entity.Song
+			mockRepo.On("Create", mock.Anything, mockExec, mock.Anything).
+				Run(func(args mock.Arguments) { created = args.Get(2).(*entity.Song) }).
+				Return(&entity.Song{}, nil)
+			uc := NewSongUsecase(mockRepo, mockMasterCache, &passthroughTransactionManager{tx: mockExec}, mockExec)
+
+			// When
+			_, err := uc.CreateSong(context.Background(), &CreateSongInput{
+				OfficialIdx: "123",
+				Title:       "楽曲",
+				Artist:      "アーティスト",
+				Genre:       "ORIGINAL",
+				Charts:      []*CreateChartInput{{Difficulty: "MASTER", Const: tt.constant, Notes: &tt.notes}},
+			})
+
+			// Then
+			require.NoError(t, err)
+			require.NotNil(t, created)
+			require.Len(t, created.Charts, 1)
+			assert.InDelta(t, tt.constant, created.Charts[0].Const.Float64(), 1e-9)
+			require.NotNil(t, created.Charts[0].Notes)
+			assert.Equal(t, tt.notes, int(*created.Charts[0].Notes))
 		})
 	}
 }

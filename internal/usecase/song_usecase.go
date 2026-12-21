@@ -26,7 +26,7 @@ type UpdateChartInput struct {
 // UpdateSongInput は楽曲と譜面の一括更新値です。
 // UpdateWikiPageTitle が false の場合、WikiPageTitle は無視して既存値を維持します。
 // Wiki ページタイトルを扱わない更新経路（v1 API や項目省略時）で既存値を消さないためです。
-// UnlockRequired が nil の場合も同じ理由で既存値を維持します。
+// UnlockRequired と IsNew が nil の場合も同じ理由で既存値を維持します。
 type UpdateSongInput struct {
 	DisplayID           string
 	Title               string
