@@ -23,6 +23,10 @@ type UserUsecase interface {
 	GetMyRatingNeighbors(ctx context.Context, userID int) (*MyRatingNeighborsOutput, error)
 	// GetMyOverpowerNeighbors は認証ユーザー自身の計算OP順位とその前後を返します。
 	GetMyOverpowerNeighbors(ctx context.Context, userID int) (*MyOverpowerNeighborsOutput, error)
+	// GetAdminRatingRanking は管理者向けに、公開設定にかかわらず計算レートの上位を返します。
+	GetAdminRatingRanking(ctx context.Context) ([]repository.RatingNeighbor, error)
+	// GetAdminOverpowerRanking は管理者向けに、公開設定にかかわらず計算OPの上位を返します。
+	GetAdminOverpowerRanking(ctx context.Context) ([]repository.OverpowerNeighbor, error)
 	// GetUserRatingRank はプロフィールを閲覧できる場合に計算レートと計算 OVER POWER の順位を返します。
 	GetUserRatingRank(ctx context.Context, username string, requester *entity.User) (repository.PlayerProfileRanks, error)
 

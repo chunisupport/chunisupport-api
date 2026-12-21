@@ -267,6 +267,8 @@ Content-Type: application/json
 | `/internal/admin/chart-rankings/songs/:id/charts/:difficulty` | GET | Firebase Bearer (ADMIN+) | 通常譜面の全ユーザーランキング上位100件取得 |
 | `/internal/admin/chart-rankings/worldsend-songs/:id` | GET | Firebase Bearer (ADMIN+) | WORLD'S END譜面の全ユーザーランキング上位100件取得 |
 | `/internal/admin/course-rankings/:id` | GET | Firebase Bearer (ADMIN+) | コースの全ユーザーランキング上位100件取得 |
+| `/internal/admin/rating-rankings` | GET | Firebase Bearer (ADMIN+) | 計算レートの全ユーザーランキング上位100件取得 |
+| `/internal/admin/overpower-rankings` | GET | Firebase Bearer (ADMIN+) | 計算 OVER POWER の全ユーザーランキング上位100件取得 |
 | `/internal/admin/maintenance` | PUT | Firebase Bearer (ADMIN+) | メンテナンス状態を開始・開始予約・終了 |
 | `/internal/admin/maintenance/schedule` | DELETE | Firebase Bearer (ADMIN+) | 開始前のメンテナンス予約を取り消し |
 | `/internal/admin/chart-constant-research` | GET | Firebase Bearer (ADMIN+) | 譜面定数調査サイトへの送信設定を取得 |
@@ -916,6 +918,20 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 - **概要**: 有効なコースのユーザーごとの自己ベストをスコア降順で最大100件返します。同点は同順位とし、更新日時の降順、次にユーザー名の昇順で並べます。
 - **レスポンス**: `course`（`id`, `name`, `class`）、`ranking`（`rank`, `username`, `player_name`, `score`, `is_clear`, `combo_lamp`, `updated_at`）、`total`（上位100件に制限する前の登録者数）。記録がなければ `ranking: []` と `total: 0` を返します。
 - **エラー**: 未認証は401、管理者権限がない場合は403、IDの形式不正は422、存在しないコースや削除済みコースは404です。
+
+### GET `/internal/admin/rating-rankings`
+
+- **認証**: Firebase Bearer (ADMIN+)。
+- **概要**: 計算レートが保存されているプレイヤーを計算レートの降順で最大100件返します。同レートは同順位で、表示順は `/internal/me/rating-rank/neighbors` と同じく固定です。公開設定にかかわらず、全行にユーザー名とプレイヤー名を返します。
+- **レスポンス**: `{"ranking":[{"rank":1,"calculated_rating":"17.5000","best_average":"17.6000","new_average":"17.3000","username":"example","player_name":"EXAMPLE"}]}`。行の形式は `/internal/me/rating-rank/neighbors` と同じです。対象がいなければ `ranking: []` を返します。
+- **エラー**: 未認証は401、管理者権限がない場合は403です。
+
+### GET `/internal/admin/overpower-rankings`
+
+- **認証**: Firebase Bearer (ADMIN+)。
+- **概要**: 計算 OVER POWER が保存されているプレイヤーを降順で最大100件返します。同値は同順位で、表示順は `/internal/me/overpower-rank/neighbors` と同じく固定です。公開設定にかかわらず、全行にユーザー名とプレイヤー名を返します。
+- **レスポンス**: `{"ranking":[{"rank":1,"calculated_overpower":"98765.123","username":"example","player_name":"EXAMPLE"}]}`。行の形式は `/internal/me/overpower-rank/neighbors` と同じです。対象がいなければ `ranking: []` を返します。
+- **エラー**: 未認証は401、管理者権限がない場合は403です。
 
 ### GET `/internal/admin/build-info`
 - **認証**: Firebase Bearer (ADMIN)
