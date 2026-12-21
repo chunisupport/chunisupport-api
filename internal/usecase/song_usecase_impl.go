@@ -360,9 +360,6 @@ func (s *songUsecaseImpl) convertRequestsToUpdates(requests []*UpdateSongInput, 
 		song.BPM = req.BPM
 		song.ReleasedAt = req.ReleasedAt
 		song.Jacket = req.Jacket
-		if req.IsNew != nil {
-			song.IsNew = *req.IsNew
-		}
 
 		var newChart *entity.Chart
 		charts := make([]*entity.Chart, 0, len(req.Charts))
@@ -413,6 +410,7 @@ func (s *songUsecaseImpl) convertRequestsToUpdates(requests []*UpdateSongInput, 
 			Song:                song,
 			UpdateWikiPageTitle: req.UpdateWikiPageTitle,
 			UnlockRequired:      req.UnlockRequired,
+			IsNew:               req.IsNew,
 			NewChart:            newChart,
 		})
 	}
