@@ -108,7 +108,7 @@ func routeRolePolicies() map[string]string {
 		"GET /internal/users/:username/record/courses/:id/history":           "",
 		"GET /internal/users/:username/record/worldsend-songs/:id/history":   "",
 		"GET /internal/users/:username/record":                               "",
-		"GET /internal/users/:username/record/play-history":                  "firebaseEditor",
+		"GET /internal/users/:username/record/play-history":                  "",
 		"GET /internal/users/:username/locked-songs":                         "",
 		"GET /internal/users/:username/favorite-songs":                       "",
 		"GET /internal/users/:username":                                      "",
@@ -221,6 +221,45 @@ func routeRolePolicies() map[string]string {
 		"GET /compat/reiwa/1/chunithm_record/original":                       "",
 		"GET /compat/reiwa/1/chunirec_all.json":                              "",
 		"GET /compat/reiwa/1/chunithm_versions.json":                         "",
+	}
+}
+
+// プレイ履歴はロールで制限せず、非公開設定の判定をHandlerに任せるため、ログイン済みなら全ロールが到達できることを検証します。
+func TestRegisterRoutes_プレイ履歴はログイン済みの全ロールが取得できる(t *testing.T) {
+	const key = "GET /internal/users/:username/record/play-history"
+	tests := []struct {
+		name   string
+		token  string
+		status int
+	}{
+		{"未認証", "", http.StatusUnauthorized},
+		{"PLAYER", "firebase:player-token", http.StatusNoContent},
+		{"EXTDEV", "firebase:extdev-token", http.StatusNoContent},
+		{"EDITOR", "firebase:editor-token", http.StatusNoContent},
+		{"ADMIN", "firebase:admin-token", http.StatusNoContent},
+		{"APIトークンは代用不可", "api:admin-token", http.StatusUnauthorized},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Given
+			e, router := newRouteAuthorizationSpy(t)
+			req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, "/internal/users/targetuser/record/play-history", nil)
+			if tt.token != "" {
+				req.Header.Set(echo.HeaderAuthorization, "Bearer "+tt.token)
+			}
+			rec := httptest.NewRecorder()
+
+			// When
+			e.ServeHTTP(rec, req)
+
+			// Then
+			assert.Equal(t, tt.status, rec.Code, rec.Body.String())
+			if tt.status == http.StatusNoContent {
+				assert.Equal(t, []string{key}, router.reached)
+			} else {
+				assert.Empty(t, router.reached)
+			}
+		})
 	}
 }
 

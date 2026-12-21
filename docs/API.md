@@ -341,7 +341,7 @@ Content-Type: application/json
 | `/internal/users/:username/rating` | GET | Firebase Bearer (任意) | レーティング枠のみ取得 |
 | `/internal/users/:username/rating-op-history` | GET | Firebase Bearer (任意) | 公式RATING・公式OVER POWER・公式OP%履歴取得 |
 | `/internal/users/:username/record` | GET | Firebase Bearer (任意) | レコード枠のみ取得 |
-| `/internal/users/:username/record/play-history` | GET | Firebase Bearer (EDITOR+) | 管理画面向け直近プレイ履歴取得 |
+| `/internal/users/:username/record/play-history` | GET | Firebase Bearer | 直近プレイ履歴取得 |
 | `/internal/users/:username/record/songs/:id` | GET | Firebase Bearer (任意) | 通常楽曲1曲分のレコード取得 |
 | `/internal/users/:username/record/songs/:id/:difficulty/history` | GET | Firebase Bearer (任意) | 通常譜面スコア履歴取得 |
 | `/internal/users/:username/record/worldsend-songs/:id` | GET | Firebase Bearer (任意) | WORLD'S END楽曲1曲分のレコード取得 |
@@ -3939,8 +3939,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 ### GET `/internal/users/:username/record/play-history`
 
 - **認証**: Firebase Bearer 必須
-- **権限**: EDITOR または ADMIN
-- **概要**: 管理画面で確認する対象ユーザーの直近プレイ履歴を、登録時の新しい順で最大50件返します。通常楽曲またはWORLD'S END譜面に現行マスタで紐付く場合だけ `title` を返します。`difficulty` は保存時の難易度（WORLD'S END は `WORLDSEND`）を返し、解決できない古いデータでは `null` になります。非公開設定のユーザーは本人または承認済みフレンド以外 404 を返します。
+- **概要**: 対象ユーザーの直近プレイ履歴を、登録時の新しい順で最大50件返します。通常楽曲またはWORLD'S END譜面に現行マスタで紐付く場合だけ `title` を返します。`difficulty` は保存時の難易度（WORLD'S END は `WORLDSEND`）を返し、解決できない古いデータでは `null` になります。非公開設定のユーザーは本人または承認済みフレンド以外 404 を返します。
 - **レスポンスヘッダー**: `Cache-Control: private, no-store`
 
 ```json
