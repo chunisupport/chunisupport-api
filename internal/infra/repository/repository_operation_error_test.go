@@ -32,7 +32,7 @@ func TestRepositoryOperationError_原因エラーを保持する(t *testing.T) {
 		{
 			name: "ベスト枠ランキングの統計行取得",
 			run: func(ctx context.Context) error {
-				_, err := findBestSlotRankingRows(ctx, db, 1)
+				_, err := findBestSlotRankingRows(ctx, db, 1, nil, 1)
 				return err
 			},
 		},

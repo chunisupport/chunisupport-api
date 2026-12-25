@@ -16,13 +16,13 @@ func TestGoalUsecase_変更は対象ユーザーをロックしたトランザ�
 		t.Run(operation, func(t *testing.T) {
 			ctx := context.WithValue(context.Background(), goalContextKey{}, "request")
 			tx := &sqlx.Tx{}
-			repo := &stubGoalRepo{goal: &entity.Goal{ID: 42, UserID: 7, SortOrder: 1, AchievementTypeID: 2, AchievementParams: []byte(`{"score":1000000,"count":1}`), Attributes: []byte(`{}`)}}
+			repo := &stubGoalRepo{goal: &entity.Goal{ID: 42, UserID: 7, SortOrder: 1, AchievementTypeID: 2, AchievementParams: storedGoalParams(t, []byte(`{"score":1000000,"count":1}`)), Attributes: storedGoalAttributes(t, []byte(`{}`))}}
 			tm := &trackingTM{passedFloor: tx}
 			u := NewGoalUsecase(nil, tm, repo, &stubGoalMasterProvider{}, &stubGoalGroupRepo{})
 			var err error
 			switch operation {
 			case "update":
-				_, err = u.Update(ctx, 7, 42, &GoalInput{Title: "変更後", AchievementType: "score_count", AchievementParams: []byte(`{"score":1000000,"count":1}`), Attributes: []byte(`{}`)})
+				_, err = u.Update(ctx, 7, 42, &GoalInput{Title: "変更後", AchievementType: "score_count", AchievementParams: goalParamsInput(t, []byte(`{"score":1000000,"count":1}`)), Attributes: goalAttributesInput(t, []byte(`{}`))})
 			case "delete":
 				err = u.Delete(ctx, 7, 42)
 			case "reorder":
@@ -85,7 +85,7 @@ func TestGoalUsecase_ロックできなければ変更しない(t *testing.T) {
 			var err error
 			switch operation {
 			case "update":
-				_, err = u.Update(context.Background(), 7, 42, &GoalInput{Title: "変更後", AchievementType: "score_count", AchievementParams: []byte(`{"score":1000000,"count":1}`), Attributes: []byte(`{}`)})
+				_, err = u.Update(context.Background(), 7, 42, &GoalInput{Title: "変更後", AchievementType: "score_count", AchievementParams: goalParamsInput(t, []byte(`{"score":1000000,"count":1}`)), Attributes: goalAttributesInput(t, []byte(`{}`))})
 			case "delete":
 				err = u.Delete(context.Background(), 7, 42)
 			case "reorder":
@@ -102,7 +102,7 @@ func TestGoalUsecase_Updateは他人の目標を変更できない(t *testing.T)
 	original := &entity.Goal{ID: 42, UserID: 8, Title: "他人の目標"}
 	repo := &stubGoalRepo{goal: original}
 	u := NewGoalUsecase(nil, &stubTM{}, repo, &stubGoalMasterProvider{}, &stubGoalGroupRepo{})
-	_, err := u.Update(context.Background(), 7, 42, &GoalInput{Title: "変更後", AchievementType: "score_count", AchievementParams: []byte(`{"score":1000000,"count":1}`), Attributes: []byte(`{}`)})
+	_, err := u.Update(context.Background(), 7, 42, &GoalInput{Title: "変更後", AchievementType: "score_count", AchievementParams: goalParamsInput(t, []byte(`{"score":1000000,"count":1}`)), Attributes: goalAttributesInput(t, []byte(`{}`))})
 	assert.ErrorIs(t, err, ErrGoalNotFound)
 	assert.Equal(t, &entity.Goal{ID: 42, UserID: 8, Title: "他人の目標"}, original)
 	for _, call := range repo.calls {
