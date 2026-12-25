@@ -136,7 +136,7 @@ func buildRouterDependencies(startupCtx, ctx context.Context, db *sqlx.DB, cfg c
 	friendScoreComparisonQueryService := infra.NewFriendScoreComparisonQueryService(db)
 	adminChartRankingQueryService := infra.NewAdminChartRankingQueryService(db)
 	songCatalogProvider := infra.NewSongCatalogProvider(db)
-	bestSlotRankingQueryService := infra.NewBestSlotRankingQueryService(db, songCatalogProvider)
+	bestSlotRankingQueryService := infra.NewBestSlotRankingQueryService(db)
 	scorePercentileProvider := infra.NewScorePercentileProvider(db)
 	userUpdatedAtQuery := infra.NewUserUpdatedAtQueryService()
 	chunirecQuery := infra.NewChunirecQueryService(db, masterCache)
