@@ -28,7 +28,10 @@ type stubUserRepoForFriendship struct {
 	target  *entity.User
 	locked  *entity.User
 	lockIDs []int
-	err     error
+	// err は username での検索を失敗させます。
+	err error
+	// lockErr は行ロックの取得を失敗させます。検索後に相手が退会した場合などを再現します。
+	lockErr error
 }
 
 func (s *stubUserRepoForFriendship) FindByUsername(ctx context.Context, exec repository.Executor, username string) (*entity.User, error) {
@@ -41,10 +44,13 @@ func (s *stubUserRepoForFriendship) FindByID(ctx context.Context, exec repositor
 
 func (s *stubUserRepoForFriendship) FindByIDForUpdate(ctx context.Context, exec repository.Executor, id int) (*entity.User, error) {
 	s.lockIDs = append(s.lockIDs, id)
-	if s.locked != nil {
-		return s.locked, s.err
+	if s.lockErr != nil {
+		return nil, s.lockErr
 	}
-	return &entity.User{ID: id}, s.err
+	if s.locked != nil {
+		return s.locked, nil
+	}
+	return &entity.User{ID: id}, nil
 }
 
 func (s *stubUserRepoForFriendship) FindAllWithPlayer(ctx context.Context, exec repository.Executor, limit int, offset int, filter repository.AdminUserFilter) ([]entity.UserWithPlayer, error) {
@@ -325,6 +331,127 @@ func TestFriendshipUsecase_SendRequest(t *testing.T) {
 	})
 }
 
+func TestFriendshipUsecase_SendRequest_未登録の相手(t *testing.T) {
+	tests := []struct {
+		name string
+		// Given: 自分から外向きの pending / accepted 件数
+		used int
+		// Then
+		wantErr error
+	}{
+		{
+			name:    "枠に空きがあれば未登録として返す",
+			used:    info.FriendshipMaxOutgoingActive - 1,
+			wantErr: ErrUserNotFound,
+		},
+		{
+			// 登録済みの相手と結果が分かれると、申請を残さずにアカウントの存在を確認できてしまう。
+			name:    "枠が上限なら登録済みの相手と同じ上限エラーを返す",
+			used:    info.FriendshipMaxOutgoingActive,
+			wantErr: ErrFriendshipLimitExceeded,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Given
+			repo := newStubFriendshipRepo()
+			repo.counts[1] = tt.used
+			u := &friendshipUsecase{
+				db:             &MockExecutor{},
+				tm:             &spyTransactionManager{executor: &MockExecutor{}},
+				userRepo:       &stubUserRepoForFriendship{err: repository.ErrUserNotFound},
+				friendshipRepo: repo,
+				now:            time.Now,
+			}
+
+			// When
+			err := u.SendRequest(context.Background(), 1, "unregistered")
+
+			// Then
+			require.ErrorIs(t, err, tt.wantErr)
+			assert.Empty(t, repo.saved)
+		})
+	}
+}
+
+// 関係のない相手への操作の結果が登録の有無で変わると、非公開ユーザーの存在を相手に知られずに確認できてしまう。
+func TestFriendshipUsecase_関係のない相手への操作は登録の有無で結果を変えない(t *testing.T) {
+	privateUser := testUser(t, 2, "privateuser")
+	privateUser.IsPrivate = true
+
+	operations := []struct {
+		name string
+		run  func(u *friendshipUsecase) error
+		// Then: 相手の登録の有無によらず返す結果
+		want error
+	}{
+		{
+			name: "承認",
+			run:  func(u *friendshipUsecase) error { return u.AcceptRequest(context.Background(), 1, "privateuser") },
+			want: ErrFriendRequestNotFound,
+		},
+		{
+			name: "拒否",
+			run:  func(u *friendshipUsecase) error { return u.RejectRequest(context.Background(), 1, "privateuser") },
+			want: ErrFriendRequestNotFound,
+		},
+		{
+			name: "取り消し",
+			run:  func(u *friendshipUsecase) error { return u.CancelRequest(context.Background(), 1, "privateuser") },
+			want: ErrFriendRequestNotFound,
+		},
+		{
+			name: "解除",
+			run:  func(u *friendshipUsecase) error { return u.Remove(context.Background(), 1, "privateuser") },
+			want: nil,
+		},
+	}
+	// Given: 相手の状態と、自分の枠の使用数
+	targets := []struct {
+		name     string
+		userRepo stubUserRepoForFriendship
+	}{
+		{name: "未登録", userRepo: stubUserRepoForFriendship{err: repository.ErrUserNotFound}},
+		{name: "非公開ユーザー", userRepo: stubUserRepoForFriendship{target: privateUser}},
+		{name: "検索後に退会したユーザー", userRepo: stubUserRepoForFriendship{target: privateUser, lockErr: repository.ErrUserNotFound}},
+	}
+	slots := []struct {
+		name string
+		used int
+	}{
+		{name: "枠に空きがある", used: 0},
+		{name: "枠が上限", used: info.FriendshipMaxOutgoingActive},
+	}
+
+	for _, operation := range operations {
+		for _, target := range targets {
+			for _, slot := range slots {
+				t.Run(operation.name+"/"+target.name+"/"+slot.name, func(t *testing.T) {
+					// Given
+					repo := newStubFriendshipRepo()
+					repo.counts[1] = slot.used
+					userRepo := target.userRepo
+					u := &friendshipUsecase{
+						db:             &MockExecutor{},
+						tm:             &spyTransactionManager{executor: &MockExecutor{}},
+						userRepo:       &userRepo,
+						friendshipRepo: repo,
+						now:            time.Now,
+					}
+
+					// When
+					err := operation.run(u)
+
+					// Then
+					// ErrUserNotFound を含むエラーはAPIで user_not_found になるため、ErrorIs ではなく値そのものを比べる。
+					assert.Equal(t, operation.want, err)
+				})
+			}
+		}
+	}
+}
+
 func TestFriendshipUsecase_AcceptAndReject(t *testing.T) {
 	now := time.Date(2026, 7, 8, 12, 0, 0, 0, time.UTC)
 
@@ -464,6 +591,35 @@ func TestFriendshipUsecase_Remove_DeletesPair(t *testing.T) {
 	assert.Contains(t, repo.deleted, [2]int{1, 2})
 	assert.Contains(t, repo.deleted, [2]int{2, 1})
 	assert.Equal(t, []int{1, 2}, userRepo.lockIDs)
+}
+
+func TestFriendshipUsecase_Remove_DBエラーは成功として扱わない(t *testing.T) {
+	dbErr := errors.New("db error")
+	tests := []struct {
+		name     string
+		userRepo *stubUserRepoForFriendship
+	}{
+		{name: "相手の検索に失敗", userRepo: &stubUserRepoForFriendship{err: dbErr}},
+		{name: "行ロックの取得に失敗", userRepo: &stubUserRepoForFriendship{target: testUser(t, 2, "frienduser"), lockErr: dbErr}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Given
+			u := &friendshipUsecase{
+				db:             &MockExecutor{},
+				tm:             &spyTransactionManager{executor: &MockExecutor{}},
+				userRepo:       tt.userRepo,
+				friendshipRepo: newStubFriendshipRepo(),
+			}
+
+			// When
+			err := u.Remove(context.Background(), 1, "frienduser")
+
+			// Then
+			assert.ErrorIs(t, err, dbErr)
+		})
+	}
 }
 
 func TestFriendshipUsecase_ListFriends(t *testing.T) {

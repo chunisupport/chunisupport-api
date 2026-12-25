@@ -165,8 +165,12 @@ func registerInternalFriendRoutes(internal *echo.Group, handlers *Handlers, mw i
 	friendshipReadGroup.GET("/requests/sent", handlers.Friendship.ListSentRequests)
 	friendshipReadGroup.GET("/slots", handlers.Friendship.GetSlots)
 
+	// 申請と取り消しを交互に使った確認も抑えられるよう、フレンド関係を変える操作は1つの制限枠を共有します。
 	friendshipGroup := internal.Group("/friends")
-	friendshipGroup.Use(mw.firebaseAuthStrict)
+	friendshipGroup.Use(mw.firebaseAuthStrict, middleware.UserRateLimitMiddleware(middleware.RateLimitConfig{
+		Requests: info.FriendshipOperationRateLimitRequests,
+		Window:   info.FriendshipOperationRateLimitWindow,
+	}))
 	friendshipGroup.POST("/requests", handlers.Friendship.SendRequest)
 	friendshipGroup.POST("/requests/:username/accept", handlers.Friendship.AcceptRequest)
 	friendshipGroup.POST("/requests/:username/reject", handlers.Friendship.RejectRequest)
