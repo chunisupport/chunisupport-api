@@ -3,7 +3,6 @@ package repository
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
@@ -37,7 +36,11 @@ func (r *goalRepository) ListByUserID(ctx context.Context, exec repository.Execu
 	}
 	goals := make([]*entity.Goal, 0, len(goalModels))
 	for _, m := range goalModels {
-		goals = append(goals, m.ToEntity())
+		goal, err := m.ToEntity()
+		if err != nil {
+			return nil, err
+		}
+		goals = append(goals, goal)
 	}
 	return goals, nil
 }
@@ -51,12 +54,16 @@ func (r *goalRepository) FindByIDAndUserID(ctx context.Context, exec repository.
 		}
 		return nil, err
 	}
-	return m.ToEntity(), nil
+	return m.ToEntity()
 }
 
 func (r *goalRepository) Create(ctx context.Context, exec repository.Executor, goal *entity.Goal) error {
+	m, err := models.FromGoalEntity(goal)
+	if err != nil {
+		return err
+	}
 	query := `INSERT INTO goals (user_id, group_id, title, achievement_type_id, achievement_params, attributes, invert_value, invert_percentage, gauge_start, apply_gauge_start_to_percentage, sort_order) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-	res, err := exec.ExecContext(ctx, query, goal.UserID, goal.GroupID, goal.Title, goal.AchievementTypeID, json.RawMessage(goal.AchievementParams), json.RawMessage(goal.Attributes), goal.InvertValue, goal.InvertPercentage, goal.GaugeStart, goal.ApplyGaugeStartToPercentage, goal.SortOrder)
+	res, err := exec.ExecContext(ctx, query, goal.UserID, goal.GroupID, goal.Title, goal.AchievementTypeID, m.AchievementParams, m.Attributes, goal.InvertValue, goal.InvertPercentage, goal.GaugeStart, goal.ApplyGaugeStartToPercentage, goal.SortOrder)
 	if err != nil {
 		return err
 	}
@@ -72,8 +79,12 @@ func (r *goalRepository) Create(ctx context.Context, exec repository.Executor, g
 }
 
 func (r *goalRepository) Save(ctx context.Context, exec repository.Executor, goal *entity.Goal) error {
+	m, err := models.FromGoalEntity(goal)
+	if err != nil {
+		return err
+	}
 	query := `UPDATE goals SET group_id = ?, title = ?, achievement_type_id = ?, achievement_params = ?, attributes = ?, invert_value = ?, invert_percentage = ?, gauge_start = ?, apply_gauge_start_to_percentage = ?, sort_order = ? WHERE id = ? AND user_id = ?`
-	res, err := exec.ExecContext(ctx, query, goal.GroupID, goal.Title, goal.AchievementTypeID, json.RawMessage(goal.AchievementParams), json.RawMessage(goal.Attributes), goal.InvertValue, goal.InvertPercentage, goal.GaugeStart, goal.ApplyGaugeStartToPercentage, goal.SortOrder, goal.ID, goal.UserID)
+	res, err := exec.ExecContext(ctx, query, goal.GroupID, goal.Title, goal.AchievementTypeID, m.AchievementParams, m.Attributes, goal.InvertValue, goal.InvertPercentage, goal.GaugeStart, goal.ApplyGaugeStartToPercentage, goal.SortOrder, goal.ID, goal.UserID)
 	if err != nil {
 		return err
 	}

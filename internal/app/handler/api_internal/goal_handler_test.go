@@ -12,6 +12,7 @@ import (
 
 	"github.com/chunisupport/chunisupport-api/internal/app/apierror"
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
+	"github.com/chunisupport/chunisupport-api/internal/domain/vo/goalcondition"
 	"github.com/chunisupport/chunisupport-api/internal/usecase"
 	"github.com/go-playground/validator/v10"
 	"github.com/labstack/echo/v5"
@@ -28,6 +29,7 @@ func (tv *goalTestValidator) Validate(i any) error {
 }
 
 type mockGoalUsecase struct {
+	listResult       []*usecase.GoalOutput
 	createCalled     bool
 	createUserID     int
 	createInput      *usecase.GoalInput
@@ -47,7 +49,7 @@ type mockGoalUsecase struct {
 }
 
 func (m *mockGoalUsecase) List(ctx context.Context, userID int) ([]*usecase.GoalOutput, error) {
-	return nil, nil
+	return m.listResult, nil
 }
 
 func (m *mockGoalUsecase) Create(ctx context.Context, userID int, input *usecase.GoalInput) (*usecase.GoalOutput, error) {
@@ -60,7 +62,7 @@ func (m *mockGoalUsecase) Create(ctx context.Context, userID int, input *usecase
 	if m.createResult != nil {
 		return m.createResult, nil
 	}
-	return &usecase.GoalOutput{ID: 1, Title: input.Title, AchievementType: input.AchievementType, AchievementParams: map[string]any{}, Attributes: map[string]any{}}, nil
+	return &usecase.GoalOutput{ID: 1, Title: input.Title, AchievementType: input.AchievementType}, nil
 }
 
 func (m *mockGoalUsecase) Update(ctx context.Context, userID int, id uint32, input *usecase.GoalInput) (*usecase.GoalOutput, error) {
@@ -74,7 +76,7 @@ func (m *mockGoalUsecase) Update(ctx context.Context, userID int, id uint32, inp
 	if m.updateResult != nil {
 		return m.updateResult, nil
 	}
-	return &usecase.GoalOutput{ID: id, Title: input.Title, AchievementType: input.AchievementType, AchievementParams: map[string]any{}, Attributes: map[string]any{}}, nil
+	return &usecase.GoalOutput{ID: id, Title: input.Title, AchievementType: input.AchievementType}, nil
 }
 
 func (m *mockGoalUsecase) Delete(ctx context.Context, userID int, id uint32) error {
@@ -440,8 +442,8 @@ func TestGoalHandlerCreateSuccess(t *testing.T) {
 			GroupID:                     &groupID,
 			Title:                       "OP達成率99.8%",
 			AchievementType:             "overpower_percent",
-			AchievementParams:           map[string]any{"total": 99.8},
-			Attributes:                  map[string]any{"diff": float64(4)},
+			AchievementParams:           goalcondition.RestoreParams(goalcondition.ParamsFields{Total: goalcondition.Value(99.8)}),
+			Attributes:                  goalcondition.RestoreAttributes(goalcondition.AttributesFields{DifficultyIDs: goalcondition.Single(4)}),
 			InvertValue:                 true,
 			InvertPercentage:            false,
 			GaugeStart:                  99.6,
@@ -471,8 +473,8 @@ func TestGoalHandlerCreateSuccess(t *testing.T) {
 	assert.Equal(t, uint32(3), *uc.createInput.GroupID)
 	assert.Equal(t, "OP達成率99.8%", uc.createInput.Title)
 	assert.Equal(t, "overpower_percent", uc.createInput.AchievementType)
-	assert.JSONEq(t, `{"total":99.8}`, string(uc.createInput.AchievementParams))
-	assert.JSONEq(t, `{"diff":4}`, string(uc.createInput.Attributes))
+	assert.Equal(t, &goalcondition.ParamsFields{Total: goalcondition.Value(99.8)}, uc.createInput.AchievementParams)
+	assert.Equal(t, &goalcondition.AttributesFields{DifficultyIDs: goalcondition.Single(4)}, uc.createInput.Attributes)
 	assert.True(t, uc.createInput.InvertValue)
 	assert.False(t, uc.createInput.InvertPercentage)
 	assert.Equal(t, 99.6, uc.createInput.GaugeStart)
@@ -494,8 +496,8 @@ func TestGoalHandlerUpdateSuccess(t *testing.T) {
 			GroupID:                     nil,
 			Title:                       "test",
 			AchievementType:             "score_count",
-			AchievementParams:           map[string]any{"score": float64(1000000), "count": float64(1)},
-			Attributes:                  map[string]any{},
+			AchievementParams:           goalcondition.RestoreParams(goalcondition.ParamsFields{Score: goalcondition.Value(1000000), Count: goalcondition.Value(1)}),
+			Attributes:                  goalcondition.Attributes{},
 			InvertValue:                 false,
 			InvertPercentage:            true,
 			GaugeStart:                  0,
@@ -527,8 +529,8 @@ func TestGoalHandlerUpdateSuccess(t *testing.T) {
 	assert.Nil(t, uc.updateInput.GroupID)
 	assert.Equal(t, "test", uc.updateInput.Title)
 	assert.Equal(t, "score_count", uc.updateInput.AchievementType)
-	assert.JSONEq(t, `{"score":1000000,"count":1}`, string(uc.updateInput.AchievementParams))
-	assert.JSONEq(t, `{}`, string(uc.updateInput.Attributes))
+	assert.Equal(t, &goalcondition.ParamsFields{Score: goalcondition.Value(1000000), Count: goalcondition.Value(1)}, uc.updateInput.AchievementParams)
+	assert.Equal(t, &goalcondition.AttributesFields{}, uc.updateInput.Attributes)
 	assert.False(t, uc.updateInput.InvertValue)
 	assert.True(t, uc.updateInput.InvertPercentage)
 	assert.Equal(t, float64(0), uc.updateInput.GaugeStart)
@@ -536,4 +538,48 @@ func TestGoalHandlerUpdateSuccess(t *testing.T) {
 
 	// Then: JSON 応答全体を固定値で検証する。invert の独立と gauge 既定値の保持を含む。
 	assert.JSONEq(t, `{"id":5,"group_id":null,"title":"test","achievement_type":"score_count","achievement_params":{"score":1000000,"count":1},"attributes":{},"invert_value":false,"invert_percentage":true,"gauge_start":0,"apply_gauge_start_to_percentage":false,"sort_order":1,"created_at":"2026-01-01T09:00:00+09:00"}`, rec.Body.String())
+}
+
+func TestGoalHandlerListReturnsUnrecognizedConditionsAsStored(t *testing.T) {
+	// Given: 現行の項目で表せない保存値を持つ目標と、nullを含む目標
+	e := echo.New()
+	uc := &mockGoalUsecase{listResult: []*usecase.GoalOutput{
+		{ID: 1, AchievementParams: goalcondition.RestoreUnrecognizedParams(`{"totla":100}`), Attributes: goalcondition.RestoreUnrecognizedAttributes(`{"diff":"MASTER"}`)},
+		{ID: 2, AchievementParams: goalcondition.RestoreParams(goalcondition.ParamsFields{Total: goalcondition.Null[float64](), Percent: goalcondition.Value(50.5)})},
+	}}
+	req := httptest.NewRequest(http.MethodGet, "/internal/me/goals", nil)
+	rec := httptest.NewRecorder()
+	c := e.NewContext(req, rec)
+	c.Set("userEntity", &entity.User{ID: 1})
+
+	// When
+	err := NewGoalHandler(uc).List(c)
+
+	// Then
+	require.NoError(t, err)
+	assert.Contains(t, rec.Body.String(), `"achievement_params":{"totla":100},"attributes":{"diff":"MASTER"}`)
+	assert.Contains(t, rec.Body.String(), `"achievement_params":{"percent":50.5,"total":null},"attributes":{}`)
+}
+
+func TestGoalHandlerCreatePassesUninterpretableConditionsAsNil(t *testing.T) {
+	// Given: 項目ごとのエラーコードを返せるよう、解釈できない条件もユースケースの検証へ渡す。
+	e := echo.New()
+	e.Validator = &goalTestValidator{validator: validator.New()}
+	uc := &mockGoalUsecase{createErr: usecase.ErrInvalidGoalAttributes}
+	body := `{"title":"t","achievement_type":"score_count","achievement_params":{"score":"x"},"attributes":{"unknown":1}}`
+	req := httptest.NewRequest(http.MethodPost, "/internal/me/goals", bytes.NewBufferString(body))
+	req.Header.Set(echo.HeaderContentType, echo.MIMEApplicationJSON)
+	c := e.NewContext(req, httptest.NewRecorder())
+	c.Set("userEntity", &entity.User{ID: 1})
+
+	// When
+	err := NewGoalHandler(uc).Create(c)
+
+	// Then
+	var apiErr *apierror.APIError
+	require.ErrorAs(t, err, &apiErr)
+	assert.Equal(t, apierror.CodeGoalInvalidAttributes, apiErr.Code)
+	require.True(t, uc.createCalled)
+	assert.Nil(t, uc.createInput.AchievementParams)
+	assert.Nil(t, uc.createInput.Attributes)
 }

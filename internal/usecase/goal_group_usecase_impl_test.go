@@ -198,8 +198,8 @@ func TestGoalUsecase_UpdateMovesGoalToGroupEnd(t *testing.T) {
 		GroupID:           &groupID,
 		Title:             "test",
 		AchievementType:   "score_count",
-		AchievementParams: []byte(`{"score":1000000,"count":1}`),
-		Attributes:        []byte(`{}`),
+		AchievementParams: goalParamsInput(t, []byte(`{"score":1000000,"count":1}`)),
+		Attributes:        goalAttributesInput(t, []byte(`{}`)),
 	})
 
 	// Then

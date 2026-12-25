@@ -382,8 +382,8 @@ WORLD'S END 楽曲に対する専用譜面情報を表すエンティティ。�
 | Title | string | ✓ | 目標タイトル（trim後30文字以内、空文字不可、制御文字不可） |
 | AchievementTypeID | int | ✓ | 成果種別ID（`achievement_types.id` への外部キー） |
 | AchievementType | string | - | 成果種別コード（DBには永続化されない。マスタ逆引きで出力時に解決） |
-| AchievementParams | []byte | ✓ | 成果種別ごとの可変パラメータ（JSON） |
-| Attributes | []byte | ✓ | 対象譜面の絞り込み条件（JSON） |
+| AchievementParams | goalcondition.Params | ✓ | 成果種別ごとの達成条件 |
+| Attributes | goalcondition.Attributes | ✓ | 対象譜面の絞り込み条件 |
 | InvertValue | bool | ✓ | 実数値表示用反転フラグ（サーバー側の達成判定には不使用） |
 | InvertPercentage | bool | ✓ | パーセンテージ表示用反転フラグ（サーバー側の達成判定には不使用） |
 | SortOrder | uint16 | ✓ | 同一グループ内での表示順（1から始まる連番） |
@@ -400,8 +400,9 @@ WORLD'S END 楽曲に対する専用譜面情報を表すエンティティ。�
 
 - `Title` はtrim後に1文字以上30文字（ルーン単位）以内。制御文字を含まない
 - `AchievementTypeID` は `achievement_types` テーブルに存在するIDであること（DBの外部キー制約が最終防衛）
-- `AchievementParams` は `AchievementType` に対応する構造のJSON
-- `Attributes` は許可キー（`diff`, `chart_target`, `const`, `const_filter_mode`, `genre`, `ver`）のみを含むJSON。空オブジェクト `{}` は許可
+- `AchievementParams` は `AchievementType` に対応する項目だけを持つ（`goalcondition.NewParams` で検証）
+- `Attributes` は許可キー（`diff`, `chart_target`, `const`, `const_filter_mode`, `genre`, `ver`, `name_folder`）に対応する項目だけを持つ（`goalcondition.NewAttributes` で検証）。条件なしは許可
+- 保存済みの目標は当時の規則で検証されているため、復元時は現行の規則で再検証しない。現行の項目で表せない保存値は、検証済みの値と区別した「未認識の値」として保持し、APIでは保存値のまま返す
 - 同一ユーザー・同一グループ（未分類を含む）の `SortOrder` は1から所属目標件数までの連番。作成・削除・移動・並び替え時にユーザー行ロック下で更新する
 - 1ユーザーあたり最大300件（`GoalMaxPerUser` 定数で管理）
 
@@ -427,7 +428,8 @@ WORLD'S END 楽曲に対する専用譜面情報を表すエンティティ。�
 #### DB設計の補足
 
 - `achievement_params` / `attributes` はDB上ではJSON型で保存されます
-- DB保存時はコンパクトJSON（インデントなし）で、バリデーション済み構造体から再エンコードしたJSONを保存します（入力原文をそのまま保持しません）
+- ドメインはJSONを扱わず、`internal/goaljson` がDTO境界と永続化モデルでJSONと値オブジェクトを変換します
+- DB保存時はコンパクトJSON（インデントなし）で、バリデーション済みの値オブジェクトから再エンコードしたJSONを保存します（入力原文をそのまま保持しません）
 - `updated_at` / 達成日時カラムは持ちません（楽曲追加により達成状態が揺らぐ可能性があるため）
 - 一覧はグループ順、グループ内の `sort_order` 順、未分類の順で返し、`created_at` は作成日時としてのみ保持します
 - `sort_order` に一意制約は付与しない。連番不変条件はユーザー行ロック下で直列化し、`GoalArrangement`集約を単一更新で保存する
