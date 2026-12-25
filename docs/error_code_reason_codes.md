@@ -90,7 +90,7 @@
 | `invalid_record_filter_id` | 保存済みレコードフィルタID不正 |
 | `friendship_limit_exceeded` | フレンド枠の上限超過 |
 | `friendship_conflict` | 既に申請中またはフレンド成立済み |
-| `friend_request_not_found` | 対象のフレンド申請が見つからない |
+| `friend_request_not_found` | 対象のフレンド申請が見つからない（対象ユーザーが存在しない場合を含む） |
 | `friend_not_found` | 承認済み双方向フレンドではない（不存在・自分自身・片方向を含む） |
 | `friend_score_comparison_unavailable` | 承認済みフレンドだが自分または相手がプレイヤー未連携 |
 | `song_batch_already_running` | 楽曲バッチが実行中（CLI・管理画面のどちらから起動したものも含む） |
