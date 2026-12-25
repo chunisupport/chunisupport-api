@@ -102,7 +102,7 @@ func TestPlayerRecordRepository_FindByPlayerIDAndSongDisplayID_指定楽曲だ�
 	require.NoError(t, err)
 
 	// When
-	records, err := (&playerRecordRepository{db: db}).FindByPlayerIDAndSongDisplayID(context.Background(), db, 10, "SONG001")
+	records, err := NewPlayerRecordRepository(db, preloadRecordMasters(t, db)).FindByPlayerIDAndSongDisplayID(context.Background(), db, 10, "SONG001")
 
 	// Then
 	require.NoError(t, err)

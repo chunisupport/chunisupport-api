@@ -1,11 +1,14 @@
 package repository
 
 import (
+	"cmp"
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
+	"github.com/chunisupport/chunisupport-api/internal/domain/masterdata"
 	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/chartconstant"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/master"
@@ -16,12 +19,14 @@ import (
 
 // playerRecordRepository は PlayerRecordRepository の実装です。
 type playerRecordRepository struct {
-	db *sqlx.DB
+	db             *sqlx.DB
+	masterProvider recordMasterProvider
 }
 
 // NewPlayerRecordRepository は PlayerRecordRepository の実装を生成します。
-func NewPlayerRecordRepository(db *sqlx.DB) repository.PlayerRecordRepository {
-	return &playerRecordRepository{db: db}
+// masterProvider は起動時にプリロードしたマスタで、ランプ・枠・難易度の名称と表示順の解決に使います。
+func NewPlayerRecordRepository(db *sqlx.DB, masterProvider recordMasterProvider) repository.PlayerRecordRepository {
+	return &playerRecordRepository{db: db, masterProvider: masterProvider}
 }
 
 // playerRecordRow はDBからのプレイヤーレコード取得用のJOIN結果をマッピングする構造体です。
@@ -50,14 +55,12 @@ type playerRecordRow struct {
 	SongOfficialIdx     string                      `db:"song_official_idx"`
 	SongJacket          *string                     `db:"song_jacket"`
 	SongIsDeleted       bool                        `db:"song_is_deleted"`
-	ClearLampName       string                      `db:"clear_lamp_name"`
-	ComboLampName       string                      `db:"combo_lamp_name"`
-	FullChainName       string                      `db:"full_chain_name"`
-	SlotName            string                      `db:"slot_name"`
-	DifficultyName      string                      `db:"difficulty_name"`
 }
 
-const playerRecordQuery = `
+// playerRecordSelect はレコード取得SQLで共通の取得列と結合です。
+// マスタ表はJOINせずIDだけを取得し、名称はプリロード済みマスタから解決します。
+// 小さなマスタ表のJOINと名称による絞り込みは、索引を使わない実行計画を選ばせる原因になります。
+const playerRecordSelect = `
 SELECT
     pr.player_id,
     pr.chart_id,
@@ -82,91 +85,31 @@ SELECT
     s.released_at AS song_released_at,
     s.official_idx AS song_official_idx,
     s.jacket AS song_jacket,
-    s.is_deleted AS song_is_deleted,
-    cl.name AS clear_lamp_name,
-    co.name AS combo_lamp_name,
-    fc.name AS full_chain_name,
-    sl.name AS slot_name,
-    diff.name AS difficulty_name
+    s.is_deleted AS song_is_deleted
 FROM player_records pr
 INNER JOIN charts c ON pr.chart_id = c.id
 INNER JOIN songs s ON c.song_id = s.id
-INNER JOIN clear_lamp_types cl ON pr.clear_lamp_id = cl.id
-INNER JOIN combo_lamp_types co ON pr.combo_lamp_id = co.id
-INNER JOIN full_chain_types fc ON pr.full_chain_id = fc.id
-INNER JOIN slots sl ON pr.slot_id = sl.id
-INNER JOIN difficulties diff ON c.difficulty_id = diff.id
-WHERE pr.player_id = ? AND s.is_deleted = 0
-ORDER BY sl.id, pr.slot_order IS NULL, pr.slot_order, pr.updated_at DESC
 `
 
-const playerRecordBySongQuery = `
-SELECT
-    pr.player_id, pr.chart_id, pr.score, pr.clear_lamp_id, pr.combo_lamp_id,
-    pr.full_chain_id, pr.slot_id, pr.slot_order, pr.updated_at,
-    c.song_id AS chart_song_id, c.difficulty_id AS chart_difficulty_id,
-    c.const AS chart_const, c.is_const_unknown AS chart_is_const_unknown, c.notes AS chart_notes,
-    s.id AS song_id, s.display_id AS song_display_id, s.title AS song_title,
-    s.artist AS song_artist, s.genre_id AS song_genre_id, s.bpm AS song_bpm,
-    s.released_at AS song_released_at, s.official_idx AS song_official_idx,
-    s.jacket AS song_jacket, s.is_deleted AS song_is_deleted,
-    cl.name AS clear_lamp_name, co.name AS combo_lamp_name,
-    fc.name AS full_chain_name, sl.name AS slot_name, diff.name AS difficulty_name
-FROM player_records pr
-INNER JOIN charts c ON pr.chart_id = c.id
-INNER JOIN songs s ON c.song_id = s.id
-INNER JOIN clear_lamp_types cl ON pr.clear_lamp_id = cl.id
-INNER JOIN combo_lamp_types co ON pr.combo_lamp_id = co.id
-INNER JOIN full_chain_types fc ON pr.full_chain_id = fc.id
-INNER JOIN slots sl ON pr.slot_id = sl.id
-INNER JOIN difficulties diff ON c.difficulty_id = diff.id
+const playerRecordQuery = playerRecordSelect + `
+WHERE pr.player_id = ? AND s.is_deleted = 0
+ORDER BY pr.slot_id, pr.slot_order IS NULL, pr.slot_order, pr.updated_at DESC
+`
+
+// 難易度の表示順はマスタが持つため、並べ替えは取得後に行います。
+const playerRecordBySongQuery = playerRecordSelect + `
 WHERE pr.player_id = ? AND s.display_id = ? AND s.is_deleted = 0
-ORDER BY diff.sort_order, pr.updated_at DESC
 `
 
-const playerRecordRatingQuery = `
-SELECT
-    pr.player_id,
-    pr.chart_id,
-    pr.score,
-    pr.clear_lamp_id,
-    pr.combo_lamp_id,
-    pr.full_chain_id,
-    pr.slot_id,
-    pr.slot_order,
-    pr.updated_at,
-    c.song_id AS chart_song_id,
-    c.difficulty_id AS chart_difficulty_id,
-    c.const AS chart_const,
-    c.is_const_unknown AS chart_is_const_unknown,
-    c.notes AS chart_notes,
-    s.id AS song_id,
-    s.display_id AS song_display_id,
-    s.title AS song_title,
-    s.artist AS song_artist,
-    s.genre_id AS song_genre_id,
-    s.bpm AS song_bpm,
-    s.released_at AS song_released_at,
-    s.official_idx AS song_official_idx,
-    s.jacket AS song_jacket,
-    s.is_deleted AS song_is_deleted,
-    cl.name AS clear_lamp_name,
-    co.name AS combo_lamp_name,
-    fc.name AS full_chain_name,
-    sl.name AS slot_name,
-    diff.name AS difficulty_name
-FROM player_records pr
-INNER JOIN charts c ON pr.chart_id = c.id
-INNER JOIN songs s ON c.song_id = s.id
-INNER JOIN clear_lamp_types cl ON pr.clear_lamp_id = cl.id
-INNER JOIN combo_lamp_types co ON pr.combo_lamp_id = co.id
-INNER JOIN full_chain_types fc ON pr.full_chain_id = fc.id
-INNER JOIN slots sl ON pr.slot_id = sl.id
-INNER JOIN difficulties diff ON c.difficulty_id = diff.id
+// slot_id の索引で対象枠だけを読めるよう、枠は名称ではなくIDで絞り込みます。
+const playerRecordRatingQuery = playerRecordSelect + `
 WHERE pr.player_id = ? AND s.is_deleted = 0
-  AND sl.name IN ('best', 'best_candidate', 'new', 'new_candidate')
-ORDER BY sl.id, pr.slot_order IS NULL, pr.slot_order, pr.updated_at DESC
+  AND pr.slot_id IN (?)
+ORDER BY pr.slot_id, pr.slot_order IS NULL, pr.slot_order, pr.updated_at DESC
 `
+
+// ratingSlotNames はレーティング画面に表示する枠です。
+var ratingSlotNames = []string{"best", "best_candidate", "new", "new_candidate"}
 
 type playerRecordOPTargetCandidateRow struct {
 	ChartID       int                         `db:"chart_id"`
@@ -198,7 +141,7 @@ func (r *playerRecordRepository) FindByPlayerID(ctx context.Context, exec reposi
 		return nil, err
 	}
 
-	return buildPlayerRecords(rows), nil
+	return buildPlayerRecords(rows, r.masterProvider.PlayerDataMasters())
 }
 
 // FindByPlayerIDAndSongDisplayID は指定楽曲に属する通常譜面レコードだけを取得します。
@@ -207,17 +150,37 @@ func (r *playerRecordRepository) FindByPlayerIDAndSongDisplayID(ctx context.Cont
 	if err := exec.SelectContext(ctx, &rows, playerRecordBySongQuery, playerID, displayID); err != nil {
 		return nil, err
 	}
-	return buildPlayerRecords(rows), nil
+
+	// 1楽曲の中で難易度は重複しないため、難易度の表示順だけで並びが決まります。
+	sortOrders := r.masterProvider.SongMasters().DifficultySortOrderByID()
+	slices.SortFunc(rows, func(a, b playerRecordRow) int {
+		return cmp.Compare(sortOrders[a.ChartDifficultyID], sortOrders[b.ChartDifficultyID])
+	})
+	return buildPlayerRecords(rows, r.masterProvider.PlayerDataMasters())
 }
 
 // FindByPlayerIDForRating はレーティング対象のレコードのみを取得します。
 func (r *playerRecordRepository) FindByPlayerIDForRating(ctx context.Context, exec repository.Executor, playerID int) ([]*entity.PlayerRecord, error) {
-	var rows []playerRecordRow
-	if err := exec.SelectContext(ctx, &rows, playerRecordRatingQuery, playerID); err != nil {
+	masters := r.masterProvider.PlayerDataMasters()
+	slotIDs := make([]int, 0, len(ratingSlotNames))
+	for _, name := range ratingSlotNames {
+		slot, ok := masters.Slots[name]
+		if !ok {
+			return nil, fmt.Errorf("slot master %q is not preloaded", name)
+		}
+		slotIDs = append(slotIDs, slot.ID)
+	}
+	query, args, err := sqlx.In(playerRecordRatingQuery, playerID, slotIDs)
+	if err != nil {
 		return nil, err
 	}
 
-	return buildPlayerRecords(rows), nil
+	var rows []playerRecordRow
+	if err := exec.SelectContext(ctx, &rows, query, args...); err != nil {
+		return nil, err
+	}
+
+	return buildPlayerRecords(rows, masters)
 }
 
 // FindOPTargetCandidatesByPlayerID はOVER POWER対象判定用の最小限の列だけを取得します。
@@ -315,9 +278,22 @@ func parseLastScoreUpdateString(value string) (*time.Time, error) {
 	return nil, fmt.Errorf("unsupported last score update format: %q", value)
 }
 
-func buildPlayerRecords(rows []playerRecordRow) []*entity.PlayerRecord {
+func buildPlayerRecords(rows []playerRecordRow, masters *masterdata.PlayerDataMasters) ([]*entity.PlayerRecord, error) {
 	records := make([]*entity.PlayerRecord, 0, len(rows))
 	for _, row := range rows {
+		lampNames, err := resolveRecordLampNames(masters, row.ClearLampID, row.ComboLampID, row.FullChainID)
+		if err != nil {
+			return nil, err
+		}
+		slotName, err := resolveMasterName("slots", masters.SlotNamesByID, row.SlotID)
+		if err != nil {
+			return nil, err
+		}
+		difficultyName, err := resolveMasterName("difficulties", masters.DifficultyNamesByID, row.ChartDifficultyID)
+		if err != nil {
+			return nil, err
+		}
+
 		record := &entity.PlayerRecord{
 			PlayerID:    row.PlayerID,
 			ChartID:     row.ChartID,
@@ -353,28 +329,28 @@ func buildPlayerRecords(rows []playerRecordRow) []*entity.PlayerRecord {
 			},
 			ClearLamp: &master.ClearLampType{
 				ID:   row.ClearLampID,
-				Name: row.ClearLampName,
+				Name: lampNames.clearLamp,
 			},
 			ComboLamp: &master.ComboLampType{
 				ID:   row.ComboLampID,
-				Name: row.ComboLampName,
+				Name: lampNames.comboLamp,
 			},
 			FullChain: &master.FullChainType{
 				ID:   row.FullChainID,
-				Name: row.FullChainName,
+				Name: lampNames.fullChain,
 			},
 			Slot: &master.Slot{
 				ID:   row.SlotID,
-				Name: row.SlotName,
+				Name: slotName,
 			},
 			ChartDifficulty: &master.ChartDifficulty{
 				ID:   row.ChartDifficultyID,
-				Name: row.DifficultyName,
+				Name: difficultyName,
 			},
 		}
 
 		records = append(records, record)
 	}
 
-	return records
+	return records, nil
 }
