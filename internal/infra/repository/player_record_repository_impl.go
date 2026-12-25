@@ -281,15 +281,7 @@ func parseLastScoreUpdateString(value string) (*time.Time, error) {
 func buildPlayerRecords(rows []playerRecordRow, masters *masterdata.PlayerDataMasters) ([]*entity.PlayerRecord, error) {
 	records := make([]*entity.PlayerRecord, 0, len(rows))
 	for _, row := range rows {
-		clearLampName, err := resolveMasterName("clear_lamp_types", masters.ClearLampNamesByID, row.ClearLampID)
-		if err != nil {
-			return nil, err
-		}
-		comboLampName, err := resolveMasterName("combo_lamp_types", masters.ComboLampNamesByID, row.ComboLampID)
-		if err != nil {
-			return nil, err
-		}
-		fullChainName, err := resolveMasterName("full_chain_types", masters.FullChainNamesByID, row.FullChainID)
+		lampNames, err := resolveRecordLampNames(masters, row.ClearLampID, row.ComboLampID, row.FullChainID)
 		if err != nil {
 			return nil, err
 		}
@@ -337,15 +329,15 @@ func buildPlayerRecords(rows []playerRecordRow, masters *masterdata.PlayerDataMa
 			},
 			ClearLamp: &master.ClearLampType{
 				ID:   row.ClearLampID,
-				Name: clearLampName,
+				Name: lampNames.clearLamp,
 			},
 			ComboLamp: &master.ComboLampType{
 				ID:   row.ComboLampID,
-				Name: comboLampName,
+				Name: lampNames.comboLamp,
 			},
 			FullChain: &master.FullChainType{
 				ID:   row.FullChainID,
-				Name: fullChainName,
+				Name: lampNames.fullChain,
 			},
 			Slot: &master.Slot{
 				ID:   row.SlotID,

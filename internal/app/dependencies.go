@@ -112,7 +112,7 @@ func buildRouterDependencies(startupCtx, ctx context.Context, db *sqlx.DB, cfg c
 	userRepo := infra.NewUserRepository(db)
 	playerRepo := infra.NewPlayerRepository()
 	playerRecordRepo := infra.NewPlayerRecordRepository(db, masterCache)
-	worldsendRecordRepo := infra.NewWorldsendRecordRepository(db)
+	worldsendRecordRepo := infra.NewWorldsendRecordRepository(db, masterCache)
 	playerDataRepo := infra.NewPlayerDataRepository(db)
 	appAnnouncementRepo := infra.NewAppAnnouncementRepository(db)
 	scoreHistoryRepo := infra.NewScoreHistoryRepository(db)

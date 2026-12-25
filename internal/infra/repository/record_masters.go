@@ -3,6 +3,7 @@ package repository
 import (
 	"fmt"
 
+	"github.com/chunisupport/chunisupport-api/internal/domain/masterdata"
 	domainrepo "github.com/chunisupport/chunisupport-api/internal/domain/repository"
 )
 
@@ -21,4 +22,28 @@ func resolveMasterName(table string, namesByID map[int]string, id int) (string, 
 		return "", fmt.Errorf("master %s id=%d is not preloaded", table, id)
 	}
 	return name, nil
+}
+
+// recordLampNames はレコードが持つ3種のランプの名称です。
+type recordLampNames struct {
+	clearLamp string
+	comboLamp string
+	fullChain string
+}
+
+// resolveRecordLampNames は通常譜面とWORLD'S ENDのレコードに共通するランプの名称を解決します。
+func resolveRecordLampNames(masters *masterdata.PlayerDataMasters, clearLampID, comboLampID, fullChainID int) (recordLampNames, error) {
+	clearLamp, err := resolveMasterName("clear_lamp_types", masters.ClearLampNamesByID, clearLampID)
+	if err != nil {
+		return recordLampNames{}, err
+	}
+	comboLamp, err := resolveMasterName("combo_lamp_types", masters.ComboLampNamesByID, comboLampID)
+	if err != nil {
+		return recordLampNames{}, err
+	}
+	fullChain, err := resolveMasterName("full_chain_types", masters.FullChainNamesByID, fullChainID)
+	if err != nil {
+		return recordLampNames{}, err
+	}
+	return recordLampNames{clearLamp: clearLamp, comboLamp: comboLamp, fullChain: fullChain}, nil
 }

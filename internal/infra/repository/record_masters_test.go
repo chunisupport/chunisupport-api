@@ -201,3 +201,91 @@ func TestRecordQueries_プリロード後に追加された難易度のレコー
 	assert.ErrorContains(t, chunirecErr, "difficulties id=6")
 	assert.ErrorIs(t, chunirecErr, domainrepo.ErrRepositoryOperationFailed)
 }
+
+func TestWorldsendRecordRepository_名称と並び順がマスタ表のJOINと一致する(t *testing.T) {
+	// Given: 全ランプを含み、NULLを許す列に値のある行とない行を混在させる
+	db := setupTestDB(t)
+	seedPlayers(t, db, 10)
+	_, err := db.Exec(`
+		INSERT INTO songs (id, display_id, title, artist, genre_id, bpm, released_at, official_idx, jacket, is_worldsend)
+			SELECT id * 10 + n, CONCAT('WE', id * 10 + n), '曲', '作者', id, IF(n = 0, NULL, 180),
+				IF(n = 0, NULL, '2026-01-01'), id * 10 + n, IF(n = 0, NULL, 'we.png'), 1
+			FROM genres CROSS JOIN (SELECT 0 AS n UNION ALL SELECT 1) AS variants;
+		INSERT INTO worldsend_charts (id, song_id, level_star, attribute, notes)
+			SELECT id + 100, id, IF(bpm IS NULL, NULL, 5), IF(bpm IS NULL, NULL, '狂'), IF(bpm IS NULL, NULL, 1200) FROM songs;
+		INSERT INTO player_worldsend_records (player_id, worldsend_chart_id, score, clear_lamp_id, combo_lamp_id, full_chain_id, updated_at)
+			SELECT 10, id, 900000 + id, 1 + id % 6, 1 + id % 3, 1 + id % 4, '2026-11-01 00:00:00' + INTERVAL id * 37 % 101 MINUTE
+			FROM worldsend_charts;
+	`)
+	require.NoError(t, err)
+	repo := NewWorldsendRecordRepository(db, preloadRecordMasters(t, db))
+
+	type names struct {
+		ChartID   int     `db:"worldsend_chart_id"`
+		ClearLamp string  `db:"clear_lamp"`
+		ComboLamp string  `db:"combo_lamp"`
+		FullChain string  `db:"full_chain"`
+		BPM       *int    `db:"bpm"`
+		Jacket    *string `db:"jacket"`
+		LevelStar *int    `db:"level_star"`
+		Attribute *string `db:"attribute"`
+	}
+	const joinedQuery = `
+		SELECT pwr.worldsend_chart_id, cl.name AS clear_lamp, co.name AS combo_lamp, fc.name AS full_chain,
+			s.bpm, s.jacket, wc.level_star, wc.attribute
+		FROM player_worldsend_records pwr
+		INNER JOIN worldsend_charts wc ON wc.id = pwr.worldsend_chart_id
+		INNER JOIN songs s ON s.id = wc.song_id
+		INNER JOIN clear_lamp_types cl ON cl.id = pwr.clear_lamp_id
+		INNER JOIN combo_lamp_types co ON co.id = pwr.combo_lamp_id
+		INNER JOIN full_chain_types fc ON fc.id = pwr.full_chain_id
+		WHERE pwr.player_id = 10 `
+
+	tests := []struct {
+		name      string
+		condition string
+		find      func(ctx context.Context) ([]*entity.PlayerWorldsendRecord, error)
+	}{
+		{
+			name:      "全レコード",
+			condition: `ORDER BY pwr.updated_at DESC`,
+			find: func(ctx context.Context) ([]*entity.PlayerWorldsendRecord, error) {
+				return repo.FindByPlayerID(ctx, db, 10)
+			},
+		},
+		{
+			name:      "指定楽曲",
+			condition: `AND s.display_id = 'WE30'`,
+			find: func(ctx context.Context) ([]*entity.PlayerWorldsendRecord, error) {
+				return repo.FindByPlayerIDAndSongDisplayID(ctx, db, 10, "WE30")
+			},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			var want []names
+			require.NoError(t, db.Select(&want, joinedQuery+tt.condition))
+			require.NotEmpty(t, want)
+
+			// When
+			records, err := tt.find(context.Background())
+
+			// Then
+			require.NoError(t, err)
+			got := make([]names, 0, len(records))
+			for _, record := range records {
+				row := names{
+					ChartID: record.WorldsendChartID, ClearLamp: record.ClearLamp.Name, ComboLamp: record.ComboLamp.Name,
+					FullChain: record.FullChain.Name, BPM: record.Song.BPM, Jacket: record.Song.Jacket,
+					Attribute: record.WorldsendChart.Attribute,
+				}
+				if record.WorldsendChart.LevelStar != nil {
+					row.LevelStar = new(record.WorldsendChart.LevelStar.Int())
+				}
+				got = append(got, row)
+			}
+			assert.Equal(t, want, got)
+		})
+	}
+}
