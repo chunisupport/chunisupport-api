@@ -3,6 +3,8 @@ package usecase
 import (
 	"context"
 	"time"
+
+	"github.com/chunisupport/chunisupport-api/internal/domain/vo/goalcondition"
 )
 
 // GoalUsecase は目標機能のユースケースです。
@@ -16,11 +18,14 @@ type GoalUsecase interface {
 
 // GoalInput は目標の作成・更新入力です。
 type GoalInput struct {
-	GroupID                     *uint32
-	Title                       string
-	AchievementType             string
-	AchievementParams           []byte
-	Attributes                  []byte
+	GroupID         *uint32
+	Title           string
+	AchievementType string
+	// AchievementParams は未検証の達成条件です。型として解釈できない入力は nil で表します。
+	// タイトルや成果種別の不正を先に報告するため、解釈の失敗も検証の順番が来るまで保留します。
+	AchievementParams *goalcondition.ParamsFields
+	// Attributes は未検証の絞り込み条件です。nil の意味は AchievementParams と同じで、条件なしは空の値で表します。
+	Attributes                  *goalcondition.AttributesFields
 	InvertValue                 bool
 	InvertPercentage            bool
 	GaugeStart                  float64
@@ -33,8 +38,8 @@ type GoalOutput struct {
 	GroupID                     *uint32
 	Title                       string
 	AchievementType             string
-	AchievementParams           map[string]any
-	Attributes                  map[string]any
+	AchievementParams           goalcondition.Params
+	Attributes                  goalcondition.Attributes
 	InvertValue                 bool
 	InvertPercentage            bool
 	GaugeStart                  float64

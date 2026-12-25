@@ -26,6 +26,7 @@ internal/
 │   ├── chartstatsbatch/ # 譜面統計バッチの集計規則
 │   └── repository/ # リポジトリインターフェース
 ├── dto/         # データ転送オブジェクト（API入出力用）
+├── goaljson/    # 目標の条件（JSON）とドメインの値オブジェクトの変換
 ├── info/        # アプリケーションの基本情報
 ├── infra/       # インフラストラクチャ層
 │   ├── db/      # データベース接続管理
@@ -85,6 +86,10 @@ chunirec互換APIのユーザー・レコード取得は、`ChunirecUsecase`が�
 ### `internal/dto` - データ転送オブジェクト
 
 - **役割**: レイヤー間でデータをやり取りするために使用される構造体を定義します。特に、リクエストの入力やレスポンスの出力形式を定義する際に利用します。これにより、ドメインモデルがAPIのインターフェースに直接公開されるのを防ぎます。
+
+### `internal/goaljson`
+
+- **役割**: 目標の `achievement_params` / `attributes` のJSON表現と、`domain/vo/goalcondition` の値オブジェクトを変換します。APIとDBが同じJSON形式を使うため、DTO境界（`internal/app/handler/api_internal`）と永続化モデル（`internal/infra/models`）の両方から利用します。ドメイン層とユースケース層は依存しません。
 
 ### `internal/config`
 

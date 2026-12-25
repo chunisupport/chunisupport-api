@@ -10,6 +10,8 @@ HTTP契約の正本は `docs/API.md` の Goal / GoalGroup 節です。この文�
 - `internal/dto/api_internal/goal_group_dto.go`
 - `internal/usecase/goal_usecase.go`
 - `internal/usecase/goal_usecase_impl.go`
+- `internal/domain/vo/goalcondition`
+- `internal/goaljson`
 - `internal/infra/repository/goal_repository_impl.go`
 - `migration/schema_mysql.sql`
 - `migration/mysql/000005_add_goals.up.sql`
@@ -263,7 +265,7 @@ DB上の `goals` テーブルは以下の構造です。
 
 補足:
 
-- `achievement_params` と `attributes` はレスポンス時に `map[string]any` として返されます。
+- `achievement_params` と `attributes` は、保存済みの値をJSONオブジェクトとして返します。省略された項目と `null` の項目は区別されます。
 - 数値はJSON上の通常の number として返ります。
 - `created_at` は `time.Time.Format("2006-01-02T15:04:05Z07:00")` で文字列化されます。
 
@@ -457,8 +459,6 @@ DB上の `goals` テーブルは以下の構造です。
 - `remaining` は整数、`remaining >= 0`
 - `percent` は数値、`0 <= percent <= 100`
 - `total` / `remaining` / `percent` がいずれも省略または `null` の場合は、対象譜面数 × 1,010,000 を目標値として扱う想定です。
-
-実装上、Go側では `int64` として受けています。
 
 ### 7.9 `overpower_value`
 
@@ -895,7 +895,7 @@ BASIC〜MASTER の4難易度すべてを達成した楽曲数を数えます。
 - `attributes` は常に object で返ります。未指定入力でもレスポンスでは `{}` です。
 - `diff` / `genre` / `ver` / `name_folder` は、入力時に配列でも返却時はスカラーになる場合があります。
 - `created_at` は常に文字列で返り、UNIX時刻ではありません。
-- `achievement_params` は型安全DTOではなく object 扱いなので、`achievement_type` を見て解釈を切り替える必要があります。
+- `achievement_params` の形は `achievement_type` ごとに異なるため、`achievement_type` を見て解釈を切り替える必要があります。
 - `achievement_params` の `count` / `total` は、種別によって省略または `null` の可能性があります。また `remaining` / `percent` が代わりに指定されている場合もあります。受信側は欠落・`null` を許容してください。
 - `attributes.const_filter_mode` は入力方法の復元用で、サーバー側の評価条件には使われていません。省略されている場合は `"number"` として扱ってください。
 - `invert_value` と `invert_percentage` はサーバー側で評価条件に使われていません。それぞれ独立して保存・返却される表示用フラグです。

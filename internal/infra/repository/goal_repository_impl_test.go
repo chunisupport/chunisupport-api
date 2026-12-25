@@ -8,6 +8,7 @@ import (
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	domainrepo "github.com/chunisupport/chunisupport-api/internal/domain/repository"
+	"github.com/chunisupport/chunisupport-api/internal/domain/vo/goalcondition"
 	"github.com/chunisupport/chunisupport-api/internal/testutil/mysqltest"
 	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/assert"
@@ -118,8 +119,8 @@ func TestGoalRepository_PersistsInvertFlagsIndependently(t *testing.T) {
 		UserID:            1,
 		Title:             "反転テスト",
 		AchievementTypeID: 1,
-		AchievementParams: []byte(`{}`),
-		Attributes:        []byte(`{}`),
+		AchievementParams: goalcondition.Params{},
+		Attributes:        goalcondition.Attributes{},
 		InvertValue:       true,
 		InvertPercentage:  false,
 		SortOrder:         1,
@@ -156,8 +157,8 @@ func TestGoalRepository_PersistsGaugeStart(t *testing.T) {
 		UserID:                      1,
 		Title:                       "スタート位置テスト",
 		AchievementTypeID:           8,
-		AchievementParams:           []byte(`{"total":99.8}`),
-		Attributes:                  []byte(`{}`),
+		AchievementParams:           goalcondition.RestoreParams(goalcondition.ParamsFields{Total: goalcondition.Value(99.8)}),
+		Attributes:                  goalcondition.Attributes{},
 		GaugeStart:                  99.6,
 		ApplyGaugeStartToPercentage: true,
 		SortOrder:                   1,
@@ -214,8 +215,8 @@ func TestGoalPersistence_JSON列へjsonRawMessageとして渡す(t *testing.T) {
 			UserID:            1,
 			Title:             "JSONテスト",
 			AchievementTypeID: 1,
-			AchievementParams: []byte(`{"count":1}`),
-			Attributes:        []byte(`{}`),
+			AchievementParams: goalcondition.RestoreParams(goalcondition.ParamsFields{Count: goalcondition.Value(1)}),
+			Attributes:        goalcondition.Attributes{},
 			SortOrder:         1,
 		}
 	}
@@ -256,6 +257,48 @@ func TestGoalPersistence_JSON列へjsonRawMessageとして渡す(t *testing.T) {
 			require.NoError(t, err)
 			assert.Contains(t, exec.args, json.RawMessage(`{"count":1}`))
 			assert.Contains(t, exec.args, json.RawMessage(`{}`))
+		})
+	}
+}
+
+// TestGoalRepository_保存済みJSONを変えずに読み書きする は、過去の形式を含むJSON列の値が
+// エンティティへの変換と保存を経ても変わらないことを、MySQLが整形した実際の値で検証します。
+func TestGoalRepository_保存済みJSONを変えずに読み書きする(t *testing.T) {
+	tests := []struct {
+		name       string
+		params     string
+		attributes string
+	}{
+		{name: "初期形式", params: `{"score":1000000,"count":1}`, attributes: `{"diff":4,"const":{"min":13.7,"max":14.2}}`},
+		{name: "nullと複数選択", params: `{"total":null,"remaining":1.234}`, attributes: `{"diff":[3,4],"ver":[4],"name_folder":"A"}`},
+		{name: "空", params: `{}`, attributes: `{}`},
+		{name: "現行の項目で表せない値", params: `{"totla":100}`, attributes: `{"diff":"MASTER","const":{"min":1,"x":2}}`},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Given
+			db := setupGoalRepositoryDB(t)
+			_, err := db.Exec(`INSERT INTO goals
+				(id, user_id, title, achievement_type_id, achievement_params, attributes, invert_value, invert_percentage, sort_order)
+				VALUES (1, 1, 'legacy', 1, ?, ?, 0, 0, 1)`, tt.params, tt.attributes)
+			require.NoError(t, err)
+			repo := &goalRepository{db: db}
+
+			// When
+			goals, err := repo.ListByUserID(context.Background(), db, 1)
+			require.NoError(t, err)
+			require.Len(t, goals, 1)
+			require.NoError(t, repo.Save(context.Background(), db, goals[0]))
+
+			// Then
+			var stored struct {
+				Params     string `db:"achievement_params"`
+				Attributes string `db:"attributes"`
+			}
+			require.NoError(t, db.Get(&stored, `SELECT achievement_params, attributes FROM goals WHERE id = 1`))
+			assert.JSONEq(t, tt.params, stored.Params)
+			assert.JSONEq(t, tt.attributes, stored.Attributes)
 		})
 	}
 }
