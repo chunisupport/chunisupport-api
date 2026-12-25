@@ -111,7 +111,7 @@ type routerDependencies struct {
 func buildRouterDependencies(startupCtx, ctx context.Context, db *sqlx.DB, cfg config.Config, masterCache *masterdata.Cache, staticMasterCache *masterdata.StaticCache, firebaseTokenVerifier usecase.TokenVerifier, firebaseUserDeleter usecase.FirebaseUserDeleter, firebaseProviderFinder usecase.FirebaseProviderAccountFinder) (*routerDependencies, error) {
 	userRepo := infra.NewUserRepository(db)
 	playerRepo := infra.NewPlayerRepository()
-	playerRecordRepo := infra.NewPlayerRecordRepository(db)
+	playerRecordRepo := infra.NewPlayerRecordRepository(db, masterCache)
 	worldsendRecordRepo := infra.NewWorldsendRecordRepository(db)
 	playerDataRepo := infra.NewPlayerDataRepository(db)
 	appAnnouncementRepo := infra.NewAppAnnouncementRepository(db)
@@ -139,7 +139,7 @@ func buildRouterDependencies(startupCtx, ctx context.Context, db *sqlx.DB, cfg c
 	bestSlotRankingQueryService := infra.NewBestSlotRankingQueryService(db, songCatalogProvider)
 	scorePercentileProvider := infra.NewScorePercentileProvider(db)
 	userUpdatedAtQuery := infra.NewUserUpdatedAtQueryService()
-	chunirecQuery := infra.NewChunirecQueryService(db)
+	chunirecQuery := infra.NewChunirecQueryService(db, masterCache)
 	adminUserStatisticsQuery := infra.NewAdminUserStatisticsQueryService(db)
 	courseRepo := infra.NewCourseRepository(db)
 	systemMaintenanceRepo := infra.NewSystemMaintenanceRepository(db)

@@ -68,7 +68,7 @@ func TestPlayerDataRegistrationMySQL_全件取得1回でDB再取得の結果と�
 
 	userRepo := infra.NewUserRepository(db)
 	playerRepo := infra.NewPlayerRepository()
-	rawPlayerRecordRepo := infra.NewPlayerRecordRepository(db)
+	rawPlayerRecordRepo := infra.NewPlayerRecordRepository(db, masterCache)
 	countingRecordRepo := &countingPlayerRecordRepository{PlayerRecordRepository: rawPlayerRecordRepo}
 	worldsendRecordRepo := infra.NewWorldsendRecordRepository(db)
 	honorRepo := infra.NewHonorRepository()

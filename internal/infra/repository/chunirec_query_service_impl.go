@@ -1,10 +1,12 @@
 package repository
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	domainrepo "github.com/chunisupport/chunisupport-api/internal/domain/repository"
@@ -15,11 +17,14 @@ import (
 var _ domainrepo.ChunirecQueryService = (*ChunirecQueryService)(nil)
 
 type ChunirecQueryService struct {
-	db *sqlx.DB
+	db             *sqlx.DB
+	masterProvider recordMasterProvider
 }
 
-func NewChunirecQueryService(db *sqlx.DB) *ChunirecQueryService {
-	return &ChunirecQueryService{db: db}
+// NewChunirecQueryService は chunirec互換APIの参照サービスを生成します。
+// masterProvider は起動時にプリロードしたマスタで、レコードの名称と難易度の表示順の解決に使います。
+func NewChunirecQueryService(db *sqlx.DB, masterProvider recordMasterProvider) *ChunirecQueryService {
+	return &ChunirecQueryService{db: db, masterProvider: masterProvider}
 }
 
 type chunirecProfileRow struct {
@@ -34,16 +39,17 @@ type chunirecProfileRow struct {
 }
 
 type chunirecRecordRow struct {
+	SongID         int                         `db:"song_id"`
 	ID             string                      `db:"id"`
 	Title          string                      `db:"title"`
-	Difficulty     string                      `db:"difficulty"`
-	Genre          string                      `db:"genre"`
+	DifficultyID   int                         `db:"difficulty_id"`
+	GenreID        int                         `db:"genre_id"`
 	Const          chartconstant.ChartConstant `db:"const"`
 	IsConstUnknown bool                        `db:"is_const_unknown"`
 	Score          uint32                      `db:"score"`
-	ClearLamp      *string                     `db:"clear_lamp"`
-	ComboLamp      *string                     `db:"combo_lamp"`
-	FullChain      *string                     `db:"full_chain"`
+	ClearLampID    int                         `db:"clear_lamp_id"`
+	ComboLampID    int                         `db:"combo_lamp_id"`
+	FullChainID    int                         `db:"full_chain_id"`
 	UpdatedAt      time.Time                   `db:"updated_at"`
 }
 
@@ -90,31 +96,27 @@ func (q *ChunirecQueryService) FindProfileByPlayerID(ctx context.Context, player
 }
 
 func (q *ChunirecQueryService) ListRecordsByPlayerID(ctx context.Context, playerID int) ([]*domainrepo.ChunirecRecord, error) {
+	// マスタ表はJOINせずIDだけを取得し、名称と難易度の表示順はプリロード済みマスタから解決します。
 	const query = `
 		SELECT
+			s.id AS song_id,
 			s.display_id AS id,
 			s.title AS title,
-			d.name AS difficulty,
-			COALESCE(g.name, '') AS genre,
+			c.difficulty_id AS difficulty_id,
+			s.genre_id AS genre_id,
 			c.const AS const,
 			c.is_const_unknown AS is_const_unknown,
 			pr.score AS score,
-			cl.name AS clear_lamp,
-			co.name AS combo_lamp,
-			fc.name AS full_chain,
+			pr.clear_lamp_id AS clear_lamp_id,
+			pr.combo_lamp_id AS combo_lamp_id,
+			pr.full_chain_id AS full_chain_id,
 			pr.updated_at AS updated_at
 		FROM player_records pr
 		INNER JOIN charts c ON c.id = pr.chart_id
 		INNER JOIN songs s ON s.id = c.song_id
-		INNER JOIN difficulties d ON d.id = c.difficulty_id
-		LEFT JOIN genres g ON g.id = s.genre_id
-		LEFT JOIN clear_lamp_types cl ON cl.id = pr.clear_lamp_id
-		LEFT JOIN combo_lamp_types co ON co.id = pr.combo_lamp_id
-		LEFT JOIN full_chain_types fc ON fc.id = pr.full_chain_id
 		WHERE pr.player_id = ?
 		  AND s.is_deleted = 0
 		  AND s.is_worldsend = 0
-		ORDER BY s.id ASC, d.sort_order ASC
 	`
 
 	var rows []chunirecRecordRow
@@ -122,22 +124,37 @@ func (q *ChunirecQueryService) ListRecordsByPlayerID(ctx context.Context, player
 		return nil, wrapChunirecQueryError("list records", err)
 	}
 
+	songMasters := q.masterProvider.SongMasters()
+	lampMasters := q.masterProvider.PlayerDataMasters()
+	sortOrders := songMasters.DifficultySortOrderByID()
+	slices.SortFunc(rows, func(a, b chunirecRecordRow) int {
+		return cmp.Or(
+			cmp.Compare(a.SongID, b.SongID),
+			cmp.Compare(sortOrders[a.DifficultyID], sortOrders[b.DifficultyID]),
+		)
+	})
+
 	records := make([]*domainrepo.ChunirecRecord, 0, len(rows))
 	for _, row := range rows {
 		if row.UpdatedAt.IsZero() {
 			continue
 		}
+		difficulty, err := resolveMasterName("difficulties", songMasters.DifficultyNamesByID, row.DifficultyID)
+		if err != nil {
+			return nil, wrapChunirecQueryError("list records", err)
+		}
 		records = append(records, &domainrepo.ChunirecRecord{
-			ID:             row.ID,
-			Title:          row.Title,
-			Difficulty:     row.Difficulty,
-			Genre:          row.Genre,
+			ID:         row.ID,
+			Title:      row.Title,
+			Difficulty: difficulty,
+			// ジャンルとランプは任意項目のため、解決できないIDは従来のLEFT JOINと同じく未設定として扱います。
+			Genre:          songMasters.GenreNamesByID[row.GenreID],
 			Const:          row.Const,
 			IsConstUnknown: row.IsConstUnknown,
 			Score:          row.Score,
-			ClearLamp:      chunirecLamp(row.ClearLamp),
-			ComboLamp:      chunirecLamp(row.ComboLamp),
-			FullChain:      chunirecLamp(row.FullChain),
+			ClearLamp:      chunirecLamp(lampMasters.ClearLampNamesByID[row.ClearLampID]),
+			ComboLamp:      chunirecLamp(lampMasters.ComboLampNamesByID[row.ComboLampID]),
+			FullChain:      chunirecLamp(lampMasters.FullChainNamesByID[row.FullChainID]),
 			UpdatedAt:      row.UpdatedAt,
 		})
 	}
@@ -145,11 +162,11 @@ func (q *ChunirecQueryService) ListRecordsByPlayerID(ctx context.Context, player
 }
 
 // NONEはランプの取得を示さないため、互換レスポンスでは未取得として扱う。
-func chunirecLamp(lamp *string) *string {
-	if lamp == nil || *lamp == "" || *lamp == "NONE" || *lamp == "none" {
+func chunirecLamp(lamp string) *string {
+	if lamp == "" || lamp == "NONE" || lamp == "none" {
 		return nil
 	}
-	return lamp
+	return &lamp
 }
 
 func wrapChunirecQueryError(operation string, err error) error {
