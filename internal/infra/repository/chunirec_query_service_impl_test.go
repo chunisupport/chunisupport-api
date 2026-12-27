@@ -80,7 +80,7 @@ func TestChunirecQueryService_FindProfileByPlayerID_プロフィールとスロ�
 	`)
 	require.NoError(t, err)
 
-	profile, err := NewChunirecQueryService(db).FindProfileByPlayerID(context.Background(), 1)
+	profile, err := NewChunirecQueryService(db, preloadRecordMasters(t, db)).FindProfileByPlayerID(context.Background(), 1)
 
 	require.NoError(t, err)
 	require.NotNil(t, profile)
@@ -112,7 +112,7 @@ func TestChunirecQueryService_FindProfileByPlayerID_未連携ならnilで任意�
 		INSERT INTO player_honors (player_id, honor_id, slot) VALUES (3, 30, 1);
 	`)
 	require.NoError(t, err)
-	query := NewChunirecQueryService(db)
+	query := NewChunirecQueryService(db, preloadRecordMasters(t, db))
 
 	missing, err := query.FindProfileByPlayerID(context.Background(), 999)
 	require.NoError(t, err)
@@ -137,7 +137,7 @@ func TestChunirecQueryService_FindProfileByPlayerID_未連携ならnilで任意�
 func TestChunirecQueryService_ListRecordsByPlayerID_プレイ済みの通常譜面を並び順と互換lampで返す(t *testing.T) {
 	db := setupChunirecRecordsQueryDB(t)
 
-	records, err := NewChunirecQueryService(db).ListRecordsByPlayerID(context.Background(), 7)
+	records, err := NewChunirecQueryService(db, preloadRecordMasters(t, db)).ListRecordsByPlayerID(context.Background(), 7)
 
 	require.NoError(t, err)
 	require.Len(t, records, 3)
@@ -166,7 +166,7 @@ func TestChunirecQueryService_ListRecordsByPlayerID_プレイ済みの通常譜�
 
 func TestChunirecQueryService_ListRecordsByPlayerID_対象外と更新日時ゼロを除外する(t *testing.T) {
 	db := setupChunirecRecordsQueryDB(t)
-	query := NewChunirecQueryService(db)
+	query := NewChunirecQueryService(db, preloadRecordMasters(t, db))
 
 	records, err := query.ListRecordsByPlayerID(context.Background(), 7)
 
@@ -182,7 +182,7 @@ func TestChunirecQueryService_ListRecordsByPlayerID_対象外と更新日時ゼ�
 
 func TestChunirecQueryService_操作をキャンセルすると原因エラーを保持する(t *testing.T) {
 	db := setupChunirecRecordsQueryDB(t)
-	query := NewChunirecQueryService(db)
+	query := NewChunirecQueryService(db, preloadRecordMasters(t, db))
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 

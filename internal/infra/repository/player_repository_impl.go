@@ -29,13 +29,15 @@ func (r *playerRepository) FindProfileRanks(ctx context.Context, exec repository
 			CASE WHEN target.overpower_value IS NOT NULL THEN (
 				SELECT COUNT(*) + 1 FROM players
 				WHERE overpower_value > target.overpower_value
-			) END AS overpower_rank
+			) END AS overpower_rank,
+			(SELECT COUNT(*) FROM users) AS total_users
 		FROM players AS target
 		WHERE target.id = ?
 	`
 	var row struct {
 		RatingRank    *int `db:"rating_rank"`
 		OverpowerRank *int `db:"overpower_rank"`
+		TotalUsers    *int `db:"total_users"`
 	}
 	if err := exec.GetContext(ctx, &row, query, playerID); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {

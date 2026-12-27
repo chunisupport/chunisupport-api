@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
+	"github.com/chunisupport/chunisupport-api/internal/domain/featureflag"
 	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/chunisupport/chunisupport-api/internal/domain/songbatch"
 	"github.com/chunisupport/chunisupport-api/internal/domain/songcatalog"
@@ -126,6 +127,7 @@ func newUserUsecaseWithSongCatalogForTest(
 		nil, userRepo, playerRepo, playerRecordRepo, worldsendRecordRepo, masterProvider, nil, nil, nil, nil,
 		&stubSongCatalogProvider{catalog: songcatalog.New(1, songs, worldsendSongs, nil)},
 		nil, nil, nil, nil,
+		featureflag.Flags{},
 	)
 }
 
@@ -345,6 +347,7 @@ func TestUserUsecase_単曲レコード取得は楽曲カタログから参照�
 		nil,
 		nil,
 		nil,
+		featureflag.Flags{},
 	)
 
 	// When

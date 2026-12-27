@@ -165,8 +165,12 @@ func registerInternalFriendRoutes(internal *echo.Group, handlers *Handlers, mw i
 	friendshipReadGroup.GET("/requests/sent", handlers.Friendship.ListSentRequests)
 	friendshipReadGroup.GET("/slots", handlers.Friendship.GetSlots)
 
+	// 申請と取り消しを交互に使った確認も抑えられるよう、フレンド関係を変える操作は1つの制限枠を共有します。
 	friendshipGroup := internal.Group("/friends")
-	friendshipGroup.Use(mw.firebaseAuthStrict)
+	friendshipGroup.Use(mw.firebaseAuthStrict, middleware.UserRateLimitMiddleware(middleware.RateLimitConfig{
+		Requests: info.FriendshipOperationRateLimitRequests,
+		Window:   info.FriendshipOperationRateLimitWindow,
+	}))
 	friendshipGroup.POST("/requests", handlers.Friendship.SendRequest)
 	friendshipGroup.POST("/requests/:username/accept", handlers.Friendship.AcceptRequest)
 	friendshipGroup.POST("/requests/:username/reject", handlers.Friendship.RejectRequest)
@@ -312,8 +316,15 @@ func registerInternalSongRoutes(internal *echo.Group, handlers *Handlers, mw int
 	publicWorldsendGroup.GET("", handlers.Worldsend.GetWorldsendSongs)
 	publicWorldsendGroup.GET("/:id", handlers.Worldsend.GetWorldsendSong)
 
+	// 通常楽曲と WORLD'S END の報告で上限を共有するため、制限は1つだけ生成します。
+	songReportRateLimit := middleware.UserRateLimitMiddleware(middleware.RateLimitConfig{
+		Requests: info.SongReportRateLimitRequests,
+		Window:   info.SongReportRateLimitWindow,
+	})
+
 	songsGroup := internal.Group("/songs")
 	songsGroup.Use(mw.firebaseAuthStrict)
+	songsGroup.POST("/:id/reports", handlers.SongReport.ReportSong, songReportRateLimit)
 	songsGroup.POST("", handlers.Song.CreateSong, mw.requireAdmin)
 	songsGroup.PUT("", handlers.Song.UpdateSongs, mw.requireEditor)
 	songsGroup.DELETE("/:id", handlers.Song.DeleteSong, mw.requireAdmin)
@@ -322,6 +333,7 @@ func registerInternalSongRoutes(internal *echo.Group, handlers *Handlers, mw int
 
 	worldsendGroup := internal.Group("/worldsend-songs")
 	worldsendGroup.Use(mw.firebaseAuthStrict)
+	worldsendGroup.POST("/:id/reports", handlers.SongReport.ReportWorldsendSong, songReportRateLimit)
 	worldsendGroup.POST("", handlers.Worldsend.CreateWorldsendSong, mw.requireAdmin)
 	worldsendGroup.PUT("", handlers.Worldsend.UpdateWorldsendSongs, mw.requireEditor)
 	worldsendGroup.DELETE("/:id", handlers.Worldsend.DeleteWorldsendSong, mw.requireAdmin)
@@ -336,6 +348,12 @@ func registerInternalSongRoutes(internal *echo.Group, handlers *Handlers, mw int
 	editorWorldsendGroup.Use(mw.firebaseAuthStrict, mw.requireEditor)
 	editorWorldsendGroup.GET("", handlers.Worldsend.GetEditorWorldsendSongs)
 	editorWorldsendGroup.GET("/:id", handlers.Worldsend.GetEditorWorldsendSong)
+
+	editorSongReportsGroup := internal.Group("/editor/song-reports")
+	editorSongReportsGroup.Use(mw.firebaseAuthStrict, mw.requireEditor)
+	editorSongReportsGroup.GET("", handlers.SongReport.List)
+	editorSongReportsGroup.POST("/:id/accept", handlers.SongReport.Accept)
+	editorSongReportsGroup.DELETE("/:id", handlers.SongReport.Reject)
 }
 
 // registerInternalCourseRoutes はコースのルートを登録します。

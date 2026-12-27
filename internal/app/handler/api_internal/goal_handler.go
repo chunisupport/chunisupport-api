@@ -1,13 +1,14 @@
 package api_internal
 
 import (
-	"encoding/json"
 	"net/http"
 	"strconv"
 
 	"github.com/chunisupport/chunisupport-api/internal/app/apierror"
 	apphandler "github.com/chunisupport/chunisupport-api/internal/app/handler"
+	"github.com/chunisupport/chunisupport-api/internal/domain/vo/goalcondition"
 	internaldto "github.com/chunisupport/chunisupport-api/internal/dto/api_internal"
+	"github.com/chunisupport/chunisupport-api/internal/goaljson"
 	"github.com/chunisupport/chunisupport-api/internal/usecase"
 	"github.com/labstack/echo/v5"
 )
@@ -33,7 +34,11 @@ func (h *GoalHandler) List(c *echo.Context) error {
 	}
 	items := make([]*internaldto.GoalResponse, 0, len(goals))
 	for _, g := range goals {
-		items = append(items, toGoalResponse(g))
+		item, err := toGoalResponse(g)
+		if err != nil {
+			return apierror.FromUsecaseError(err)
+		}
+		items = append(items, item)
 	}
 	return c.JSON(http.StatusOK, &internaldto.GoalsResponse{Goals: items})
 }
@@ -50,15 +55,15 @@ func (h *GoalHandler) Create(c *echo.Context) error {
 	if err := c.Validate(&req); err != nil {
 		return err
 	}
-	in, err := toGoalInput(&req)
-	if err != nil {
-		return apierror.ErrValidationFailed.WithInternal(err)
-	}
-	goal, err := h.goalUsecase.Create(c.Request().Context(), user.ID, in)
+	goal, err := h.goalUsecase.Create(c.Request().Context(), user.ID, toGoalInput(&req))
 	if err != nil {
 		return apierror.FromUsecaseError(err)
 	}
-	return c.JSON(http.StatusCreated, toGoalResponse(goal))
+	response, err := toGoalResponse(goal)
+	if err != nil {
+		return apierror.FromUsecaseError(err)
+	}
+	return c.JSON(http.StatusCreated, response)
 }
 
 func (h *GoalHandler) Update(c *echo.Context) error {
@@ -77,15 +82,15 @@ func (h *GoalHandler) Update(c *echo.Context) error {
 	if err := c.Validate(&req); err != nil {
 		return err
 	}
-	in, err := toGoalInput(&req)
-	if err != nil {
-		return apierror.ErrValidationFailed.WithInternal(err)
-	}
-	goal, err := h.goalUsecase.Update(c.Request().Context(), user.ID, uint32(id64), in)
+	goal, err := h.goalUsecase.Update(c.Request().Context(), user.ID, uint32(id64), toGoalInput(&req))
 	if err != nil {
 		return apierror.FromUsecaseError(err)
 	}
-	return c.JSON(http.StatusOK, toGoalResponse(goal))
+	response, err := toGoalResponse(goal)
+	if err != nil {
+		return apierror.FromUsecaseError(err)
+	}
+	return c.JSON(http.StatusOK, response)
 }
 
 func (h *GoalHandler) Delete(c *echo.Context) error {
@@ -122,44 +127,51 @@ func (h *GoalHandler) Reorder(c *echo.Context) error {
 	return c.NoContent(http.StatusNoContent)
 }
 
-func toGoalInput(req *internaldto.GoalRequest) (*usecase.GoalInput, error) {
-	params, err := json.Marshal(req.AchievementParams)
-	if err != nil {
-		return nil, err
+// toGoalInput はリクエストのJSONをドメインの型へ変換します。
+// 解釈できない項目は nil のまま渡し、ユースケースが他の項目との検証順に従ってエラーを決めます。
+func toGoalInput(req *internaldto.GoalRequest) *usecase.GoalInput {
+	var params *goalcondition.ParamsFields
+	if fields, err := goaljson.DecodeParams(req.AchievementParams); err == nil {
+		params = &fields
 	}
-	attrs := []byte("{}")
-	if req.Attributes != nil {
-		attrs, err = json.Marshal(req.Attributes)
-		if err != nil {
-			return nil, err
-		}
+	var attributes *goalcondition.AttributesFields
+	if fields, err := goaljson.DecodeAttributes(req.Attributes); err == nil {
+		attributes = &fields
 	}
 	return &usecase.GoalInput{
 		GroupID:                     req.GroupID,
 		Title:                       req.Title,
 		AchievementType:             req.AchievementType,
 		AchievementParams:           params,
-		Attributes:                  attrs,
+		Attributes:                  attributes,
 		InvertValue:                 req.InvertValue,
 		InvertPercentage:            req.InvertPercentage,
 		GaugeStart:                  req.GaugeStart,
 		ApplyGaugeStartToPercentage: req.ApplyGaugeStartToPercentage,
-	}, nil
+	}
 }
 
-func toGoalResponse(goal *usecase.GoalOutput) *internaldto.GoalResponse {
+func toGoalResponse(goal *usecase.GoalOutput) (*internaldto.GoalResponse, error) {
+	params, err := goaljson.EncodeParams(goal.AchievementParams)
+	if err != nil {
+		return nil, err
+	}
+	attributes, err := goaljson.EncodeAttributes(goal.Attributes)
+	if err != nil {
+		return nil, err
+	}
 	return &internaldto.GoalResponse{
 		ID:                          goal.ID,
 		GroupID:                     goal.GroupID,
 		Title:                       goal.Title,
 		AchievementType:             goal.AchievementType,
-		AchievementParams:           goal.AchievementParams,
-		Attributes:                  goal.Attributes,
+		AchievementParams:           params,
+		Attributes:                  attributes,
 		InvertValue:                 goal.InvertValue,
 		InvertPercentage:            goal.InvertPercentage,
 		GaugeStart:                  goal.GaugeStart,
 		ApplyGaugeStartToPercentage: goal.ApplyGaugeStartToPercentage,
 		SortOrder:                   goal.SortOrder,
 		CreatedAt:                   goal.CreatedAt,
-	}
+	}, nil
 }

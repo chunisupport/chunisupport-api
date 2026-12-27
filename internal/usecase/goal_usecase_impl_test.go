@@ -204,8 +204,8 @@ func TestGoalUsecase_Create(t *testing.T) {
 	in := &GoalInput{
 		Title:             "  test  ",
 		AchievementType:   "score_count",
-		AchievementParams: []byte(`{"score":1000000,"count":1}`),
-		Attributes:        []byte(`{"diff":4,"genre":1,"ver":20}`),
+		AchievementParams: goalParamsInput(t, []byte(`{"score":1000000,"count":1}`)),
+		Attributes:        goalAttributesInput(t, []byte(`{"diff":4,"genre":1,"ver":20}`)),
 		InvertValue:       true,
 		InvertPercentage:  false,
 	}
@@ -228,8 +228,8 @@ func TestGoalUsecase_CreateAssignsLastSortOrder(t *testing.T) {
 	out, err := u.Create(context.Background(), 1, &GoalInput{
 		Title:             "test",
 		AchievementType:   "score_count",
-		AchievementParams: []byte(`{"score":1000000,"count":1}`),
-		Attributes:        []byte(`{}`),
+		AchievementParams: goalParamsInput(t, []byte(`{"score":1000000,"count":1}`)),
+		Attributes:        goalAttributesInput(t, []byte(`{}`)),
 	})
 
 	// Then
@@ -244,8 +244,8 @@ func TestGoalUsecase_CreateRejectsTitleOver30Runes(t *testing.T) {
 	_, err := u.Create(context.Background(), 1, &GoalInput{
 		Title:             strings.Repeat("🎯", 31),
 		AchievementType:   "score_count",
-		AchievementParams: []byte(`{"score":1000000,"count":1}`),
-		Attributes:        []byte(`{}`),
+		AchievementParams: goalParamsInput(t, []byte(`{"score":1000000,"count":1}`)),
+		Attributes:        goalAttributesInput(t, []byte(`{}`)),
 	})
 	assert.True(t, errors.Is(err, ErrInvalidGoalTitle))
 }
@@ -256,8 +256,8 @@ func TestGoalUsecase_CreateAcceptsTitleAt30Runes(t *testing.T) {
 	_, err := u.Create(context.Background(), 1, &GoalInput{
 		Title:             strings.Repeat("🎯", 25) + "（コピー）",
 		AchievementType:   "score_count",
-		AchievementParams: []byte(`{"score":1000000,"count":1}`),
-		Attributes:        []byte(`{}`),
+		AchievementParams: goalParamsInput(t, []byte(`{"score":1000000,"count":1}`)),
+		Attributes:        goalAttributesInput(t, []byte(`{}`)),
 	})
 	require.NoError(t, err)
 }
@@ -265,7 +265,7 @@ func TestGoalUsecase_CreateAcceptsTitleAt30Runes(t *testing.T) {
 func TestGoalUsecase_CreateLimitExceeded(t *testing.T) {
 	repo := &stubGoalRepo{count: 300}
 	u := NewGoalUsecase(nil, &stubTM{}, repo, &stubGoalMasterProvider{}, &stubGoalGroupRepo{})
-	_, err := u.Create(context.Background(), 1, &GoalInput{Title: "test", AchievementType: "score_count", AchievementParams: []byte(`{"score":1000000,"count":1}`), Attributes: []byte(`{}`)})
+	_, err := u.Create(context.Background(), 1, &GoalInput{Title: "test", AchievementType: "score_count", AchievementParams: goalParamsInput(t, []byte(`{"score":1000000,"count":1}`)), Attributes: goalAttributesInput(t, []byte(`{}`))})
 	assert.True(t, errors.Is(err, ErrGoalLimitExceeded))
 }
 
@@ -275,7 +275,7 @@ func TestGoalUsecase_CreateAcceptsOneBelowLimit(t *testing.T) {
 	u := NewGoalUsecase(nil, &stubTM{}, repo, &stubGoalMasterProvider{}, &stubGoalGroupRepo{})
 
 	// When: 目標を新規作成する。
-	out, err := u.Create(context.Background(), 1, &GoalInput{Title: "test", AchievementType: "score_count", AchievementParams: []byte(`{"score":1000000,"count":1}`), Attributes: []byte(`{}`)})
+	out, err := u.Create(context.Background(), 1, &GoalInput{Title: "test", AchievementType: "score_count", AchievementParams: goalParamsInput(t, []byte(`{"score":1000000,"count":1}`)), Attributes: goalAttributesInput(t, []byte(`{}`))})
 
 	// Then: 上限に達していないため作成でき、末尾の表示順300で保存される。
 	require.NoError(t, err)
@@ -381,8 +381,8 @@ func TestGoalUsecase_CreateRejectsUnknownGroup(t *testing.T) {
 		GroupID:           &groupID,
 		Title:             "test",
 		AchievementType:   "score_count",
-		AchievementParams: []byte(`{"score":1000000,"count":1}`),
-		Attributes:        []byte(`{}`),
+		AchievementParams: goalParamsInput(t, []byte(`{"score":1000000,"count":1}`)),
+		Attributes:        goalAttributesInput(t, []byte(`{}`)),
 	})
 
 	// Then
@@ -403,8 +403,8 @@ func TestGoalUsecase_UpdateRejectsOtherUsersGroup(t *testing.T) {
 		GroupID:           &groupID,
 		Title:             "updated",
 		AchievementType:   "score_count",
-		AchievementParams: []byte(`{"score":1000000,"count":1}`),
-		Attributes:        []byte(`{}`),
+		AchievementParams: goalParamsInput(t, []byte(`{"score":1000000,"count":1}`)),
+		Attributes:        goalAttributesInput(t, []byte(`{}`)),
 	})
 
 	// Then
@@ -451,8 +451,8 @@ func TestGoalUsecase_UpdateNotFoundOnSave(t *testing.T) {
 	_, err := u.Update(context.Background(), 1, 1, &GoalInput{
 		Title:             "updated",
 		AchievementType:   "score_count",
-		AchievementParams: []byte(`{"score":1000000,"count":1}`),
-		Attributes:        []byte(`{"diff":4,"genre":1,"ver":20}`),
+		AchievementParams: goalParamsInput(t, []byte(`{"score":1000000,"count":1}`)),
+		Attributes:        goalAttributesInput(t, []byte(`{"diff":4,"genre":1,"ver":20}`)),
 	})
 	assert.True(t, errors.Is(err, ErrGoalNotFound))
 }
@@ -463,8 +463,8 @@ func TestGoalUsecase_CreateMasterDataUnavailable(t *testing.T) {
 	_, err := u.Create(context.Background(), 1, &GoalInput{
 		Title:             "test",
 		AchievementType:   "score_count",
-		AchievementParams: []byte(`{"score":1000000,"count":1}`),
-		Attributes:        []byte(`{}`),
+		AchievementParams: goalParamsInput(t, []byte(`{"score":1000000,"count":1}`)),
+		Attributes:        goalAttributesInput(t, []byte(`{}`)),
 	})
 	assert.True(t, errors.Is(err, ErrInternalError))
 }
@@ -475,8 +475,8 @@ func TestGoalUsecase_CreateInvalidDifficultyAttribute(t *testing.T) {
 	_, err := u.Create(context.Background(), 1, &GoalInput{
 		Title:             "test",
 		AchievementType:   "score_count",
-		AchievementParams: []byte(`{"score":1000000,"count":1}`),
-		Attributes:        []byte(`{"diff":5,"genre":1,"ver":20}`),
+		AchievementParams: goalParamsInput(t, []byte(`{"score":1000000,"count":1}`)),
+		Attributes:        goalAttributesInput(t, []byte(`{"diff":5,"genre":1,"ver":20}`)),
 	})
 	assert.True(t, errors.Is(err, ErrInvalidGoalAttributes))
 }
@@ -598,8 +598,8 @@ func TestGoalUsecase_CreateAttributeIntOrSliceNormalization(t *testing.T) {
 			out, err := u.Create(context.Background(), 1, &GoalInput{
 				Title:             "test",
 				AchievementType:   "score_count",
-				AchievementParams: []byte(`{"score":1000000,"count":1}`),
-				Attributes:        tt.attributes,
+				AchievementParams: goalParamsInput(t, []byte(`{"score":1000000,"count":1}`)),
+				Attributes:        goalAttributesInput(t, tt.attributes),
 			})
 
 			// Then
@@ -608,7 +608,7 @@ func TestGoalUsecase_CreateAttributeIntOrSliceNormalization(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, tt.expectedAttributes, out.Attributes)
+			assert.Equal(t, tt.expectedAttributes, goalAttributesObject(t, out.Attributes))
 			// 属性から検索条件への変換が正しいことも固定値で確かめる。
 			// 動的上限の計算対象がずれるリグレッションを検知するための検証である。
 			if tt.expectedDifficultyIDs != nil {
@@ -633,8 +633,8 @@ func TestGoalUsecase_CreatePassesNameFolderIDsToTargetFilter(t *testing.T) {
 	_, err := u.Create(context.Background(), 1, &GoalInput{
 		Title:             "楽曲名順",
 		AchievementType:   "score_count",
-		AchievementParams: []byte(`{"score":1000000,"count":1}`),
-		Attributes:        []byte(`{"name_folder":["NUMBER","ABCD"]}`),
+		AchievementParams: goalParamsInput(t, []byte(`{"score":1000000,"count":1}`)),
+		Attributes:        goalAttributesInput(t, []byte(`{"name_folder":["NUMBER","ABCD"]}`)),
 	})
 
 	// Then
@@ -651,13 +651,13 @@ func TestGoalUsecase_CreateAcceptsOPTargetAttribute(t *testing.T) {
 	out, err := u.Create(context.Background(), 1, &GoalInput{
 		Title:             "OP対象",
 		AchievementType:   "overpower_value",
-		AchievementParams: []byte(`{"total":10.0}`),
-		Attributes:        []byte(`{"chart_target":"OP_TARGET"}`),
+		AchievementParams: goalParamsInput(t, []byte(`{"total":10.0}`)),
+		Attributes:        goalAttributesInput(t, []byte(`{"chart_target":"OP_TARGET"}`)),
 	})
 
 	// Then
 	require.NoError(t, err)
-	assert.Equal(t, map[string]any{"chart_target": "OP_TARGET"}, out.Attributes)
+	assert.Equal(t, map[string]any{"chart_target": "OP_TARGET"}, goalAttributesObject(t, out.Attributes))
 	assert.True(t, repo.lastFilter.OPTargetOnly)
 }
 
@@ -670,8 +670,8 @@ func TestGoalUsecase_CreateRejectsOPTargetWithDifficulty(t *testing.T) {
 	_, err := u.Create(context.Background(), 1, &GoalInput{
 		Title:             "OP対象",
 		AchievementType:   "overpower_value",
-		AchievementParams: []byte(`{"total":10.0}`),
-		Attributes:        []byte(`{"chart_target":"OP_TARGET","diff":[3,4]}`),
+		AchievementParams: goalParamsInput(t, []byte(`{"total":10.0}`)),
+		Attributes:        goalAttributesInput(t, []byte(`{"chart_target":"OP_TARGET","diff":[3,4]}`)),
 	})
 
 	// Then
@@ -687,8 +687,8 @@ func TestGoalUsecase_CreateRejectsUnknownChartTarget(t *testing.T) {
 	_, err := u.Create(context.Background(), 1, &GoalInput{
 		Title:             "OP対象",
 		AchievementType:   "overpower_value",
-		AchievementParams: []byte(`{"total":10.0}`),
-		Attributes:        []byte(`{"chart_target":"MASTER_ULTIMA"}`),
+		AchievementParams: goalParamsInput(t, []byte(`{"total":10.0}`)),
+		Attributes:        goalAttributesInput(t, []byte(`{"chart_target":"MASTER_ULTIMA"}`)),
 	})
 
 	// Then
@@ -701,11 +701,11 @@ func TestGoalUsecase_CreateConstAttributeWithOmittedMinUsesDefault(t *testing.T)
 	out, err := u.Create(context.Background(), 1, &GoalInput{
 		Title:             "test",
 		AchievementType:   "score_count",
-		AchievementParams: []byte(`{"score":1000000,"count":1}`),
-		Attributes:        []byte(`{"const":{"max":16.0}}`),
+		AchievementParams: goalParamsInput(t, []byte(`{"score":1000000,"count":1}`)),
+		Attributes:        goalAttributesInput(t, []byte(`{"const":{"max":16.0}}`)),
 	})
 	require.NoError(t, err)
-	assert.Equal(t, map[string]any{"const": map[string]any{"min": float64(1), "max": float64(16)}}, out.Attributes)
+	assert.Equal(t, map[string]any{"const": map[string]any{"min": float64(1), "max": float64(16)}}, goalAttributesObject(t, out.Attributes))
 }
 
 func TestGoalUsecase_CreateConstAttributeRejectsMoreThanOneDecimal(t *testing.T) {
@@ -714,8 +714,8 @@ func TestGoalUsecase_CreateConstAttributeRejectsMoreThanOneDecimal(t *testing.T)
 	_, err := u.Create(context.Background(), 1, &GoalInput{
 		Title:             "test",
 		AchievementType:   "score_count",
-		AchievementParams: []byte(`{"score":1000000,"count":1}`),
-		Attributes:        []byte(`{"const":{"min":1.23,"max":16.0}}`),
+		AchievementParams: goalParamsInput(t, []byte(`{"score":1000000,"count":1}`)),
+		Attributes:        goalAttributesInput(t, []byte(`{"const":{"min":1.23,"max":16.0}}`)),
 	})
 	assert.True(t, errors.Is(err, ErrInvalidGoalAttributes))
 }
@@ -782,8 +782,8 @@ func TestGoalUsecase_CreateConstAttributeBoundary(t *testing.T) {
 			out, err := u.Create(context.Background(), 1, &GoalInput{
 				Title:             "test",
 				AchievementType:   "score_count",
-				AchievementParams: []byte(`{"score":1000000,"count":1}`),
-				Attributes:        tt.attributes,
+				AchievementParams: goalParamsInput(t, []byte(`{"score":1000000,"count":1}`)),
+				Attributes:        goalAttributesInput(t, tt.attributes),
 			})
 
 			// Then
@@ -792,7 +792,7 @@ func TestGoalUsecase_CreateConstAttributeBoundary(t *testing.T) {
 				return
 			}
 			require.NoError(t, err)
-			assert.Equal(t, tt.expectedAttributes, out.Attributes)
+			assert.Equal(t, tt.expectedAttributes, goalAttributesObject(t, out.Attributes))
 			// 受理した範囲が検索条件にそのまま渡ることを固定値で確かめる。
 			require.NotNil(t, repo.lastFilter.ConstMin)
 			require.NotNil(t, repo.lastFilter.ConstMax)
@@ -843,13 +843,13 @@ func TestGoalUsecase_CreateKeepsConstFilterMode(t *testing.T) {
 			out, err := u.Create(context.Background(), 1, &GoalInput{
 				Title:             "test",
 				AchievementType:   "score_count",
-				AchievementParams: []byte(`{"score":1000000,"count":1}`),
-				Attributes:        tt.attributes,
+				AchievementParams: goalParamsInput(t, []byte(`{"score":1000000,"count":1}`)),
+				Attributes:        goalAttributesInput(t, tt.attributes),
 			})
 
 			// Then
 			require.NoError(t, err)
-			assert.Equal(t, tt.want, out.Attributes)
+			assert.Equal(t, tt.want, goalAttributesObject(t, out.Attributes))
 			assert.Equal(t, tt.wantConstMin, repo.lastFilter.ConstMin)
 			assert.Equal(t, tt.wantConstMax, repo.lastFilter.ConstMax)
 		})
@@ -878,8 +878,8 @@ func TestGoalUsecase_CreateRejectsInvalidConstFilterMode(t *testing.T) {
 			_, err := u.Create(context.Background(), 1, &GoalInput{
 				Title:             "test",
 				AchievementType:   "score_count",
-				AchievementParams: []byte(`{"score":1000000,"count":1}`),
-				Attributes:        tt.attributes,
+				AchievementParams: goalParamsInput(t, []byte(`{"score":1000000,"count":1}`)),
+				Attributes:        goalAttributesInput(t, tt.attributes),
 			})
 
 			// Then
@@ -894,8 +894,8 @@ func TestGoalUsecase_CreateOverpowerPercentRejectsOver100(t *testing.T) {
 	_, err := u.Create(context.Background(), 1, &GoalInput{
 		Title:             "test",
 		AchievementType:   "overpower_percent",
-		AchievementParams: []byte(`{"total":123.456}`),
-		Attributes:        []byte(`{}`),
+		AchievementParams: goalParamsInput(t, []byte(`{"total":123.456}`)),
+		Attributes:        goalAttributesInput(t, []byte(`{}`)),
 	})
 	assert.True(t, errors.Is(err, ErrInvalidAchievementParam))
 }
@@ -906,8 +906,8 @@ func TestGoalUsecase_CreateRejectsControlCharacterInTitle(t *testing.T) {
 	_, err := u.Create(context.Background(), 1, &GoalInput{
 		Title:             "bad\ntitle",
 		AchievementType:   "score_count",
-		AchievementParams: []byte(`{"score":1000000,"count":1}`),
-		Attributes:        []byte(`{}`),
+		AchievementParams: goalParamsInput(t, []byte(`{"score":1000000,"count":1}`)),
+		Attributes:        goalAttributesInput(t, []byte(`{}`)),
 	})
 	assert.True(t, errors.Is(err, ErrInvalidGoalTitle))
 }
@@ -918,8 +918,8 @@ func TestGoalUsecase_CreateRejectsUnknownAttributeKey(t *testing.T) {
 	_, err := u.Create(context.Background(), 1, &GoalInput{
 		Title:             "test",
 		AchievementType:   "score_count",
-		AchievementParams: []byte(`{"score":1000000,"count":1}`),
-		Attributes:        []byte(`{"unknown":1}`),
+		AchievementParams: goalParamsInput(t, []byte(`{"score":1000000,"count":1}`)),
+		Attributes:        goalAttributesInput(t, []byte(`{"unknown":1}`)),
 	})
 	assert.True(t, errors.Is(err, ErrInvalidGoalAttributes))
 }
@@ -930,8 +930,8 @@ func TestGoalUsecase_CreateRejectsCountOverDynamicUpperBound(t *testing.T) {
 	_, err := u.Create(context.Background(), 1, &GoalInput{
 		Title:             "test",
 		AchievementType:   "score_count",
-		AchievementParams: []byte(`{"score":1000000,"count":3}`),
-		Attributes:        []byte(`{}`),
+		AchievementParams: goalParamsInput(t, []byte(`{"score":1000000,"count":3}`)),
+		Attributes:        goalAttributesInput(t, []byte(`{}`)),
 	})
 	assert.True(t, errors.Is(err, ErrInvalidAchievementParam))
 }
@@ -964,8 +964,8 @@ func TestGoalUsecase_CreateRatingCount(t *testing.T) {
 			out, err := u.Create(context.Background(), 1, &GoalInput{
 				Title:             "単曲レート18",
 				AchievementType:   "rating_count",
-				AchievementParams: tt.params,
-				Attributes:        []byte(`{}`),
+				AchievementParams: goalParamsInput(t, tt.params),
+				Attributes:        goalAttributesInput(t, []byte(`{}`)),
 			})
 
 			if tt.wantErr {
@@ -975,7 +975,7 @@ func TestGoalUsecase_CreateRatingCount(t *testing.T) {
 			require.NoError(t, err)
 			assert.Equal(t, "rating_count", out.AchievementType)
 			require.NotNil(t, repo.lastFilter.MinTheoreticalRatingHundredths)
-			assert.Equal(t, int64(math.Round(out.AchievementParams["rating"].(float64)*100)), *repo.lastFilter.MinTheoreticalRatingHundredths)
+			assert.Equal(t, int64(math.Round(goalParamsObject(t, out.AchievementParams)["rating"].(float64)*100)), *repo.lastFilter.MinTheoreticalRatingHundredths)
 		})
 	}
 }
@@ -987,8 +987,8 @@ func TestGoalUsecase_CreateRejectsRatingCountWithoutReachableCharts(t *testing.T
 	_, err := u.Create(context.Background(), 1, &GoalInput{
 		Title:             "到達不能",
 		AchievementType:   "rating_count",
-		AchievementParams: []byte(`{"rating":18.00}`),
-		Attributes:        []byte(`{}`),
+		AchievementParams: goalParamsInput(t, []byte(`{"rating":18.00}`)),
+		Attributes:        goalAttributesInput(t, []byte(`{}`)),
 	})
 
 	assert.ErrorIs(t, err, ErrInvalidAchievementParam)
@@ -1011,8 +1011,8 @@ func TestGoalUsecase_CreateRejectsRatingCountOverReachableChartUpperBound(t *tes
 			_, err := u.Create(context.Background(), 1, &GoalInput{
 				Title:             "単曲レート18",
 				AchievementType:   "rating_count",
-				AchievementParams: tt.params,
-				Attributes:        []byte(`{}`),
+				AchievementParams: goalParamsInput(t, tt.params),
+				Attributes:        goalAttributesInput(t, []byte(`{}`)),
 			})
 
 			assert.ErrorIs(t, err, ErrInvalidAchievementParam)
@@ -1048,8 +1048,8 @@ func TestGoalUsecase_CreateFullChainCount(t *testing.T) {
 			out, err := u.Create(context.Background(), 1, &GoalInput{
 				Title:             "FULL CHAIN",
 				AchievementType:   "fullchain_count",
-				AchievementParams: tt.params,
-				Attributes:        []byte(`{}`),
+				AchievementParams: goalParamsInput(t, tt.params),
+				Attributes:        goalAttributesInput(t, []byte(`{}`)),
 			})
 
 			// Then
@@ -1082,8 +1082,8 @@ func TestGoalUsecase_CreateRejectsFullChainCountOverDynamicUpperBound(t *testing
 			_, err := u.Create(context.Background(), 1, &GoalInput{
 				Title:             "FULL CHAIN",
 				AchievementType:   "fullchain_count",
-				AchievementParams: tt.params,
-				Attributes:        []byte(`{}`),
+				AchievementParams: goalParamsInput(t, tt.params),
+				Attributes:        goalAttributesInput(t, []byte(`{}`)),
 			})
 
 			// Then
@@ -1101,8 +1101,8 @@ func TestGoalUsecase_CreateRejectsRainbowCountOverSongUpperBound(t *testing.T) {
 	_, err := u.Create(context.Background(), 1, &GoalInput{
 		Title:             "虹枠",
 		AchievementType:   "rainbow_count",
-		AchievementParams: []byte(`{"count":3}`),
-		Attributes:        []byte(`{"genre":1,"ver":20}`),
+		AchievementParams: goalParamsInput(t, []byte(`{"count":3}`)),
+		Attributes:        goalAttributesInput(t, []byte(`{"genre":1,"ver":20}`)),
 	})
 
 	// Then
@@ -1118,8 +1118,8 @@ func TestGoalUsecase_CreateRejectsRainbowRemainingOverSongUpperBound(t *testing.
 	_, err := u.Create(context.Background(), 1, &GoalInput{
 		Title:             "虹枠",
 		AchievementType:   "rainbow_count",
-		AchievementParams: []byte(`{"remaining":3}`),
-		Attributes:        []byte(`{}`),
+		AchievementParams: goalParamsInput(t, []byte(`{"remaining":3}`)),
+		Attributes:        goalAttributesInput(t, []byte(`{}`)),
 	})
 
 	// Then
@@ -1147,8 +1147,8 @@ func TestGoalUsecase_CreateRejectsChartAttributesForRainbowCount(t *testing.T) {
 			_, err := u.Create(context.Background(), 1, &GoalInput{
 				Title:             "虹枠",
 				AchievementType:   "rainbow_count",
-				AchievementParams: []byte(`{}`),
-				Attributes:        tt.attributes,
+				AchievementParams: goalParamsInput(t, []byte(`{}`)),
+				Attributes:        goalAttributesInput(t, tt.attributes),
 			})
 
 			// Then
@@ -1163,8 +1163,8 @@ func TestGoalUsecase_CreateRejectsTotalScoreOverDynamicUpperBound(t *testing.T) 
 	_, err := u.Create(context.Background(), 1, &GoalInput{
 		Title:             "test",
 		AchievementType:   "total_score",
-		AchievementParams: []byte(`{"total":2020001}`),
-		Attributes:        []byte(`{}`),
+		AchievementParams: goalParamsInput(t, []byte(`{"total":2020001}`)),
+		Attributes:        goalAttributesInput(t, []byte(`{}`)),
 	})
 	assert.True(t, errors.Is(err, ErrInvalidAchievementParam))
 }
@@ -1175,8 +1175,8 @@ func TestGoalUsecase_CreateRejectsOverpowerValueOverDynamicUpperBound(t *testing
 	_, err := u.Create(context.Background(), 1, &GoalInput{
 		Title:             "test",
 		AchievementType:   "overpower_value",
-		AchievementParams: []byte(`{"total":100.0}`),
-		Attributes:        []byte(`{}`),
+		AchievementParams: goalParamsInput(t, []byte(`{"total":100.0}`)),
+		Attributes:        goalAttributesInput(t, []byte(`{}`)),
 	})
 	assert.True(t, errors.Is(err, ErrInvalidAchievementParam))
 }
@@ -1295,14 +1295,14 @@ func TestGoalUsecase_CreateAcceptsValueAtDynamicUpperBound(t *testing.T) {
 			out, err := u.Create(context.Background(), 1, &GoalInput{
 				Title:             "test",
 				AchievementType:   tt.achievementType,
-				AchievementParams: tt.params,
-				Attributes:        tt.attributes,
+				AchievementParams: goalParamsInput(t, tt.params),
+				Attributes:        goalAttributesInput(t, tt.attributes),
 			})
 
 			// Then: エラーが無く、保存された達成条件パラメータに入力値がそのまま入っている
 			require.NoError(t, err)
 			require.NotNil(t, out)
-			assert.JSONEq(t, tt.expectedParams, string(repo.goal.AchievementParams))
+			assert.JSONEq(t, tt.expectedParams, goalParamsJSON(t, repo.goal.AchievementParams))
 		})
 	}
 }
@@ -1313,8 +1313,8 @@ func TestGoalUsecase_CreateRejectsUnknownKeyInScoreCountParams(t *testing.T) {
 	_, err := u.Create(context.Background(), 1, &GoalInput{
 		Title:             "test",
 		AchievementType:   "score_count",
-		AchievementParams: []byte(`{"score":1000000,"coutn":1}`),
-		Attributes:        []byte(`{}`),
+		AchievementParams: goalParamsInput(t, []byte(`{"score":1000000,"coutn":1}`)),
+		Attributes:        goalAttributesInput(t, []byte(`{}`)),
 	})
 	assert.True(t, errors.Is(err, ErrInvalidAchievementParam))
 }
@@ -1325,8 +1325,8 @@ func TestGoalUsecase_CreateRejectsUnknownKeyInTotalScoreParams(t *testing.T) {
 	_, err := u.Create(context.Background(), 1, &GoalInput{
 		Title:             "test",
 		AchievementType:   "total_score",
-		AchievementParams: []byte(`{"totla":100}`),
-		Attributes:        []byte(`{}`),
+		AchievementParams: goalParamsInput(t, []byte(`{"totla":100}`)),
+		Attributes:        goalAttributesInput(t, []byte(`{}`)),
 	})
 	assert.True(t, errors.Is(err, ErrInvalidAchievementParam))
 }
@@ -1337,8 +1337,8 @@ func TestGoalUsecase_CreateRejectsUnknownKeyInOverpowerValueParams(t *testing.T)
 	_, err := u.Create(context.Background(), 1, &GoalInput{
 		Title:             "test",
 		AchievementType:   "overpower_value",
-		AchievementParams: []byte(`{"totla":12.345}`),
-		Attributes:        []byte(`{}`),
+		AchievementParams: goalParamsInput(t, []byte(`{"totla":12.345}`)),
+		Attributes:        goalAttributesInput(t, []byte(`{}`)),
 	})
 	assert.True(t, errors.Is(err, ErrInvalidAchievementParam))
 }
@@ -1349,8 +1349,8 @@ func TestGoalUsecase_CreateAcceptsOmittedCountForScoreCount(t *testing.T) {
 	out, err := u.Create(context.Background(), 1, &GoalInput{
 		Title:             "test",
 		AchievementType:   "score_count",
-		AchievementParams: []byte(`{"score":1000000}`),
-		Attributes:        []byte(`{}`),
+		AchievementParams: goalParamsInput(t, []byte(`{"score":1000000}`)),
+		Attributes:        goalAttributesInput(t, []byte(`{}`)),
 	})
 	require.NoError(t, err)
 	assert.NotNil(t, out)
@@ -1362,8 +1362,8 @@ func TestGoalUsecase_CreateAcceptsNullCountForScoreCount(t *testing.T) {
 	out, err := u.Create(context.Background(), 1, &GoalInput{
 		Title:             "test",
 		AchievementType:   "score_count",
-		AchievementParams: []byte(`{"score":1000000,"count":null}`),
-		Attributes:        []byte(`{}`),
+		AchievementParams: goalParamsInput(t, []byte(`{"score":1000000,"count":null}`)),
+		Attributes:        goalAttributesInput(t, []byte(`{}`)),
 	})
 	require.NoError(t, err)
 	assert.NotNil(t, out)
@@ -1375,8 +1375,8 @@ func TestGoalUsecase_CreateAcceptsOmittedTotalForTotalScore(t *testing.T) {
 	out, err := u.Create(context.Background(), 1, &GoalInput{
 		Title:             "test",
 		AchievementType:   "total_score",
-		AchievementParams: []byte(`{}`),
-		Attributes:        []byte(`{}`),
+		AchievementParams: goalParamsInput(t, []byte(`{}`)),
+		Attributes:        goalAttributesInput(t, []byte(`{}`)),
 	})
 	require.NoError(t, err)
 	assert.NotNil(t, out)
@@ -1388,8 +1388,8 @@ func TestGoalUsecase_CreateAcceptsNullTotalForOverpowerValue(t *testing.T) {
 	out, err := u.Create(context.Background(), 1, &GoalInput{
 		Title:             "test",
 		AchievementType:   "overpower_value",
-		AchievementParams: []byte(`{"total":null}`),
-		Attributes:        []byte(`{}`),
+		AchievementParams: goalParamsInput(t, []byte(`{"total":null}`)),
+		Attributes:        goalAttributesInput(t, []byte(`{}`)),
 	})
 	require.NoError(t, err)
 	assert.NotNil(t, out)
@@ -1486,8 +1486,8 @@ func TestGoalUsecase_CreateRemainingValidation(t *testing.T) {
 			out, err := u.Create(context.Background(), 1, &GoalInput{
 				Title:             "test",
 				AchievementType:   tt.achievementType,
-				AchievementParams: tt.params,
-				Attributes:        []byte(`{}`),
+				AchievementParams: goalParamsInput(t, tt.params),
+				Attributes:        goalAttributesInput(t, []byte(`{}`)),
 			})
 
 			// Then
@@ -1498,8 +1498,8 @@ func TestGoalUsecase_CreateRemainingValidation(t *testing.T) {
 			require.NoError(t, err)
 			require.NotNil(t, out)
 			// 保存値と出力値の両方にremainingが残っていることを固定値で確かめる。
-			assert.JSONEq(t, tt.expectedParams, string(repo.goal.AchievementParams))
-			assert.Equal(t, tt.expectedOutput, out.AchievementParams)
+			assert.JSONEq(t, tt.expectedParams, goalParamsJSON(t, repo.goal.AchievementParams))
+			assert.Equal(t, tt.expectedOutput, goalParamsObject(t, out.AchievementParams))
 		})
 	}
 }
@@ -1579,8 +1579,8 @@ func TestGoalUsecase_CreatePercentValidation(t *testing.T) {
 			out, err := u.Create(context.Background(), 1, &GoalInput{
 				Title:             "test",
 				AchievementType:   tt.achievementType,
-				AchievementParams: tt.params,
-				Attributes:        []byte(`{}`),
+				AchievementParams: goalParamsInput(t, tt.params),
+				Attributes:        goalAttributesInput(t, []byte(`{}`)),
 			})
 
 			// Then
@@ -1591,8 +1591,8 @@ func TestGoalUsecase_CreatePercentValidation(t *testing.T) {
 			require.NoError(t, err)
 			require.NotNil(t, out)
 			// 保存値と出力値の両方にpercentが残っていることを固定値で確かめる。
-			assert.JSONEq(t, tt.expectedParams, string(repo.goal.AchievementParams))
-			assert.Equal(t, tt.expectedOutput, out.AchievementParams)
+			assert.JSONEq(t, tt.expectedParams, goalParamsJSON(t, repo.goal.AchievementParams))
+			assert.Equal(t, tt.expectedOutput, goalParamsObject(t, out.AchievementParams))
 		})
 	}
 }
@@ -1716,8 +1716,8 @@ func TestGoalUsecase_CreateGaugeStartValidation(t *testing.T) {
 			out, err := u.Create(context.Background(), 1, &GoalInput{
 				Title:             "test",
 				AchievementType:   tt.achievementType,
-				AchievementParams: tt.params,
-				Attributes:        []byte(`{}`),
+				AchievementParams: goalParamsInput(t, tt.params),
+				Attributes:        goalAttributesInput(t, []byte(`{}`)),
 				GaugeStart:        tt.gaugeStart,
 			})
 
@@ -1728,27 +1728,6 @@ func TestGoalUsecase_CreateGaugeStartValidation(t *testing.T) {
 			}
 			require.NoError(t, err)
 			assert.Equal(t, tt.gaugeStart, out.GaugeStart)
-		})
-	}
-}
-
-// NaN は TestGoalUsecase_CreateGaugeStartValidation で検証済みのため、範囲チェックで先に弾かれる ±Inf を直接検証します。
-func TestIsScale_無限大は桁数を判定できないため拒否する(t *testing.T) {
-	tests := []struct {
-		name  string
-		value float64
-	}{
-		{name: "正の無限大", value: math.Inf(1)},
-		{name: "負の無限大", value: math.Inf(-1)},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			// When
-			got := isScale(tt.value, 3)
-
-			// Then
-			assert.False(t, got)
 		})
 	}
 }
@@ -1794,8 +1773,8 @@ func TestGoalUsecase_CreateGaugeStartPercentageFlag(t *testing.T) {
 			out, err := u.Create(context.Background(), 1, &GoalInput{
 				Title:                       "test",
 				AchievementType:             tt.achievementType,
-				AchievementParams:           tt.params,
-				Attributes:                  []byte(`{}`),
+				AchievementParams:           goalParamsInput(t, tt.params),
+				Attributes:                  goalAttributesInput(t, []byte(`{}`)),
 				GaugeStart:                  tt.gaugeStart,
 				ApplyGaugeStartToPercentage: true,
 			})
@@ -1810,15 +1789,15 @@ func TestGoalUsecase_CreateGaugeStartPercentageFlag(t *testing.T) {
 
 func TestGoalUsecase_UpdateOverwritesGaugeStart(t *testing.T) {
 	// Given: スタート位置を持つ既存の Goal
-	repo := &stubGoalRepo{goal: &entity.Goal{ID: 1, UserID: 1, AchievementTypeID: 8, AchievementParams: []byte(`{"total":99.8}`), Attributes: []byte(`{}`), GaugeStart: 99.5, ApplyGaugeStartToPercentage: true}}
+	repo := &stubGoalRepo{goal: &entity.Goal{ID: 1, UserID: 1, AchievementTypeID: 8, AchievementParams: storedGoalParams(t, []byte(`{"total":99.8}`)), Attributes: storedGoalAttributes(t, []byte(`{}`)), GaugeStart: 99.5, ApplyGaugeStartToPercentage: true}}
 	u := NewGoalUsecase(nil, &stubTM{}, repo, &stubGoalMasterProvider{}, &stubGoalGroupRepo{})
 
 	// When: 別のスタート位置で更新する
 	out, err := u.Update(context.Background(), 1, 1, &GoalInput{
 		Title:             "updated",
 		AchievementType:   "overpower_percent",
-		AchievementParams: []byte(`{"total":99.8}`),
-		Attributes:        []byte(`{}`),
+		AchievementParams: goalParamsInput(t, []byte(`{"total":99.8}`)),
+		Attributes:        goalAttributesInput(t, []byte(`{}`)),
 		GaugeStart:        99.6,
 	})
 
@@ -1832,7 +1811,7 @@ func TestGoalUsecase_UpdateOverwritesGaugeStart(t *testing.T) {
 
 func TestGoalUsecase_Update(t *testing.T) {
 	// Given: 既存の Goal が存在する状態
-	repo := &stubGoalRepo{goal: &entity.Goal{ID: 1, UserID: 1, AchievementTypeID: 2, AchievementParams: []byte(`{"score":1000000,"count":1}`), Attributes: []byte(`{}`)}}
+	repo := &stubGoalRepo{goal: &entity.Goal{ID: 1, UserID: 1, AchievementTypeID: 2, AchievementParams: storedGoalParams(t, []byte(`{"score":1000000,"count":1}`)), Attributes: storedGoalAttributes(t, []byte(`{}`))}}
 	tm := &trackingTM{passedFloor: nil}
 	u := NewGoalUsecase(nil, tm, repo, &stubGoalMasterProvider{}, &stubGoalGroupRepo{})
 
@@ -1840,8 +1819,8 @@ func TestGoalUsecase_Update(t *testing.T) {
 	out, err := u.Update(context.Background(), 1, 1, &GoalInput{
 		Title:             "updated",
 		AchievementType:   "score_count",
-		AchievementParams: []byte(`{"score":1000000,"count":1}`),
-		Attributes:        []byte(`{"diff":4,"genre":1,"ver":20}`),
+		AchievementParams: goalParamsInput(t, []byte(`{"score":1000000,"count":1}`)),
+		Attributes:        goalAttributesInput(t, []byte(`{"diff":4,"genre":1,"ver":20}`)),
 	})
 
 	// Then: トランザクションマネージャが使用され、更新された内容が返却される
@@ -1854,28 +1833,28 @@ func TestGoalUsecase_Update(t *testing.T) {
 
 func TestGoalUsecase_UpdateSavesConstFilterMode(t *testing.T) {
 	// Given: 入力モードを持たない既存の Goal
-	repo := &stubGoalRepo{goal: &entity.Goal{ID: 1, UserID: 1, AchievementTypeID: 2, AchievementParams: []byte(`{"score":1000000,"count":1}`), Attributes: []byte(`{"const":{"min":13.7,"max":14.2}}`)}}
+	repo := &stubGoalRepo{goal: &entity.Goal{ID: 1, UserID: 1, AchievementTypeID: 2, AchievementParams: storedGoalParams(t, []byte(`{"score":1000000,"count":1}`)), Attributes: storedGoalAttributes(t, []byte(`{"const":{"min":13.7,"max":14.2}}`))}}
 	u := NewGoalUsecase(nil, &stubTM{}, repo, &stubGoalMasterProvider{}, &stubGoalGroupRepo{})
 
 	// When: 入力モード付きの属性で更新する
 	out, err := u.Update(context.Background(), 1, 1, &GoalInput{
 		Title:             "updated",
 		AchievementType:   "score_count",
-		AchievementParams: []byte(`{"score":1000000,"count":1}`),
-		Attributes:        []byte(`{"const":{"min":14.0,"max":14.9},"const_filter_mode":"level"}`),
+		AchievementParams: goalParamsInput(t, []byte(`{"score":1000000,"count":1}`)),
+		Attributes:        goalAttributesInput(t, []byte(`{"const":{"min":14.0,"max":14.9},"const_filter_mode":"level"}`)),
 	})
 
 	// Then: 保存値と返却値の両方に入力モードが含まれる
 	require.NoError(t, err)
-	assert.JSONEq(t, `{"const":{"min":14,"max":14.9},"const_filter_mode":"level"}`, string(repo.goal.Attributes))
-	assert.Equal(t, map[string]any{"const": map[string]any{"min": float64(14), "max": 14.9}, "const_filter_mode": "level"}, out.Attributes)
+	assert.JSONEq(t, `{"const":{"min":14,"max":14.9},"const_filter_mode":"level"}`, goalAttributesJSON(t, repo.goal.Attributes))
+	assert.Equal(t, map[string]any{"const": map[string]any{"min": float64(14), "max": 14.9}, "const_filter_mode": "level"}, goalAttributesObject(t, out.Attributes))
 }
 
 func TestGoalUsecase_ListReturnsConstFilterModeAsStored(t *testing.T) {
 	// Given: 入力モードを持つ目標と、入力モード追加前に保存した目標
 	repo := &stubGoalRepo{goals: []*entity.Goal{
-		{ID: 1, UserID: 1, Title: "level", AchievementTypeID: 2, AchievementParams: []byte(`{"score":1000000,"count":1}`), Attributes: []byte(`{"const":{"min":14,"max":14.9},"const_filter_mode":"level"}`)},
-		{ID: 2, UserID: 1, Title: "legacy", AchievementTypeID: 2, AchievementParams: []byte(`{"score":1000000,"count":1}`), Attributes: []byte(`{"const":{"min":13.7,"max":14.2}}`)},
+		{ID: 1, UserID: 1, Title: "level", AchievementTypeID: 2, AchievementParams: storedGoalParams(t, []byte(`{"score":1000000,"count":1}`)), Attributes: storedGoalAttributes(t, []byte(`{"const":{"min":14,"max":14.9},"const_filter_mode":"level"}`))},
+		{ID: 2, UserID: 1, Title: "legacy", AchievementTypeID: 2, AchievementParams: storedGoalParams(t, []byte(`{"score":1000000,"count":1}`)), Attributes: storedGoalAttributes(t, []byte(`{"const":{"min":13.7,"max":14.2}}`))},
 	}}
 	u := NewGoalUsecase(nil, &stubTM{}, repo, &stubGoalMasterProvider{}, &stubGoalGroupRepo{})
 
@@ -1885,8 +1864,8 @@ func TestGoalUsecase_ListReturnsConstFilterModeAsStored(t *testing.T) {
 	// Then: 入力モードは保存値のまま返し、未設定の目標には補完しない
 	require.NoError(t, err)
 	require.Len(t, outs, 2)
-	assert.Equal(t, map[string]any{"const": map[string]any{"min": float64(14), "max": 14.9}, "const_filter_mode": "level"}, outs[0].Attributes)
-	assert.Equal(t, map[string]any{"const": map[string]any{"min": 13.7, "max": 14.2}}, outs[1].Attributes)
+	assert.Equal(t, map[string]any{"const": map[string]any{"min": float64(14), "max": 14.9}, "const_filter_mode": "level"}, goalAttributesObject(t, outs[0].Attributes))
+	assert.Equal(t, map[string]any{"const": map[string]any{"min": 13.7, "max": 14.2}}, goalAttributesObject(t, outs[1].Attributes))
 }
 
 func TestGoalUsecase_UpdateReturnsNotFoundWhenGoalMissing(t *testing.T) {
@@ -1898,8 +1877,8 @@ func TestGoalUsecase_UpdateReturnsNotFoundWhenGoalMissing(t *testing.T) {
 	_, err := u.Update(context.Background(), 1, 999, &GoalInput{
 		Title:             "updated",
 		AchievementType:   "score_count",
-		AchievementParams: []byte(`{"score":1000000,"count":1}`),
-		Attributes:        []byte(`{}`),
+		AchievementParams: goalParamsInput(t, []byte(`{"score":1000000,"count":1}`)),
+		Attributes:        goalAttributesInput(t, []byte(`{}`)),
 	})
 
 	// Then
@@ -1907,8 +1886,45 @@ func TestGoalUsecase_UpdateReturnsNotFoundWhenGoalMissing(t *testing.T) {
 }
 
 func TestGoalUsecase_ListReturnsInternalErrorWhenAchievementTypeMissing(t *testing.T) {
-	repo := &stubGoalRepo{goal: &entity.Goal{ID: 1, UserID: 1, Title: "test", AchievementTypeID: 2, AchievementParams: []byte(`{"score":1000000,"count":1}`), Attributes: []byte(`{}`)}}
+	repo := &stubGoalRepo{goal: &entity.Goal{ID: 1, UserID: 1, Title: "test", AchievementTypeID: 2, AchievementParams: storedGoalParams(t, []byte(`{"score":1000000,"count":1}`)), Attributes: storedGoalAttributes(t, []byte(`{}`))}}
 	u := NewGoalUsecase(nil, &stubTM{}, repo, &stubMissingTypeMasterProvider{}, &stubGoalGroupRepo{})
 	_, err := u.List(context.Background(), 1)
 	assert.True(t, errors.Is(err, ErrInternalError))
+}
+
+// TestGoalUsecase_CreateReportsFirstInvalidField は型として解釈できない条件を含む入力でも、
+// 従来の検証順（タイトル、成果種別、絞り込み条件、達成条件、スタート位置）でエラーを返すことを検証します。
+func TestGoalUsecase_CreateReportsFirstInvalidField(t *testing.T) {
+	tests := []struct {
+		name            string
+		title           string
+		achievementType string
+		params          []byte
+		attributes      []byte
+		wantErr         error
+	}{
+		{name: "タイトルを最初に報告する", achievementType: "unknown", params: []byte(`{"x":1}`), attributes: []byte(`{"x":1}`), wantErr: ErrInvalidGoalTitle},
+		{name: "成果種別を条件より先に報告する", title: "test", achievementType: "unknown", params: []byte(`{"x":1}`), attributes: []byte(`{"x":1}`), wantErr: ErrInvalidAchievementType},
+		{name: "絞り込み条件を達成条件より先に報告する", title: "test", achievementType: "score_count", params: []byte(`{"x":1}`), attributes: []byte(`{"x":1}`), wantErr: ErrInvalidGoalAttributes},
+		{name: "達成条件をスタート位置より先に報告する", title: "test", achievementType: "score_count", params: []byte(`{"x":1}`), attributes: []byte(`{}`), wantErr: ErrInvalidAchievementParam},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// Given
+			u := NewGoalUsecase(nil, &stubTM{}, &stubGoalRepo{}, &stubGoalMasterProvider{}, &stubGoalGroupRepo{})
+
+			// When
+			_, err := u.Create(context.Background(), 1, &GoalInput{
+				Title:             tt.title,
+				AchievementType:   tt.achievementType,
+				AchievementParams: goalParamsInput(t, tt.params),
+				Attributes:        goalAttributesInput(t, tt.attributes),
+				GaugeStart:        -1,
+			})
+
+			// Then
+			assert.ErrorIs(t, err, tt.wantErr)
+		})
+	}
 }

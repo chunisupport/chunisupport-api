@@ -217,6 +217,21 @@ go install -tags mysql github.com/golang-migrate/migrate/v4/cmd/migrate@latest
 - **追加マイグレーション**: `000064_create_song_catalog_revision`（upで作成と初期行の投入、downで削除）。
 - 楽曲・譜面をSQLで直接変更した場合は、同じトランザクションで `UPDATE song_catalog_revision SET revision = revision + 1 WHERE id = 1` も実行してください。実行しない場合、APIのキャッシュへは反映されません。
 
+#### `song_reports`
+- **役割**: 楽曲・譜面データの誤りや不足の報告のうち、未処理のものだけを保持します。採用・却下した報告は行ごと削除するため、処理状態や処理者は保持しません。
+- **主なカラム**:
+    - `id`: API上の `id` として使う16文字の小文字16進数（主キー）。行を削除してもAUTO_INCREMENTを浪費しないよう、数値IDは持ちません。
+    - `song_id`: `songs`への外部キー。譜面の報告でも対象の楽曲を保持します。
+    - `chart_id` / `worldsend_chart_id`: 譜面の項目を報告する場合の対象譜面。通常譜面は `charts`、WORLD'S END は `worldsend_charts` を参照します。
+    - `field`: 報告する項目。楽曲の項目は `title`、譜面の項目は `notes` / `notes_designer`。
+    - `reported_value`: 報告時の登録値（NULL＝未登録）。
+    - `proposed_value`: 提案値。値の形式はアプリ側で項目ごとに検証します。
+    - `reporter_user_id`: 報告者。NULLは楽曲バッチなどシステムからの報告です。
+    - `created_at`: 報告日時。
+- **制約**: `chk_song_reports_target` により、楽曲の項目では譜面IDを持たず、譜面の項目では `chart_id` と `worldsend_chart_id` のどちらか片方だけを持ちます。項目名は `utf8mb4_0900_bin` で比較し、大文字・小文字や末尾の空白が異なる値を拒否します。
+- **削除時の連鎖**: 楽曲・譜面・報告者の削除時はCASCADEで削除します。退会したユーザーの報告をシステムからの報告と区別できなくならないよう、報告者は `SET NULL` にしません。
+- **追加マイグレーション**: `000091_create_song_reports`（upで作成、downで削除）。
+
 ### マスタテーブル
 
 #### ゲームデータマスタ

@@ -31,6 +31,7 @@ func TestUserHandler_GetUserRatingRank(t *testing.T) {
 		body  string
 	}{
 		{name: "両方の順位を返す", ranks: repository.PlayerProfileRanks{RatingRank: new(123), OverpowerRank: new(456)}, body: `{"rating_rank":123,"overpower_rank":456}`},
+		{name: "全ユーザー数があれば返す", ranks: repository.PlayerProfileRanks{RatingRank: new(123), OverpowerRank: new(456), TotalUsers: new(8060)}, body: `{"rating_rank":123,"overpower_rank":456,"total_users":8060}`},
 		{name: "計算OPだけに順位がある場合も返す", ranks: repository.PlayerProfileRanks{OverpowerRank: new(456)}, body: `{"rating_rank":null,"overpower_rank":456}`},
 		{name: "順位がなければnullを返す", body: `{"rating_rank":null,"overpower_rank":null}`},
 		{name: "非公開プロフィールは404", err: usecase.ErrUserPrivate},

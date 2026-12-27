@@ -53,9 +53,6 @@ const (
 	OfficialMetricDecimalTolerance              = constants.OfficialMetricDecimalTolerance
 	ChartConstMin                               = constants.ChartConstMin
 	ChartConstMax                               = constants.ChartConstMax
-	GoalChartTargetOP                           = "OP_TARGET"
-	GoalConstFilterModeLevel                    = "level"
-	GoalConstFilterModeNumber                   = "number"
 	RainbowRequiredDifficultyMinID              = 1
 	RainbowRequiredDifficultyMaxID              = 4
 	RainbowRequiredDifficultyCount              = 4
@@ -249,6 +246,15 @@ const (
 	// 保存のたびに OpenAI Moderation API を呼ぶため、通常の編集では届かない程度に絞ります。
 	ProfileCommentUpdateRateLimitRequests = 10
 	ProfileCommentUpdateRateLimitWindow   = time.Minute
+	// SongReportRateLimitRequests は楽曲・譜面データの報告を許す回数です。
+	// 報告は審査まで行が残るため、誤操作による連続送信でテーブルが膨らまないよう抑えます。
+	SongReportRateLimitRequests = 10
+	SongReportRateLimitWindow   = time.Minute
+	// FriendshipOperationRateLimitRequests はフレンドの申請・承認・拒否・取り消し・解除を、合計で許す回数です。
+	// 申請の成否で相手が登録済みかどうかが分かるため、ユーザー名を大量に試す使い方を抑えます。
+	// 届いた申請を1件ずつ処理する操作は妨げない程度の値にします。
+	FriendshipOperationRateLimitRequests = 30
+	FriendshipOperationRateLimitWindow   = time.Minute
 
 	// バッチの排他ロックが専用接続を保持しても、SQLを実行する接続を1本残します。
 	MinAPIDBOpenConns   = 4 // 楽曲・譜面統計・プレイヤーデータ再計算の3バッチを同時実行できます。
@@ -352,26 +358,12 @@ var OverpowerBadgePossessionColors = map[int]string{
 	6: "#ff4fa8",
 }
 
-// HardLampAbbrevToName はAPI略称→マスタ名（clear_lamp_types.name）への変換テーブルです。
-var HardLampAbbrevToName = map[string]string{
-	"HRD": "HARD",
-	"BRV": "BRAVE",
-	"ABS": "ABSOLUTE",
-	"CTS": "CATASTROPHY",
-}
-
 // HardLampNameToAbbrev はマスタ名→API略称への逆引き変換テーブルです。
 var HardLampNameToAbbrev = map[string]string{
 	"HARD":        "HRD",
 	"BRAVE":       "BRV",
 	"ABSOLUTE":    "ABS",
 	"CATASTROPHY": "CTS",
-}
-
-// ComboLampAbbrevToName はAPI略称→マスタ名（combo_lamp_types.name）への変換テーブルです。
-var ComboLampAbbrevToName = map[string]string{
-	"FC": "FULL COMBO",
-	"AJ": "ALL JUSTICE",
 }
 
 // ComboLampNameToAbbrev はマスタ名→API略称への逆引き変換テーブルです。
@@ -381,13 +373,6 @@ var ComboLampNameToAbbrev = map[string]string{
 }
 
 const PlayerDataFullChainRainbowLevel = 4
-
-// FullChainAbbrevToName はAPI略称→マスタ名（full_chain_types.name）への変換テーブルです。
-var FullChainAbbrevToName = map[string]string{
-	"GOLD":     "FULL CHAIN GOLD",
-	"PLATINUM": "FULL CHAIN PLATINUM",
-	"RAINBOW":  constants.FullChainRainbowName,
-}
 
 // CalcTheoreticalOverpowerTotal は対象譜面群の理論値OVER POWER合計を計算します。
 func CalcTheoreticalOverpowerTotal(totalChartConst float64, chartCount int) float64 {

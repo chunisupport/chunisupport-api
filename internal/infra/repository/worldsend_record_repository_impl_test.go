@@ -41,7 +41,7 @@ func TestWorldsendRecordRepository_FindByPlayerID_他プレイヤーと削除済
 	db := setupWorldsendRecordFilteringDB(t)
 
 	// When
-	records, err := (&worldsendRecordRepository{db: db}).FindByPlayerID(context.Background(), db, 10)
+	records, err := NewWorldsendRecordRepository(db, preloadRecordMasters(t, db)).FindByPlayerID(context.Background(), db, 10)
 
 	// Then
 	// 更新日時の降順で、指定プレイヤーの削除済みでない楽曲の記録だけが返る。
@@ -94,7 +94,7 @@ func TestWorldsendRecordRepository_FindByPlayerIDAndSongDisplayID_他プレイ�
 			db := setupWorldsendRecordFilteringDB(t)
 
 			// When
-			records, err := (&worldsendRecordRepository{db: db}).FindByPlayerIDAndSongDisplayID(context.Background(), db, tt.playerID, tt.displayID)
+			records, err := NewWorldsendRecordRepository(db, preloadRecordMasters(t, db)).FindByPlayerIDAndSongDisplayID(context.Background(), db, tt.playerID, tt.displayID)
 
 			// Then
 			require.NoError(t, err)
@@ -125,7 +125,7 @@ func TestFindByPlayerID_ScansLevelStarValueObject(t *testing.T) {
 	`)
 	require.NoError(t, err)
 
-	repo := &worldsendRecordRepository{db: db}
+	repo := NewWorldsendRecordRepository(db, preloadRecordMasters(t, db))
 	records, err := repo.FindByPlayerID(context.Background(), db, 10)
 	require.NoError(t, err)
 	require.Len(t, records, 1)
@@ -148,7 +148,7 @@ func TestFindByPlayerID_ScansNilLevelStarAsNil(t *testing.T) {
 	`)
 	require.NoError(t, err)
 
-	repo := &worldsendRecordRepository{db: db}
+	repo := NewWorldsendRecordRepository(db, preloadRecordMasters(t, db))
 	records, err := repo.FindByPlayerID(context.Background(), db, 10)
 	require.NoError(t, err)
 	require.Len(t, records, 1)
@@ -175,7 +175,7 @@ func TestWorldsendRecordRepository_FindByPlayerIDAndSongDisplayID_指定楽曲�
 	require.NoError(t, err)
 
 	// When
-	records, err := (&worldsendRecordRepository{db: db}).FindByPlayerIDAndSongDisplayID(context.Background(), db, 10, "WE001")
+	records, err := NewWorldsendRecordRepository(db, preloadRecordMasters(t, db)).FindByPlayerIDAndSongDisplayID(context.Background(), db, 10, "WE001")
 
 	// Then
 	require.NoError(t, err)

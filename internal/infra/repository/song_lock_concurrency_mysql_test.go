@@ -8,6 +8,7 @@ import (
 
 	domainrepo "github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/displayid"
+	"github.com/chunisupport/chunisupport-api/internal/infra/masterdata"
 	infrarepo "github.com/chunisupport/chunisupport-api/internal/infra/repository"
 	"github.com/chunisupport/chunisupport-api/internal/infra/transaction"
 	"github.com/chunisupport/chunisupport-api/internal/testutil/mysqltest"
@@ -101,7 +102,9 @@ func TestSongLockConcurrencyMySQL_お気に入り登録と未解禁設定を並�
 	locker := &pausedFavoriteSongLocker{PlayerFavoriteSongLocker: infrarepo.NewPlayerFavoriteSongLocker(), locked: make(chan struct{}), release: make(chan struct{})}
 	favoriteUsecase, err := usecase.NewPlayerFavoriteSongUsecase(db, tm, userRepo, playerRepo, songRepo, infrarepo.NewPlayerFavoriteSongRepository(), friendshipRepo, infrarepo.NewPlayerFavoriteSongQueryService(), locker, resolver)
 	require.NoError(t, err)
-	lockedUsecase, err := usecase.NewPlayerLockedSongUsecase(db, tm, userRepo, playerRepo, infrarepo.NewPlayerRecordRepository(db), infrarepo.NewPlayerDataRepository(db), songRepo, infrarepo.NewPlayerLockedSongRepository(), friendshipRepo, infrarepo.NewPlayerLockedSongQueryService(), resolver)
+	masters, err := masterdata.Preload(context.Background(), db)
+	require.NoError(t, err)
+	lockedUsecase, err := usecase.NewPlayerLockedSongUsecase(db, tm, userRepo, playerRepo, infrarepo.NewPlayerRecordRepository(db, masters), infrarepo.NewPlayerDataRepository(db), songRepo, infrarepo.NewPlayerLockedSongRepository(), friendshipRepo, infrarepo.NewPlayerLockedSongQueryService(), resolver)
 	require.NoError(t, err)
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

@@ -5,8 +5,10 @@ import (
 	"testing"
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
+	"github.com/chunisupport/chunisupport-api/internal/domain/featureflag"
 	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
 )
 
 type ratingRankPlayerRepoStub struct {
@@ -16,7 +18,7 @@ type ratingRankPlayerRepoStub struct {
 
 func (s *ratingRankPlayerRepoStub) FindProfileRanks(_ context.Context, _ repository.Executor, playerID int) (repository.PlayerProfileRanks, error) {
 	s.playerID = playerID
-	return repository.PlayerProfileRanks{RatingRank: new(123), OverpowerRank: new(456)}, nil
+	return repository.PlayerProfileRanks{RatingRank: new(123), OverpowerRank: new(456), TotalUsers: new(8060)}, nil
 }
 
 func TestUserUsecase_GetUserRatingRank(t *testing.T) {
@@ -57,6 +59,34 @@ func TestUserUsecase_GetUserRatingRank(t *testing.T) {
 				assert.Zero(t, players.playerID)
 				assert.Nil(t, ranks.OverpowerRank)
 			}
+		})
+	}
+}
+
+func TestUserUsecase_GetUserRatingRank_全ユーザー数はフラグが有効なときだけ返す(t *testing.T) {
+	for _, tt := range []struct {
+		name  string
+		flags featureflag.Flags
+		want  *int
+	}{
+		{name: "有効", flags: featureflag.New(featureflag.RankTotalUsers), want: new(8060)},
+		{name: "無効", flags: featureflag.New()},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			// Given
+			user := testUser(t, 1, "target")
+			user.PlayerID = new(42)
+			service := &userUsecase{
+				userRepo:     &stubUserRepository{user: user},
+				playerRepo:   &ratingRankPlayerRepoStub{},
+				featureFlags: tt.flags,
+			}
+			// When
+			ranks, err := service.GetUserRatingRank(t.Context(), user.Username.String(), nil)
+			// Then
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, ranks.TotalUsers)
+			assert.Equal(t, new(123), ranks.RatingRank)
 		})
 	}
 }

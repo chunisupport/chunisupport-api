@@ -196,16 +196,22 @@ Linux の logrotate 設定は [logrotate設定手順](logrotate.md) を参照し
 
 `internal/config/feature-flag.yml` を `go:embed` でバイナリに同梱します。秘密値は置きません。変更の反映には再ビルドと再配布が必要で、緊急停止スイッチとしては使えません。フラグ自体を切り替える環境変数はありません。`APP_ENV` が `develop` / `staging` / `production` のどれかに対応する値を選びます。
 
-現在の登録フラグは `profile_comment`（プロフィールコメント）だけです。
+現在の登録フラグは `profile_comment`（プロフィールコメント）と `rank_total_users`（順位レスポンスの全ユーザー数）です。
 
 ```yaml
 profile_comment:
   develop: true
   staging: true
   production: false
+rank_total_users:
+  develop: true
+  staging: true
+  production: false
 ```
 
 `develop` と `staging` では `PUT /internal/me/comment` と `GET /internal/users/:username/comment` を登録し、保存時に OpenAI Moderation API を呼びます。`production` は明示的に `false` です。本番の設定ファイルや環境変数へ何も足さなくても無効になり、省略した場合と同じです。無効時は両エンドポイントを登録しないため、未登録パスと同じ 404 になります。Moderation クライアントは作らないので API は呼ばれず、`OPENAI_API_KEY` も不要です。コメントは専用エンドポイント以外のレスポンスには含まれません。フロントへフラグ一覧を返す API はありません。
+
+`rank_total_users` が無効な環境では、`GET /internal/users/:username/profile/rating-rank` のレスポンスから `total_users` を省略します。
 
 ### ファイル形式と検証
 

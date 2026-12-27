@@ -26,6 +26,7 @@ internal/
 │   ├── chartstatsbatch/ # 譜面統計バッチの集計規則
 │   └── repository/ # リポジトリインターフェース
 ├── dto/         # データ転送オブジェクト（API入出力用）
+├── goaljson/    # 目標の条件（JSON）とドメインの値オブジェクトの変換
 ├── info/        # アプリケーションの基本情報
 ├── infra/       # インフラストラクチャ層
 │   ├── db/      # データベース接続管理
@@ -61,7 +62,7 @@ internal/
 - **具体例**: ユーザー登録処理において、リクエストを受け取り、`UserRepository` を通じてユーザーを保存し、結果を返す、といった一連の流れを実装します。
 - **注意**: ドメインロジック自体は `domain` 層に配置し、ここではユースケースの orchestration に集中します。
 
-chunirec互換APIのユーザー・レコード取得は、`ChunirecUsecase`が公開範囲を判定した後、`domain/repository`の`ChunirecQueryService`を利用します。プロフィールと通常譜面レコードは、それぞれレスポンスに必要な列だけを1回のSQLで取得します。プロフィールの称号はスロット1に限定し、レコードのジャンルはJOINで取得します。単曲レーティングにはドメインサービスを使用します。
+chunirec互換APIのユーザー・レコード取得は、`ChunirecUsecase`が公開範囲を判定した後、`domain/repository`の`ChunirecQueryService`を利用します。プロフィールと通常譜面レコードは、それぞれレスポンスに必要な列だけを1回のSQLで取得します。プロフィールの称号はスロット1に限定し、レコードのジャンル・難易度・ランプの名称と難易度の表示順は、マスタ表をJOINせずプリロード済みマスタから解決します。単曲レーティングにはドメインサービスを使用します。
 
 楽曲・譜面の参照には、APIプロセス内で共有する楽曲カタログキャッシュを使います。`domain/songcatalog.Catalog` は同じ世代の楽曲・譜面と更新時刻をまとめた不変のスナップショットで、取得時に複製を返します。Usecase は `domain/repository.SongCatalogProvider` だけに依存し、実装（`infra/repository.SongCatalogProvider`）は `song_catalog_revision` の変更世代を見て再構築します。仕様は [docs/master_data_preload_policy.md](docs/master_data_preload_policy.md#楽曲カタログキャッシュ) を参照してください。
 
@@ -85,6 +86,10 @@ chunirec互換APIのユーザー・レコード取得は、`ChunirecUsecase`が�
 ### `internal/dto` - データ転送オブジェクト
 
 - **役割**: レイヤー間でデータをやり取りするために使用される構造体を定義します。特に、リクエストの入力やレスポンスの出力形式を定義する際に利用します。これにより、ドメインモデルがAPIのインターフェースに直接公開されるのを防ぎます。
+
+### `internal/goaljson`
+
+- **役割**: 目標の `achievement_params` / `attributes` のJSON表現と、`domain/vo/goalcondition` の値オブジェクトを変換します。APIとDBが同じJSON形式を使うため、DTO境界（`internal/app/handler/api_internal`）と永続化モデル（`internal/infra/models`）の両方から利用します。ドメイン層とユースケース層は依存しません。
 
 ### `internal/config`
 

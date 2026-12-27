@@ -43,7 +43,6 @@ func TestUsecaseStructsDoNotHavePresentationTags(t *testing.T) {
 
 	// 既存の内部JSON処理はAPI境界DTOの検証対象と分けるため、ここでは除外します。
 	legacyInternalJSONFiles := map[string]bool{
-		"goal_usecase_impl.go":          true,
 		"overpower_record_converter.go": true,
 		"record_filter_usecase.go":      true,
 	}

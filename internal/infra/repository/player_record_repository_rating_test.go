@@ -40,7 +40,8 @@ func TestPlayerRecordRepository_FindByPlayerIDForRating_対象枠だけを順序
 	require.NoError(t, err)
 
 	// When
-	records, err := NewPlayerRecordRepository(db).FindByPlayerIDForRating(context.Background(), db, 10)
+	repo := NewPlayerRecordRepository(db, preloadRecordMasters(t, db))
+	records, err := repo.FindByPlayerIDForRating(context.Background(), db, 10)
 
 	// Then
 	require.NoError(t, err)
@@ -73,7 +74,7 @@ func TestPlayerRecordRepository_FindByPlayerIDForRating_対象枠だけを順序
 	assert.Nil(t, records[0].Chart.Notes)
 	assert.Nil(t, records[2].SlotOrder)
 
-	empty, err := NewPlayerRecordRepository(db).FindByPlayerIDForRating(context.Background(), db, 999)
+	empty, err := repo.FindByPlayerIDForRating(context.Background(), db, 999)
 	require.NoError(t, err)
 	assert.Empty(t, empty)
 }

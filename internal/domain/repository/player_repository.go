@@ -15,6 +15,8 @@ type PlayerWithHonors struct {
 type PlayerProfileRanks struct {
 	RatingRank    *int
 	OverpowerRank *int
+	// TotalUsers はプレイヤー未連携も含む全ユーザー数です。順位の対象がない場合は nil です。
+	TotalUsers *int
 }
 
 type RatingNeighbor struct {

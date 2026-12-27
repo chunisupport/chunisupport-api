@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
+	"github.com/chunisupport/chunisupport-api/internal/domain/featureflag"
 	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/chunisupport/chunisupport-api/internal/domain/scorepercentile"
 	"github.com/chunisupport/chunisupport-api/internal/domain/service"
@@ -34,6 +35,7 @@ type userUsecase struct {
 	transactionManager   TransactionManager
 	goalRepo             repository.GoalRepository
 	scorePercentiles     repository.ScorePercentileProvider
+	featureFlags         featureflag.Flags
 }
 
 type userMasterProvider interface {
@@ -71,6 +73,7 @@ func NewUserUsecase(
 	transactionManager TransactionManager,
 	goalRepo repository.GoalRepository,
 	scorePercentiles repository.ScorePercentileProvider,
+	featureFlags featureflag.Flags,
 ) UserUsecase {
 	if firebaseDeleter == nil {
 		firebaseDeleter = noopFirebaseUserDeleter{}
@@ -92,6 +95,7 @@ func NewUserUsecase(
 		transactionManager:   transactionManager,
 		goalRepo:             goalRepo,
 		scorePercentiles:     scorePercentiles,
+		featureFlags:         featureFlags,
 	}
 }
 
@@ -121,7 +125,14 @@ func (s *userUsecase) GetUserRatingRank(ctx context.Context, username string, re
 	if user.PlayerID == nil {
 		return repository.PlayerProfileRanks{}, nil
 	}
-	return s.playerRepo.FindProfileRanks(ctx, s.db, *user.PlayerID)
+	ranks, err := s.playerRepo.FindProfileRanks(ctx, s.db, *user.PlayerID)
+	if err != nil {
+		return repository.PlayerProfileRanks{}, err
+	}
+	if !s.featureFlags.Enabled(featureflag.RankTotalUsers) {
+		ranks.TotalUsers = nil
+	}
+	return ranks, nil
 }
 
 // GetUserUpdatedAt はユーザーのプロフィールとレコードの updated_at のうち新しい方と、公開中の統計世代を返します。

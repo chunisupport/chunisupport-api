@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
+	"github.com/chunisupport/chunisupport-api/internal/domain/featureflag"
 	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/chunisupport/chunisupport-api/internal/domain/scorepercentile"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/coursescore"
@@ -173,6 +174,7 @@ func TestUserUsecase_GetUserUpdatedAt_統計世代を返す(t *testing.T) {
 				},
 				nil, nil, nil, nil,
 				tt.provider,
+				featureflag.Flags{},
 			)
 
 			// When

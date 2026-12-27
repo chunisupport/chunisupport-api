@@ -69,6 +69,7 @@ type Handlers struct {
 	ChartConstantResearchSetting *api_internal.ChartConstantResearchSettingHandler
 	AppAnnouncement              *api_internal.AppAnnouncementHandler
 	AdminAppAnnouncement         *api_internal.AdminAppAnnouncementHandler
+	SongReport                   *api_internal.SongReportHandler
 	SongBatch                    *api_internal.SongBatchHandler
 	SongBatchScheduleSetting     *api_internal.SongBatchScheduleSettingHandler
 	SongBatchDatasource          *api_internal.SongBatchDatasourceHandler
@@ -110,8 +111,8 @@ type routerDependencies struct {
 func buildRouterDependencies(startupCtx, ctx context.Context, db *sqlx.DB, cfg config.Config, masterCache *masterdata.Cache, staticMasterCache *masterdata.StaticCache, firebaseTokenVerifier usecase.TokenVerifier, firebaseUserDeleter usecase.FirebaseUserDeleter, firebaseProviderFinder usecase.FirebaseProviderAccountFinder) (*routerDependencies, error) {
 	userRepo := infra.NewUserRepository(db)
 	playerRepo := infra.NewPlayerRepository()
-	playerRecordRepo := infra.NewPlayerRecordRepository(db)
-	worldsendRecordRepo := infra.NewWorldsendRecordRepository(db)
+	playerRecordRepo := infra.NewPlayerRecordRepository(db, masterCache)
+	worldsendRecordRepo := infra.NewWorldsendRecordRepository(db, masterCache)
 	playerDataRepo := infra.NewPlayerDataRepository(db)
 	appAnnouncementRepo := infra.NewAppAnnouncementRepository(db)
 	scoreHistoryRepo := infra.NewScoreHistoryRepository(db)
@@ -135,10 +136,10 @@ func buildRouterDependencies(startupCtx, ctx context.Context, db *sqlx.DB, cfg c
 	friendScoreComparisonQueryService := infra.NewFriendScoreComparisonQueryService(db)
 	adminChartRankingQueryService := infra.NewAdminChartRankingQueryService(db)
 	songCatalogProvider := infra.NewSongCatalogProvider(db)
-	bestSlotRankingQueryService := infra.NewBestSlotRankingQueryService(db, songCatalogProvider)
+	bestSlotRankingQueryService := infra.NewBestSlotRankingQueryService(db)
 	scorePercentileProvider := infra.NewScorePercentileProvider(db)
 	userUpdatedAtQuery := infra.NewUserUpdatedAtQueryService()
-	chunirecQuery := infra.NewChunirecQueryService(db)
+	chunirecQuery := infra.NewChunirecQueryService(db, masterCache)
 	adminUserStatisticsQuery := infra.NewAdminUserStatisticsQueryService(db)
 	courseRepo := infra.NewCourseRepository(db)
 	systemMaintenanceRepo := infra.NewSystemMaintenanceRepository(db)
@@ -162,12 +163,14 @@ func buildRouterDependencies(startupCtx, ctx context.Context, db *sqlx.DB, cfg c
 		db, userRepo, playerRepo, playerRecordRepo, worldsendRecordRepo, masterCache, friendshipRepo,
 		firebaseUserDeleter, playerLockedSongRepo, userUpdatedAtQuery, songCatalogProvider, courseRepo, tm, goalRepo,
 		scorePercentileProvider,
+		cfg.FeatureFlags,
 	)
 	// 公開API v1 とchunirec互換APIは top_percent を返さないため、上位%スナップショットの初回構築待ちや不要な算出を避ける。
 	v1UserUsecase := usecase.NewUserUsecase(
 		db, userRepo, playerRepo, playerRecordRepo, worldsendRecordRepo, masterCache, friendshipRepo,
 		firebaseUserDeleter, playerLockedSongRepo, userUpdatedAtQuery, songCatalogProvider, courseRepo, tm, goalRepo,
 		nil,
+		cfg.FeatureFlags,
 	)
 	chunirecUsecase := usecase.NewChunirecUsecase(db, userRepo, friendshipRepo, chunirecQuery)
 	playerDataUsecase := usecase.NewPlayerDataUsecase(tm, userRepo, playerRepo, playerRecordRepo, worldsendRecordRepo, honorRepo, playerDataRepo, playerLockedSongRepo, masterCache, scoreHistoryRepo, courseRepo, cfg.AppHMACSecret)
@@ -291,6 +294,7 @@ func buildRouterDependencies(startupCtx, ctx context.Context, db *sqlx.DB, cfg c
 		ChartConstantResearchSetting: api_internal.NewChartConstantResearchSettingHandler(chartConstantResearchSettingUsecase),
 		AppAnnouncement:              api_internal.NewAppAnnouncementHandler(usecase.NewAppAnnouncementUsecase(appAnnouncementRepo)),
 		AdminAppAnnouncement:         api_internal.NewAdminAppAnnouncementHandler(usecase.NewAdminAppAnnouncementUsecase(appAnnouncementRepo, tm)),
+		SongReport:                   api_internal.NewSongReportHandler(usecase.NewSongReportUsecase(infra.NewSongReportRepository(db), songRepo, worldsendChartRepo, masterCache, tm, db, songCatalogProvider)),
 		SongBatch:                    api_internal.NewSongBatchHandler(songBatchJobUsecase),
 		SongBatchScheduleSetting:     api_internal.NewSongBatchScheduleSettingHandler(usecase.NewSongBatchScheduleSettingUsecase(infra.NewSongBatchScheduleSettingRepository(db))),
 		SongBatchDatasource:          api_internal.NewSongBatchDatasourceHandler(usecase.NewSongBatchDatasourceUsecase(infra.NewSongBatchDatasourceRepository(db))),
