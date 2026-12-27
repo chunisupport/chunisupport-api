@@ -56,6 +56,7 @@ func (h *UserHandler) GetUserRatingRank(c *echo.Context) error {
 	return c.JSON(http.StatusOK, dto_internal.UserRatingRankDTO{
 		RatingRank:    ranks.RatingRank,
 		OverpowerRank: ranks.OverpowerRank,
+		TotalUsers:    ranks.TotalUsers,
 	})
 }
 

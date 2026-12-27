@@ -88,6 +88,7 @@ type UserProfileDTO struct {
 type UserRatingRankDTO struct {
 	RatingRank    *int `json:"rating_rank"`
 	OverpowerRank *int `json:"overpower_rank"`
+	TotalUsers    *int `json:"total_users,omitempty"`
 }
 
 // UserDTO はユーザー情報を外部に公開するためのDTOです。

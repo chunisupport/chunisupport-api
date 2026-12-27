@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
+	"github.com/chunisupport/chunisupport-api/internal/domain/featureflag"
 	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/chunisupport/chunisupport-api/internal/domain/songcatalog"
 )
@@ -18,7 +19,7 @@ func newUserUsecaseForTest(
 	masterProvider userMasterProvider,
 	friendshipRepo repository.FriendshipRepository,
 ) UserUsecase {
-	return NewUserUsecase(db, userRepo, playerRepo, playerRecordRepo, worldsendRecordRepo, masterProvider, friendshipRepo, nil, nil, nil, nil, nil, &userDeletionTransactionManagerStub{}, &stubGoalRepo{}, nil)
+	return NewUserUsecase(db, userRepo, playerRepo, playerRecordRepo, worldsendRecordRepo, masterProvider, friendshipRepo, nil, nil, nil, nil, nil, &userDeletionTransactionManagerStub{}, &stubGoalRepo{}, nil, featureflag.Flags{})
 }
 
 // newUserUsecaseWithOverpowerDenominatorForTest はOVER POWER随時計算だけを有効にした UserUsecase を作ります。
@@ -40,6 +41,7 @@ func newUserUsecaseWithOverpowerDenominatorForTest(
 		nil, playerLockedSongRepo, nil,
 		&stubSongCatalogProvider{catalog: songcatalog.New(1, songs, nil, nil)},
 		nil, nil, nil, nil,
+		featureflag.Flags{},
 	)
 }
 

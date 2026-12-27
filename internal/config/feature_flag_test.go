@@ -121,6 +121,7 @@ func TestEmbeddedProfileCommentFlag(t *testing.T) {
 			// Then
 			require.NoError(t, err)
 			assert.Equal(t, tt.wantEnabled, flags.Enabled(featureflag.ProfileComment))
+			assert.Equal(t, tt.wantEnabled, flags.Enabled(featureflag.RankTotalUsers))
 		})
 	}
 }
