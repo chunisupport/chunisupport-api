@@ -138,6 +138,12 @@ func TestMySQLErrorWrappers_原因エラーを保持する(t *testing.T) {
 			wantErr:  domainrepo.ErrDuplicateOfficialIdx,
 		},
 		{
+			name:     "コースの公式idxの重複",
+			wrap:     wrapOfficialIdxDuplicateError,
+			mysqlErr: &mysql.MySQLError{Number: mysqlDuplicateEntryErrorNumber, Message: "Duplicate entry '1' for key 'courses.uq_courses_official_idx'"},
+			wantErr:  domainrepo.ErrDuplicateOfficialIdx,
+		},
+		{
 			name:     "称号の重複",
 			wrap:     wrapHonorDuplicateError,
 			mysqlErr: &mysql.MySQLError{Number: mysqlDuplicateEntryErrorNumber, Message: "Duplicate entry 'a-1' for key 'unique_honor_name_type'"},
@@ -203,6 +209,24 @@ func TestMySQLErrorWrappers_原因エラーを保持する(t *testing.T) {
 			var mysqlErr *mysql.MySQLError
 			require.ErrorAs(t, got, &mysqlErr)
 			assert.Same(t, tt.mysqlErr, mysqlErr)
+		})
+	}
+}
+
+func TestMySQLDuplicateEntryForKey_値や部分一致をキー名とみなさない(t *testing.T) {
+	for _, tt := range []struct {
+		message string
+		want    bool
+	}{
+		{message: "Duplicate entry 'Name' for key 'versions.name'", want: true},
+		{message: "Duplicate entry 'Name' for key 'versions.uq_versions_short_name'"},
+		{message: "Duplicate entry 'name' for key 'versions.PRIMARY'"},
+		{message: "Duplicate entry 'text for key 'name'' for key 'versions.PRIMARY'"},
+		{message: "Duplicate entry 'text' for key 'name' malformed"},
+	} {
+		t.Run(tt.message, func(t *testing.T) {
+			err := &mysql.MySQLError{Number: mysqlDuplicateEntryErrorNumber, Message: tt.message}
+			assert.Equal(t, tt.want, isMySQLDuplicateEntryForKey(err, "name"))
 		})
 	}
 }

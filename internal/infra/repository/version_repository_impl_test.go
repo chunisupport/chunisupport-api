@@ -86,3 +86,33 @@ func newVersionRepositoryTestDB(t *testing.T) *sqlx.DB {
 func repositoryTestDate(year int, month time.Month, day int) time.Time {
 	return time.Date(year, month, day, 0, 0, 0, 0, time.UTC)
 }
+
+func TestVersionRepository_バージョン名の重複でIDを消費しない(t *testing.T) {
+	db := newVersionRepositoryTestDB(t)
+	repo := NewVersionRepository(db)
+	ctx := t.Context()
+	release := repositoryTestDate(2099, 1, 1)
+	first, err := entity.NewVersion("CHUNITHM Test Alpha", "TALPHA", release)
+	require.NoError(t, err)
+	first, err = repo.Create(ctx, db, first)
+	require.NoError(t, err)
+
+	for _, names := range [][2]string{
+		{"CHUNITHM Test Alpha", "TBETA"},
+		{"CHUNITHM Test Beta", "TALPHA"},
+	} {
+		conflict, err := entity.NewVersion(names[0], names[1], release.AddDate(0, 0, 1))
+		require.NoError(t, err)
+		_, err = repo.Create(ctx, db, conflict)
+		require.ErrorIs(t, err, domainrepo.ErrVersionConflict)
+	}
+
+	second, err := entity.NewVersion("CHUNITHM Test Beta", "TBETA", release.AddDate(0, 0, 1))
+	require.NoError(t, err)
+	second, err = repo.Create(ctx, db, second)
+	require.NoError(t, err)
+	assert.Equal(t, first.ID+1, second.ID)
+
+	require.NoError(t, second.Rename(second.Name, first.ShortName))
+	require.ErrorIs(t, repo.Save(ctx, db, second), domainrepo.ErrVersionConflict)
+}
