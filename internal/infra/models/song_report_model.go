@@ -36,7 +36,7 @@ func (m *SongReportModel) ToEntity() (*entity.SongReport, error) {
 	return report, nil
 }
 
-// SongReportSummaryModel は審査画面向けに、報告と対象の楽曲名・難易度・現在の登録値を結合したモデルです。
+// SongReportSummaryModel は審査画面向けに、報告と対象の楽曲名・難易度・現在の登録値・報告者のユーザー名を結合したモデルです。
 // 通常譜面と WORLD'S END 譜面は片方だけが結合されます。
 type SongReportSummaryModel struct {
 	SongReportModel
@@ -46,6 +46,7 @@ type SongReportSummaryModel struct {
 	ChartNotesDesigner     *string `db:"chart_notes_designer"`
 	WorldsendNotes         *int    `db:"worldsend_notes"`
 	WorldsendNotesDesigner *string `db:"worldsend_notes_designer"`
+	ReporterUsername       *string `db:"reporter_username"`
 }
 
 // ToSummary は報告を復元し、項目に対応する現在の登録値を選びます。
@@ -54,7 +55,7 @@ func (m *SongReportSummaryModel) ToSummary() (*domainrepo.SongReportSummary, err
 	if err != nil {
 		return nil, err
 	}
-	summary := &domainrepo.SongReportSummary{Report: report, SongTitle: m.SongTitle, Difficulty: m.Difficulty}
+	summary := &domainrepo.SongReportSummary{Report: report, SongTitle: m.SongTitle, Difficulty: m.Difficulty, ReporterUsername: m.ReporterUsername}
 	switch report.Field {
 	case entity.SongReportFieldTitle:
 		summary.CurrentValue = new(m.SongTitle)

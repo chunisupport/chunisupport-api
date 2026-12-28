@@ -7,7 +7,7 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/displayid"
 )
 
-// SongReportSummary は審査画面に表示する報告と、対象の楽曲名・難易度・現在の登録値です。
+// SongReportSummary は審査画面に表示する報告と、対象の楽曲名・難易度・現在の登録値・報告者のユーザー名です。
 type SongReportSummary struct {
 	Report    *entity.SongReport
 	SongTitle string
@@ -15,6 +15,8 @@ type SongReportSummary struct {
 	Difficulty *string
 	// CurrentValue は現在の登録値です。報告時の登録値と比べ、報告後に値が変わったかを審査者が判断できるようにします。
 	CurrentValue *string
+	// ReporterUsername は報告者のユーザー名です。システムからの報告では nil です。
+	ReporterUsername *string
 }
 
 // SongReportRepository は未処理の報告を永続化します。採用・却下した報告は削除します。

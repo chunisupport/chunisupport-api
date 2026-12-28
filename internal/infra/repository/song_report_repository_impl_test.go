@@ -49,7 +49,7 @@ func TestSongReportRepositoryMySQL_報告の追加から削除まで(t *testing.
 	}
 	summaries, err := repo.FindAllSummaries(ctx)
 
-	// Then: 項目に対応する現在の登録値と、通常譜面だけ難易度名を返す
+	// Then: 項目に対応する現在の登録値と報告者のユーザー名、通常譜面だけ難易度名を返す
 	require.NoError(t, err)
 	require.Len(t, summaries, 3)
 	byID := map[string]*domainrepo.SongReportSummary{}
@@ -59,12 +59,14 @@ func TestSongReportRepositoryMySQL_報告の追加から削除まで(t *testing.
 	assert.Equal(t, new("2017"), byID["00000000000000a1"].CurrentValue)
 	assert.Equal(t, new("MASTER"), byID["00000000000000a1"].Difficulty)
 	assert.Equal(t, &reporter, byID["00000000000000a1"].Report.ReporterUserID)
+	assert.Equal(t, new("user1"), byID["00000000000000a1"].ReporterUsername)
 	assert.Equal(t, new("楽曲10"), byID["00000000000000a2"].CurrentValue)
 	assert.Nil(t, byID["00000000000000a2"].Difficulty)
 	assert.Equal(t, new("作者"), byID["00000000000000a3"].CurrentValue)
 	assert.Nil(t, byID["00000000000000a3"].Difficulty)
 	assert.True(t, byID["00000000000000a3"].Report.IsWorldsend)
 	assert.Nil(t, byID["00000000000000a3"].Report.ReporterUserID)
+	assert.Nil(t, byID["00000000000000a3"].ReporterUsername)
 	assert.Equal(t, "楽曲20", byID["00000000000000a3"].SongTitle)
 
 	// When / Then: ロックして取得すると、採用に使う楽曲の表示用IDを復元する
