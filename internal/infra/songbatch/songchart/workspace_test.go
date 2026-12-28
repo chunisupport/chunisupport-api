@@ -812,9 +812,10 @@ func TestBuildBulkUpdateWorldsendChartsSQL(t *testing.T) {
 				t.Errorf("WHEN 節の数: got %d, want %d", gotWhen, wantWhen)
 			}
 
-			if got, want := strings.Count(sql, "COALESCE(?"), 3*tt.n; got != want {
+			if got, want := strings.Count(sql, "COALESCE(?"), 2*tt.n; got != want {
 				t.Errorf("入力値優先のCOALESCE数: got %d, want %d", got, want)
 			}
+			assert.Equal(t, tt.n, strings.Count(sql, "COALESCE(NULLIF(notes, 0), ?, notes)"), "既存ノーツ数優先のCOALESCE数")
 			if got, want := strings.Count(sql, "COALESCE(notes_designer, ?)"), tt.n; got != want {
 				t.Errorf("既存譜面製作者優先のCOALESCE数: got %d, want %d", got, want)
 			}
@@ -882,6 +883,94 @@ func TestBulkUpdateMySQLWorldsendCharts_PreservesExistingNotesDesigner(t *testin
 	if got, want := designers[1].String, "Incoming Designer"; got != want {
 		t.Errorf("未設定の譜面製作者: got %q, want %q", got, want)
 	}
+}
+
+// TestBulkUpdateMySQLWorldsendCharts_PreservesExistingNotes は手動修正済みのノーツ数が
+// データソースの値で上書きされず、未設定か0の譜面にのみ補完されることを確認します。
+func TestBulkUpdateMySQLWorldsendCharts_PreservesExistingNotes(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name     string
+		existing any
+		incoming sql.NullInt64
+		want     sql.NullInt64
+	}{
+		{"設定済みなら既存値を維持する", 1500, sql.NullInt64{Int64: 1234, Valid: true}, sql.NullInt64{Int64: 1500, Valid: true}},
+		{"未設定なら補完する", nil, sql.NullInt64{Int64: 1234, Valid: true}, sql.NullInt64{Int64: 1234, Valid: true}},
+		{"0なら補完する", 0, sql.NullInt64{Int64: 1234, Valid: true}, sql.NullInt64{Int64: 1234, Valid: true}},
+		{"0で取り込み値がなければ0を維持する", 0, sql.NullInt64{}, sql.NullInt64{Int64: 0, Valid: true}},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			// Given
+			ctx := context.Background()
+			ws, err := NewSongChartWorkspace(ctx, Config{
+				Genres:       songcharttest.Genres(),
+				Difficulties: songcharttest.Difficulties(),
+				DSN:          "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
+			})
+			require.NoError(t, err)
+			defer ws.Close()
+			_, err = ws.DB().ExecContext(ctx, `
+				INSERT INTO songs (id, display_id, title, artist, genre_id, official_idx, is_worldsend, is_deleted)
+				VALUES (1, 'song', 'Song', 'Artist', 1, '1', 1, 0)
+			`)
+			require.NoError(t, err)
+			_, err = ws.DB().ExecContext(ctx, `INSERT INTO worldsend_charts (song_id, notes) VALUES (1, ?)`, tt.existing)
+			require.NoError(t, err)
+
+			// When
+			err = bulkUpdateMySQLWorldsendCharts(ctx, ws.DB(), []worldsendChartUpdateRecord{{SongID: 1, Notes: tt.incoming}}, 1)
+			require.NoError(t, err)
+
+			// Then
+			var got sql.NullInt64
+			require.NoError(t, ws.DB().GetContext(ctx, &got, `SELECT notes FROM worldsend_charts WHERE song_id = 1`))
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+// TestBulkUpdateMySQLSongs_PreservesExistingBPM は手動修正済みのBPMが
+// データソースの値で上書きされず、未設定の楽曲にのみ補完されることを確認します。
+func TestBulkUpdateMySQLSongs_PreservesExistingBPM(t *testing.T) {
+	t.Parallel()
+
+	// Given
+	ctx := context.Background()
+	ws, err := NewSongChartWorkspace(ctx, Config{
+		Genres:       songcharttest.Genres(),
+		Difficulties: songcharttest.Difficulties(),
+		DSN:          "file:" + t.Name() + "?mode=memory&cache=shared&_pragma=foreign_keys(ON)",
+	})
+	require.NoError(t, err)
+	defer ws.Close()
+	_, err = ws.DB().ExecContext(ctx, `ALTER TABLE songs ADD COLUMN name_folder_id INTEGER NOT NULL DEFAULT 17`)
+	require.NoError(t, err)
+	_, err = ws.DB().ExecContext(ctx, `
+		INSERT INTO songs (id, display_id, title, artist, genre_id, bpm, official_idx, is_worldsend, is_deleted)
+		VALUES
+			(1, 'existing', 'Existing', 'Artist', 1, 200, '1', 0, 0),
+			(2, 'missing', 'Missing', 'Artist', 1, NULL, '2', 0, 0)
+	`)
+	require.NoError(t, err)
+
+	// When
+	incoming := sql.NullInt64{Int64: 180, Valid: true}
+	records := []songUpdateRecord{
+		{ID: 1, record: songInsertRecord{DisplayID: "existing", Title: "Existing", Artist: "Artist", OfficialIdx: "1", BPM: incoming, NameFolderID: 1}},
+		{ID: 2, record: songInsertRecord{DisplayID: "missing", Title: "Missing", Artist: "Artist", OfficialIdx: "2", BPM: incoming, NameFolderID: 1}},
+	}
+	require.NoError(t, bulkUpdateMySQLSongs(ctx, ws.DB(), records, len(records)))
+
+	// Then
+	var bpms []sql.NullInt64
+	require.NoError(t, ws.DB().SelectContext(ctx, &bpms, `SELECT bpm FROM songs ORDER BY id`))
+	assert.Equal(t, []sql.NullInt64{{Int64: 200, Valid: true}, {Int64: 180, Valid: true}}, bpms)
 }
 
 // TestBulkUpdateMySQLSongs_PreservesExistingWikiPageTitle は手動修正済みのWikiページタイトルが
