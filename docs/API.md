@@ -1380,7 +1380,7 @@ Shields.io側のキャッシュにより、指標・ポゼッションの更新�
 - 旧仕様から移行したトークンは平文を復元できないため `token_prefix=null` のままです。認証には引き続き使用できます。
 - 旧仕様から移行したトークンの `permission` は `read_write` です。
 - `public_only` を追加する前に発行したトークンは `false` です。
-- `last_used_at` は認証成功時に更新されます。DB書き込みを抑えるため、最大1時間の遅延があります。
+- `last_used_at` は認証成功時に記録します。前回の記録から1時間以上経過していれば更新を試みます。記録に失敗した場合も認証結果は有効です。
 - **主なエラー**:
   - 401 Unauthorized (`missing_token` / `invalid_token`): 認証が必要
   - 500 Internal Server Error (`internal_error`): 予期しないサーバーエラー

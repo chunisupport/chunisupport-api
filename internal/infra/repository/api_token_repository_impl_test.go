@@ -121,3 +121,41 @@ func TestAPITokenRepository_DeleteByDisplayIDAndUserID_IsScopedToOwner(t *testin
 	_, err = repo.FindByDisplayIDAndUserID(context.Background(), db, token.DisplayID, 10)
 	assert.ErrorIs(t, err, domainrepo.ErrAPITokenNotFound)
 }
+
+func TestAPITokenRepository_所有者を同時に取得し利用日時は期限経過時だけ更新する(t *testing.T) {
+	db := setupAPITokenRepositoryDB(t)
+	repo := &apiTokenRepository{}
+	ctx := t.Context()
+	const userID = 10
+	hash := strings.Repeat("f", 64)
+	token, err := entity.NewAPIToken(userID, "0123456789abcdef", "CLI", hash, "abcde", "read", true)
+	require.NoError(t, err)
+	require.NoError(t, repo.Save(ctx, db, token))
+	_, err = db.ExecContext(ctx, "UPDATE users SET is_private = TRUE WHERE id = ?", userID)
+	require.NoError(t, err)
+
+	found, err := repo.FindByHashedTokenWithUser(ctx, db, hash)
+	require.NoError(t, err)
+	assert.Equal(t, token.ID, found.Token.ID)
+	assert.True(t, found.Token.PublicOnly)
+	assert.Equal(t, userID, found.User.ID)
+	assert.True(t, found.User.IsPrivate)
+
+	now := time.Date(2026, 7, 22, 15, 0, 0, 0, time.UTC)
+	updated, err := repo.RecordUsageIfOlder(ctx, db, token.ID, userID, now, now.Add(-time.Hour))
+	require.NoError(t, err)
+	assert.True(t, updated)
+
+	later := now.Add(30 * time.Minute)
+	updated, err = repo.RecordUsageIfOlder(ctx, db, token.ID, userID, later, later.Add(-time.Hour))
+	require.NoError(t, err)
+	assert.False(t, updated)
+	found, err = repo.FindByHashedTokenWithUser(ctx, db, hash)
+	require.NoError(t, err)
+	assert.Equal(t, new(now), found.Token.LastUsedAt)
+
+	atThreshold := now.Add(time.Hour)
+	updated, err = repo.RecordUsageIfOlder(ctx, db, token.ID, userID, atThreshold, now)
+	require.NoError(t, err)
+	assert.True(t, updated)
+}
