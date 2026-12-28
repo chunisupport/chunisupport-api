@@ -733,7 +733,8 @@ func buildBulkUpdateWorldsendChartsSQL(n int) string {
 	sb.WriteString(",\n")
 	writeCaseBlock("attribute", "COALESCE(?, attribute)")
 	sb.WriteString(",\n")
-	writeCaseBlock("notes", "COALESCE(?, notes)")
+	// 編集者が直した値を外部データで上書きしないよう、未設定か0のときだけ補完します。
+	writeCaseBlock("notes", "COALESCE(NULLIF(notes, 0), ?, notes)")
 	sb.WriteString(",\n")
 	writeCaseBlock("notes_designer", "COALESCE(notes_designer, ?)")
 
@@ -951,7 +952,7 @@ func buildBulkUpdateSongsSQL(n int) string {
 	sb.WriteString(",\n")
 	writeCoalesceBlock("genre_id")
 	sb.WriteString(",\n")
-	writeCoalesceBlock("bpm")
+	writeKeepExistingBlock("bpm")
 	sb.WriteString(",\n")
 	writeKeepExistingBlock("released_at")
 	sb.WriteString(",\n")
