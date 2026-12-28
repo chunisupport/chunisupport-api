@@ -33,12 +33,14 @@ func (r *songReportRepository) FindAllSummaries(ctx context.Context) ([]*domainr
 	if err := r.db.SelectContext(ctx, &rows, selectSongReportColumns+`,
        s.title AS song_title, d.name AS difficulty,
        c.notes AS chart_notes, c.notes_designer AS chart_notes_designer,
-       wc.notes AS worldsend_notes, wc.notes_designer AS worldsend_notes_designer
+       wc.notes AS worldsend_notes, wc.notes_designer AS worldsend_notes_designer,
+       u.username AS reporter_username
 FROM song_reports r
 JOIN songs s ON s.id = r.song_id
 LEFT JOIN charts c ON c.id = r.chart_id
 LEFT JOIN difficulties d ON d.id = c.difficulty_id
 LEFT JOIN worldsend_charts wc ON wc.id = r.worldsend_chart_id
+LEFT JOIN users u ON u.id = r.reporter_user_id
 ORDER BY r.created_at, r.id
 `); err != nil {
 		return nil, fmt.Errorf("%w: find song report summaries: %w", domainrepo.ErrRepositoryOperationFailed, err)

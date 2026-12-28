@@ -38,15 +38,17 @@ type SongReportSongResponse struct {
 
 // SongReportResponse は審査画面に表示する未処理の報告1件です。
 // difficulty は楽曲の項目では null、WORLD'S END 譜面では "WORLDSEND" です。
+// reporter_username はシステムからの報告では null です。
 type SongReportResponse struct {
-	ID            string                 `json:"id"`
-	Song          SongReportSongResponse `json:"song"`
-	Difficulty    *string                `json:"difficulty"`
-	Field         string                 `json:"field"`
-	ReportedValue *string                `json:"reported_value"`
-	CurrentValue  *string                `json:"current_value"`
-	ProposedValue string                 `json:"proposed_value"`
-	CreatedAt     time.Time              `json:"created_at"`
+	ID               string                 `json:"id"`
+	Song             SongReportSongResponse `json:"song"`
+	Difficulty       *string                `json:"difficulty"`
+	Field            string                 `json:"field"`
+	ReportedValue    *string                `json:"reported_value"`
+	CurrentValue     *string                `json:"current_value"`
+	ProposedValue    string                 `json:"proposed_value"`
+	ReporterUsername *string                `json:"reporter_username"`
+	CreatedAt        time.Time              `json:"created_at"`
 }
 
 // SongReportsResponse は未処理の報告一覧のレスポンスです。
@@ -64,14 +66,15 @@ func ToSongReportsResponse(summaries []*domainrepo.SongReportSummary) *SongRepor
 			difficulty = new(worldsendReportDifficulty)
 		}
 		reports = append(reports, &SongReportResponse{
-			ID:            report.DisplayID.String(),
-			Song:          SongReportSongResponse{ID: report.SongDisplayID, Title: summary.SongTitle, IsWorldsend: report.IsWorldsend},
-			Difficulty:    difficulty,
-			Field:         string(report.Field),
-			ReportedValue: report.ReportedValue,
-			CurrentValue:  summary.CurrentValue,
-			ProposedValue: report.ProposedValue,
-			CreatedAt:     report.CreatedAt,
+			ID:               report.DisplayID.String(),
+			Song:             SongReportSongResponse{ID: report.SongDisplayID, Title: summary.SongTitle, IsWorldsend: report.IsWorldsend},
+			Difficulty:       difficulty,
+			Field:            string(report.Field),
+			ReportedValue:    report.ReportedValue,
+			CurrentValue:     summary.CurrentValue,
+			ProposedValue:    report.ProposedValue,
+			ReporterUsername: summary.ReporterUsername,
+			CreatedAt:        report.CreatedAt,
 		})
 	}
 	return &SongReportsResponse{Reports: reports}

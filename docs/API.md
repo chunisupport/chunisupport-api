@@ -5653,6 +5653,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
       "reported_value": null,
       "current_value": "2017",
       "proposed_value": "2018",
+      "reporter_username": "username",
       "created_at": "2026-12-21T12:00:00Z"
     }
   ]
@@ -5668,9 +5669,8 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 | `reported_value` | string \| null | 報告時点の登録値。`null` は未登録（ノーツ数の `0` も未登録として `null`） |
 | `current_value` | string \| null | 現在の登録値。`null` の扱いは `reported_value` と同じです。`reported_value` と異なる場合は、報告後に値が変更されています |
 | `proposed_value` | string | 提案値 |
+| `reporter_username` | string \| null | 報告者のユーザー名。非公開ユーザーの場合も返します。`null` は楽曲バッチなどシステムからの報告 |
 | `created_at` | string | 報告日時 |
-
-報告者は返しません。
 
 ### POST `/internal/editor/song-reports/:id/accept`
 - **認証**: Firebase Bearer 必須
