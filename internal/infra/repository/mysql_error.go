@@ -29,7 +29,7 @@ func wrapUsernameDuplicateError(err error) error {
 }
 
 func wrapOfficialIdxDuplicateError(err error) error {
-	if !isMySQLDuplicateEntryForKey(err, "official_idx") {
+	if !isMySQLDuplicateEntryForKey(err, "official_idx") && !isMySQLDuplicateEntryForKey(err, "uq_courses_official_idx") {
 		return err
 	}
 
@@ -70,9 +70,18 @@ func wrapAPITokenDuplicateError(err error) error {
 
 func isMySQLDuplicateEntryForKey(err error, key string) bool {
 	mysqlErr, ok := errors.AsType[*mysql.MySQLError](err)
-	if !ok {
+	if !ok || mysqlErr.Number != mysqlDuplicateEntryErrorNumber {
 		return false
 	}
 
-	return mysqlErr.Number == mysqlDuplicateEntryErrorNumber && strings.Contains(mysqlErr.Message, key)
+	const keyMarker = " for key '"
+	start := strings.LastIndex(mysqlErr.Message, keyMarker)
+	if start == -1 {
+		return false
+	}
+	indexName, ok := strings.CutSuffix(mysqlErr.Message[start+len(keyMarker):], "'")
+	if !ok {
+		return false
+	}
+	return indexName[strings.LastIndexByte(indexName, '.')+1:] == key
 }

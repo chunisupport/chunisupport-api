@@ -125,7 +125,11 @@ func (s *userUsecase) GetUserRatingRank(ctx context.Context, username string, re
 	if user.PlayerID == nil {
 		return repository.PlayerProfileRanks{}, nil
 	}
-	ranks, err := s.playerRepo.FindProfileRanks(ctx, s.db, *user.PlayerID)
+	isSelf := requester != nil && requester.ID == user.ID
+	if user.IsSuspicious && !isSelf {
+		return repository.PlayerProfileRanks{}, nil
+	}
+	ranks, err := s.playerRepo.FindProfileRanks(ctx, s.db, *user.PlayerID, isSelf)
 	if err != nil {
 		return repository.PlayerProfileRanks{}, err
 	}

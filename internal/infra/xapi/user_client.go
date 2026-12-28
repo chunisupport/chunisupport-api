@@ -61,7 +61,7 @@ func (c *userClient) GetAuthenticatedUser(ctx context.Context, accessToken strin
 		return usecase.XAuthenticatedUser{}, fmt.Errorf("%w: request: %w", usecase.ErrXAPIUnavailable, err)
 	}
 	defer func() {
-		_, _ = io.Copy(io.Discard, resp.Body)
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxResponseBytes))
 		if err := resp.Body.Close(); err != nil {
 			slog.WarnContext(ctx, "failed to close x api response body", "error", err)
 		}

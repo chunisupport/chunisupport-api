@@ -39,7 +39,7 @@ func TestPlayerRepository_FindProfileRanks(t *testing.T) {
 		{name: "プレイヤーがなければ順位なし", playerID: 6},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
-			ranks, err := repo.FindProfileRanks(t.Context(), db, tt.playerID)
+			ranks, err := repo.FindProfileRanks(t.Context(), db, tt.playerID, false)
 			require.NoError(t, err)
 			assert.Equal(t, tt.wantRating, ranks.RatingRank)
 			assert.Equal(t, tt.wantOverpower, ranks.OverpowerRank)

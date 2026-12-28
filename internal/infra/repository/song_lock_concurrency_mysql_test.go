@@ -139,3 +139,41 @@ func TestSongLockConcurrencyMySQL_お気に入り登録と未解禁設定を並�
 	assert.NoError(t, <-favoriteDone, "お気に入り登録")
 	assert.NoError(t, <-lockedDone, "未解禁設定")
 }
+
+func TestSongLockConcurrencyMySQL_楽曲削除は未解禁のプレイヤーを先にロックする(t *testing.T) {
+	db := setupSongLockConcurrencyMySQL(t)
+	ctx, cancel := context.WithTimeout(t.Context(), 30*time.Second)
+	defer cancel()
+	_, err := db.ExecContext(ctx, "INSERT INTO player_locked_songs (player_id, song_id, is_ultima) VALUES (1, 1, FALSE)")
+	require.NoError(t, err)
+
+	tm := transaction.NewTransactionManager(db)
+	songRepo := infrarepo.NewSongRepository(db)
+	songUsecase := usecase.NewSongUsecaseWithCascadeDelete(songRepo, nil, tm, db,
+		infrarepo.NewPlayerFavoriteSongRepository(), infrarepo.NewPlayerLockedSongRepository(), nil)
+
+	playerUpdate, err := db.BeginTxx(ctx, nil)
+	require.NoError(t, err)
+	defer func() { _ = playerUpdate.Rollback() }()
+	_, err = infrarepo.NewPlayerRepository().FindByIDForUpdate(ctx, playerUpdate, 1)
+	require.NoError(t, err)
+
+	done := make(chan error, 1)
+	go func() { done <- songUsecase.DeleteSong(ctx, songLockDisplayID(1)) }()
+	require.Eventually(t, func() bool {
+		var count int
+		err := db.GetContext(ctx, &count, `SELECT COUNT(*) FROM performance_schema.data_lock_waits w
+			INNER JOIN performance_schema.data_locks l ON l.ENGINE_LOCK_ID = w.REQUESTING_ENGINE_LOCK_ID AND l.ENGINE = w.ENGINE
+			WHERE l.OBJECT_SCHEMA = DATABASE() AND l.OBJECT_NAME = 'players'`)
+		return err == nil && count > 0
+	}, 5*time.Second, 10*time.Millisecond)
+
+	_, err = songRepo.FindByDisplayIDForChange(ctx, playerUpdate, songLockDisplayID(1))
+	require.NoError(t, err)
+	require.NoError(t, playerUpdate.Commit())
+	require.NoError(t, <-done)
+
+	var registrations int
+	require.NoError(t, db.GetContext(ctx, &registrations, "SELECT COUNT(*) FROM player_locked_songs WHERE song_id = 1"))
+	assert.Zero(t, registrations)
+}

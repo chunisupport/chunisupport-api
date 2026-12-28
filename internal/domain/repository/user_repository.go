@@ -23,6 +23,8 @@ type UserRepository interface {
 	FindByIDForUpdate(ctx context.Context, exec Executor, id int) (*entity.User, error)
 	// FindByUsername はユーザー名でユーザーを検索します。
 	FindByUsername(ctx context.Context, exec Executor, username string) (*entity.User, error)
+	// FindByUsernameForUpdate はユーザー名でユーザーを検索し、更新用に行ロックします。
+	FindByUsernameForUpdate(ctx context.Context, exec Executor, username string) (*entity.User, error)
 	// FindAllWithPlayer はユーザー一覧をプレイヤー情報付きで取得します。
 	// 通常のユーザー一覧取得用で、プライベート・削除済み・プレイヤー未紐付けアカウントを除外します。
 	// FindAllWithPlayerForAdmin はADMIN用にすべてのユーザー一覧をプレイヤー情報付きで取得します。

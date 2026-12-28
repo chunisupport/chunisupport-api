@@ -81,6 +81,9 @@ func (r *versionRepository) ExistsSongInRange(ctx context.Context, exec domainre
 }
 
 func (r *versionRepository) Create(ctx context.Context, exec domainrepo.Executor, version *entity.Version) (*entity.Version, error) {
+	if err := ensureVersionNamesAvailable(ctx, exec, version.Name, version.ShortName, 0); err != nil {
+		return nil, err
+	}
 	model := models.FromVersionEntity(version)
 	result, err := exec.ExecContext(ctx, `INSERT INTO versions (name, short_name, released_at) VALUES (?, ?, ?)`, model.Name, model.ShortName, model.ReleasedAt)
 	if err != nil {
@@ -94,6 +97,9 @@ func (r *versionRepository) Create(ctx context.Context, exec domainrepo.Executor
 }
 
 func (r *versionRepository) Save(ctx context.Context, exec domainrepo.Executor, version *entity.Version) error {
+	if err := ensureVersionNamesAvailable(ctx, exec, version.Name, version.ShortName, version.ID); err != nil {
+		return err
+	}
 	model := models.FromVersionEntity(version)
 	result, err := exec.ExecContext(ctx, `UPDATE versions SET name = ?, short_name = ? WHERE id = ?`, model.Name, model.ShortName, model.ID)
 	if err != nil {
@@ -121,8 +127,26 @@ func versionRowsAffected(result sql.Result) error {
 	return nil
 }
 
+func ensureVersionNamesAvailable(ctx context.Context, exec domainrepo.Executor, name, shortName string, id int) error {
+	// Go側の比較ではMySQLの照合順序と一致せず、重複INSERTでIDを消費する可能性があります。
+	const query = `
+		SELECT EXISTS(
+			SELECT 1 FROM versions
+			WHERE (name = ? OR short_name = ?) AND id <> ?
+			  AND (? = 0 OR EXISTS (SELECT 1 FROM versions WHERE id = ?))
+		)`
+	var found bool
+	if err := exec.GetContext(ctx, &found, query, name, shortName, id, id, id); err != nil {
+		return err
+	}
+	if found {
+		return domainrepo.ErrVersionConflict
+	}
+	return nil
+}
+
 func wrapVersionDuplicateError(err error) error {
-	if !isMySQLDuplicateEntryForKey(err, "name") {
+	if !isMySQLDuplicateEntryForKey(err, "name") && !isMySQLDuplicateEntryForKey(err, "uq_versions_short_name") {
 		return err
 	}
 	return fmt.Errorf("%w: %w", domainrepo.ErrVersionConflict, err)

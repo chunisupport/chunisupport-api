@@ -173,3 +173,21 @@ func assertChartConst(t *testing.T, ws *songchart.SongChartWorkspace, songID, di
 	assert.InDelta(t, wantConst, row.Const, 1e-9)
 	assert.Equal(t, wantUnknown, row.IsConstUnknown)
 }
+
+func TestMainframeConsolidate_定数が競合した譜面を更新しない(t *testing.T) {
+	t.Parallel()
+
+	ws := newMainframeTestWorkspace(t)
+	insertWorkspaceChart(t, ws, 1, "Song A", 4, 14.5, true)
+	insertWorkspaceChart(t, ws, 2, "Song B", 4, 14.5, true)
+	data := importer.MainframeData{
+		{Title: "Song A", Diff: "MAS", Genre: "POPS & ANIME", Const: 14.7},
+		{Title: "Song A", Diff: "MASTER", Genre: "POPS & ANIME", Const: 14.8},
+		{Title: "Song A", Diff: "MAS", Genre: "POPS & ANIME", Const: 14.7},
+		{Title: "Song B", Diff: "MASTER", Genre: "POPS & ANIME", Const: 14.9},
+	}
+
+	require.NoError(t, NewMainframeConsolidator(ws, &data).Consolidate(t.Context()))
+	assertChartConst(t, ws, 1, 4, 14.5, 1)
+	assertChartConst(t, ws, 2, 4, 14.9, 0)
+}

@@ -2,10 +2,17 @@ package repository
 
 import (
 	"context"
+	"time"
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/displayid"
 )
+
+// APITokenWithUser はAPIトークンと所有ユーザーを同じ読み取りで取得した結果です。
+type APITokenWithUser struct {
+	Token *entity.APIToken
+	User  *entity.User
+}
 
 // APITokenRepository はAPIトークン集約の永続化を扱います。
 type APITokenRepository interface {
@@ -19,8 +26,10 @@ type APITokenRepository interface {
 	FindByDisplayIDAndUserIDForUpdate(ctx context.Context, exec Executor, displayID displayid.DisplayID, userID int) (*entity.APIToken, error)
 	// FindByHashedToken はハッシュ化トークンで検索します。
 	FindByHashedToken(ctx context.Context, exec Executor, hashedToken string) (*entity.APIToken, error)
-	// FindByHashedTokenForUpdate はハッシュ化トークンで検索し、更新用に行ロックします。
-	FindByHashedTokenForUpdate(ctx context.Context, exec Executor, hashedToken string) (*entity.APIToken, error)
+	// FindByHashedTokenWithUser はトークンと所有ユーザーを一度の読み取りで取得します。
+	FindByHashedTokenWithUser(ctx context.Context, exec Executor, hashedToken string) (*APITokenWithUser, error)
+	// RecordUsageIfOlder は最終利用日時が閾値以前の場合だけ更新します。
+	RecordUsageIfOlder(ctx context.Context, exec Executor, tokenID uint64, userID int, usedAt, threshold time.Time) (bool, error)
 	// CountByUserID はユーザーが所有するトークン数を返します。
 	CountByUserID(ctx context.Context, exec Executor, userID int) (int, error)
 	// DeleteByDisplayIDAndUserID は所有者を限定してAPIトークンを表示用IDで削除します。

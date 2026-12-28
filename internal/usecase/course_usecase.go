@@ -161,13 +161,9 @@ func (u *courseUsecase) Create(ctx context.Context, input CreateCourseInput) (*C
 	if err != nil {
 		return nil, err
 	}
-	displayIDValue, err := generateDisplayID()
+	displayID, err := displayid.Generate()
 	if err != nil {
 		return nil, err
-	}
-	displayID, err := displayid.NewDisplayID(displayIDValue)
-	if err != nil {
-		return nil, errors.Join(ErrInvalidCourseInput, err)
 	}
 	course := &entity.Course{DisplayID: displayID, OfficialIdx: idx, Name: name, CourseClassID: class.ID, CourseClass: class}
 	if err := course.Validate(); err != nil {

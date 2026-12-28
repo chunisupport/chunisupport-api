@@ -37,6 +37,9 @@ type stubUserRepoForFriendship struct {
 func (s *stubUserRepoForFriendship) FindByUsername(ctx context.Context, exec repository.Executor, username string) (*entity.User, error) {
 	return s.target, s.err
 }
+func (s *stubUserRepoForFriendship) FindByUsernameForUpdate(ctx context.Context, exec repository.Executor, username string) (*entity.User, error) {
+	return s.FindByUsername(ctx, exec, username)
+}
 
 func (s *stubUserRepoForFriendship) FindByID(ctx context.Context, exec repository.Executor, id int) (*entity.User, error) {
 	return nil, errors.New("not implemented")

@@ -8,27 +8,31 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
 )
 
+// 不審フラグ付きの本人を表示用に加えても、ウィンドウ関数で他の行の順位を押し下げないよう補正します。
 const playerNeighborsSQL = `
 	WITH target AS (
-		SELECT id, user_id, %[1]s
-		FROM players
-		WHERE user_id = ? AND %[1]s IS NOT NULL
+		SELECT p.id, p.user_id, p.%[1]s, u.is_suspicious
+		FROM players p
+		JOIN users u ON u.id = p.user_id
+		WHERE p.user_id = ? AND p.%[1]s IS NOT NULL
 	),
 	above AS (
 		SELECT p.id, p.user_id, p.%[1]s
 		FROM players p
-		WHERE p.%[1]s > (SELECT %[1]s FROM target)
-		   OR (p.%[1]s = (SELECT %[1]s FROM target)
-		       AND p.id > (SELECT id FROM target))
+		JOIN users u ON u.id = p.user_id
+		CROSS JOIN target t
+		WHERE u.is_suspicious = 0
+		  AND (p.%[1]s > t.%[1]s OR (p.%[1]s = t.%[1]s AND p.id > t.id))
 		ORDER BY p.%[1]s ASC, p.id ASC
 		LIMIT ?
 	),
 	below AS (
 		SELECT p.id, p.user_id, p.%[1]s
 		FROM players p
-		WHERE p.%[1]s < (SELECT %[1]s FROM target)
-		   OR (p.%[1]s = (SELECT %[1]s FROM target)
-		       AND p.id < (SELECT id FROM target))
+		JOIN users u ON u.id = p.user_id
+		CROSS JOIN target t
+		WHERE u.is_suspicious = 0
+		  AND (p.%[1]s < t.%[1]s OR (p.%[1]s = t.%[1]s AND p.id < t.id))
 		ORDER BY p.%[1]s DESC, p.id DESC
 		LIMIT ?
 	),
@@ -48,9 +52,11 @@ const playerNeighborsSQL = `
 	first_rank AS (
 		SELECT
 			(SELECT COUNT(*) FROM players p
-			 WHERE p.%[1]s > n.%[1]s) AS higher,
+			 JOIN users u ON u.id = p.user_id
+			 WHERE u.is_suspicious = 0 AND p.%[1]s > n.%[1]s) AS higher,
 			(SELECT COUNT(*) FROM players p
-			 WHERE p.%[1]s = n.%[1]s AND p.id > n.id) AS ties_before
+			 JOIN users u ON u.id = p.user_id
+			 WHERE u.is_suspicious = 0 AND p.%[1]s = n.%[1]s AND p.id > n.id) AS ties_before
 		FROM first_neighbor n
 		LIMIT 1
 	)
@@ -65,9 +71,13 @@ const playerNeighborsSQL = `
 	            THEN p.player_name END AS player_name,
 	       f.higher + RANK() OVER (ORDER BY n.%[1]s DESC) +
 	           CASE WHEN n.%[1]s = first_neighbor.%[1]s
-	                THEN 0 ELSE f.ties_before END AS metric_rank,
+	                THEN 0 ELSE f.ties_before END -
+	           CASE WHEN t.is_suspicious = 1 AND t.%[1]s > n.%[1]s THEN 1 ELSE 0 END AS metric_rank,
 	       f.higher + f.ties_before +
-	           ROW_NUMBER() OVER (ORDER BY n.%[1]s DESC, n.id DESC) AS position
+	           ROW_NUMBER() OVER (ORDER BY n.%[1]s DESC, n.id DESC) -
+	           CASE WHEN t.is_suspicious = 1 AND
+	                     (t.%[1]s > n.%[1]s OR (t.%[1]s = n.%[1]s AND t.id > n.id))
+	                THEN 1 ELSE 0 END AS position
 	FROM neighbors n
 	CROSS JOIN target t
 	CROSS JOIN first_neighbor

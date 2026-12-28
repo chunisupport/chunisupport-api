@@ -26,8 +26,7 @@ func TestUserSuspiciousUsecase_ChangeSuspicious(t *testing.T) {
 			requester: &entity.User{ID: 1, AccountTypeID: info.AccountTypeAdmin},
 			requested: true,
 			setup: func(repo *MockUserRepository) {
-				repo.On("FindByUsername", mock.Anything, mock.Anything, "targetuser").Return(&entity.User{ID: 2}, nil).Once()
-				repo.On("FindByIDForUpdate", mock.Anything, mock.Anything, 2).Return(&entity.User{ID: 2, IsSuspicious: false}, nil).Once()
+				repo.On("FindByUsernameForUpdate", mock.Anything, mock.Anything, "targetuser").Return(&entity.User{ID: 2}, nil).Once()
 				repo.On("Save", mock.Anything, mock.Anything, mock.MatchedBy(func(user *entity.User) bool {
 					return user.ID == 2 && user.IsSuspicious
 				})).Return(nil).Once()
@@ -38,8 +37,7 @@ func TestUserSuspiciousUsecase_ChangeSuspicious(t *testing.T) {
 			requester: &entity.User{ID: 1, AccountTypeID: info.AccountTypeAdmin},
 			requested: false,
 			setup: func(repo *MockUserRepository) {
-				repo.On("FindByUsername", mock.Anything, mock.Anything, "targetuser").Return(&entity.User{ID: 2}, nil).Once()
-				repo.On("FindByIDForUpdate", mock.Anything, mock.Anything, 2).Return(&entity.User{ID: 2, IsSuspicious: true}, nil).Once()
+				repo.On("FindByUsernameForUpdate", mock.Anything, mock.Anything, "targetuser").Return(&entity.User{ID: 2, IsSuspicious: true}, nil).Once()
 				repo.On("Save", mock.Anything, mock.Anything, mock.MatchedBy(func(user *entity.User) bool {
 					return user.ID == 2 && !user.IsSuspicious
 				})).Return(nil).Once()
@@ -57,7 +55,7 @@ func TestUserSuspiciousUsecase_ChangeSuspicious(t *testing.T) {
 			requester: &entity.User{ID: 1, AccountTypeID: info.AccountTypeAdmin},
 			requested: true,
 			setup: func(repo *MockUserRepository) {
-				repo.On("FindByUsername", mock.Anything, mock.Anything, "targetuser").Return(nil, repository.ErrUserNotFound).Once()
+				repo.On("FindByUsernameForUpdate", mock.Anything, mock.Anything, "targetuser").Return(nil, repository.ErrUserNotFound).Once()
 			},
 			wantErr: ErrUserNotFound,
 		},
@@ -66,8 +64,7 @@ func TestUserSuspiciousUsecase_ChangeSuspicious(t *testing.T) {
 			requester: &entity.User{ID: 1, AccountTypeID: info.AccountTypeAdmin},
 			requested: true,
 			setup: func(repo *MockUserRepository) {
-				repo.On("FindByUsername", mock.Anything, mock.Anything, "targetuser").Return(&entity.User{ID: 2}, nil).Once()
-				repo.On("FindByIDForUpdate", mock.Anything, mock.Anything, 2).Return(&entity.User{ID: 2, IsSuspicious: true}, nil).Once()
+				repo.On("FindByUsernameForUpdate", mock.Anything, mock.Anything, "targetuser").Return(&entity.User{ID: 2, IsSuspicious: true}, nil).Once()
 			},
 		},
 	}
@@ -77,7 +74,7 @@ func TestUserSuspiciousUsecase_ChangeSuspicious(t *testing.T) {
 			// Given
 			repo := new(MockUserRepository)
 			tt.setup(repo)
-			uc := NewUserSuspiciousUsecase(&MockExecutor{}, &mockTransactionManager{}, repo)
+			uc := NewUserSuspiciousUsecase(&mockTransactionManager{}, repo)
 
 			// When
 			err := uc.ChangeSuspicious(context.Background(), tt.requester, "targetuser", tt.requested)
@@ -97,10 +94,9 @@ func TestUserSuspiciousUsecase_ChangeSuspicious_保存失敗を返す(t *testing
 	// Given
 	repo := new(MockUserRepository)
 	saveErr := errors.New("save failed")
-	repo.On("FindByUsername", mock.Anything, mock.Anything, "targetuser").Return(&entity.User{ID: 2}, nil).Once()
-	repo.On("FindByIDForUpdate", mock.Anything, mock.Anything, 2).Return(&entity.User{ID: 2}, nil).Once()
+	repo.On("FindByUsernameForUpdate", mock.Anything, mock.Anything, "targetuser").Return(&entity.User{ID: 2}, nil).Once()
 	repo.On("Save", mock.Anything, mock.Anything, mock.Anything).Return(saveErr).Once()
-	uc := NewUserSuspiciousUsecase(&MockExecutor{}, &mockTransactionManager{}, repo)
+	uc := NewUserSuspiciousUsecase(&mockTransactionManager{}, repo)
 
 	// When
 	err := uc.ChangeSuspicious(context.Background(), &entity.User{ID: 1, AccountTypeID: info.AccountTypeAdmin}, "targetuser", true)

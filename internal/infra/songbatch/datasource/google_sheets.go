@@ -79,7 +79,7 @@ func (c googleSheetsClient) getJSON(ctx context.Context, path string, params url
 	defer resp.Body.Close()
 
 	if resp.StatusCode != http.StatusOK {
-		_, _ = io.Copy(io.Discard, resp.Body)
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, info.SongBatchDatasourceResponseMaxBytes))
 		return httpStatusError{status: resp.StatusCode}
 	}
 

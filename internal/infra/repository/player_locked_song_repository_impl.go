@@ -3,17 +3,21 @@ package repository
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	domainrepo "github.com/chunisupport/chunisupport-api/internal/domain/repository"
+	"github.com/chunisupport/chunisupport-api/internal/info"
 	"github.com/chunisupport/chunisupport-api/internal/usecase"
+	"github.com/jmoiron/sqlx"
 )
 
 var (
-	_ domainrepo.PlayerLockedSongRepository = (*PlayerLockedSongRepository)(nil)
-	_ usecase.PlayerLockedSongQueryService  = (*PlayerLockedSongQueryService)(nil)
-	_ usecase.PlayerSongIDResolver          = (*PlayerSongIDResolver)(nil)
+	_ domainrepo.PlayerLockedSongRepository       = (*PlayerLockedSongRepository)(nil)
+	_ domainrepo.SongLockedRegistrationRepository = (*PlayerLockedSongRepository)(nil)
+	_ usecase.PlayerLockedSongQueryService        = (*PlayerLockedSongQueryService)(nil)
+	_ usecase.PlayerSongIDResolver                = (*PlayerSongIDResolver)(nil)
 )
 
 type PlayerLockedSongRepository struct{}
@@ -75,20 +79,62 @@ func (r *PlayerLockedSongRepository) Delete(ctx context.Context, exec domainrepo
 	return wrapPlayerLockedSongRepositoryError("delete", err)
 }
 
-// DeleteBySongID は指定した楽曲の未解禁登録を全プレイヤー分削除します。
-// 未解禁曲はOVER POWERの計算入力であり、この経路ではPlayer集約の保存を通らないため、
-// 削除前に影響するプレイヤーの再計算済み記録を一括で無効にして次回の再計算バッチの対象へ戻します。
-// 楽曲の削除後に復活させるとマスタのフィンガープリントは元に戻るため、ここで無効にしないと再計算が漏れます。
-func (r *PlayerLockedSongRepository) DeleteBySongID(ctx context.Context, exec domainrepo.Executor, songID int) error {
-	const invalidateQuery = `
-		UPDATE players
-		SET recalculated_master_fingerprint = NULL
-		WHERE id IN (SELECT player_id FROM player_locked_songs WHERE song_id = ?)`
-	if _, err := exec.ExecContext(ctx, invalidateQuery, songID); err != nil {
-		return wrapPlayerLockedSongRepositoryError("invalidate recalculation by song id", err)
+// LockPlayersForSongDeletion は未解禁曲の変更と同じロック順を守るため、楽曲より先にプレイヤー行をロックします。
+func (r *PlayerLockedSongRepository) LockPlayersForSongDeletion(ctx context.Context, exec domainrepo.Executor, displayID string) ([]int, error) {
+	const selectQuery = `
+		SELECT DISTINCT l.player_id
+		FROM songs s JOIN player_locked_songs l ON l.song_id = s.id
+		WHERE s.display_id = ? AND s.is_worldsend = 0
+		ORDER BY l.player_id`
+	var playerIDs []int
+	if err := exec.SelectContext(ctx, &playerIDs, selectQuery, displayID); err != nil {
+		return nil, wrapPlayerLockedSongRepositoryError("list players before song deletion", err)
 	}
-	const q = `DELETE FROM player_locked_songs WHERE song_id = ?`
-	_, err := exec.ExecContext(ctx, q, songID)
+	var lockedIDs []int
+	for chunk := range slices.Chunk(playerIDs, info.BulkInsertChunkSize) {
+		query, args, err := sqlx.In("SELECT id FROM players FORCE INDEX (PRIMARY) WHERE id IN (?) ORDER BY id FOR UPDATE", chunk)
+		if err != nil {
+			return nil, wrapPlayerLockedSongRepositoryError("build player lock query", err)
+		}
+		var lockedChunk []int
+		if err := exec.SelectContext(ctx, &lockedChunk, query, args...); err != nil {
+			return nil, wrapPlayerLockedSongRepositoryError("lock players before song deletion", err)
+		}
+		lockedIDs = append(lockedIDs, lockedChunk...)
+	}
+	return lockedIDs, nil
+}
+
+// DeleteBySongID は楽曲のロック後に未解禁登録を再確認します。
+// 先行トランザクションによる新規登録を見逃すと、楽曲の後でプレイヤーをロックしてしまうため、取得順を守れるようやり直します。
+func (r *PlayerLockedSongRepository) DeleteBySongID(ctx context.Context, exec domainrepo.Executor, songID int, lockedPlayerIDs []int) error {
+	const query = `SELECT player_id FROM player_locked_songs WHERE song_id = ? ORDER BY player_id FOR UPDATE`
+	var playerIDs []int
+	if err := exec.SelectContext(ctx, &playerIDs, query, songID); err != nil {
+		return wrapPlayerLockedSongRepositoryError("verify player locks for song deletion", err)
+	}
+	playerIDs = slices.Compact(playerIDs)
+	for _, id := range playerIDs {
+		if _, locked := slices.BinarySearch(lockedPlayerIDs, id); !locked {
+			return domainrepo.ErrSongDeletionPlayersChanged
+		}
+	}
+	return deleteSongLockedRegistrations(ctx, exec, songID, playerIDs)
+}
+
+func deleteSongLockedRegistrations(ctx context.Context, exec domainrepo.Executor, songID int, playerIDs []int) error {
+	// 再計算済みの記録を消しておかないと、削除後に楽曲が復活してフィンガープリントが元に戻った際に再計算が漏れます。
+	for chunk := range slices.Chunk(playerIDs, info.BulkInsertChunkSize) {
+		query, args, err := sqlx.In("UPDATE players SET recalculated_master_fingerprint = NULL WHERE id IN (?)", chunk)
+		if err != nil {
+			return wrapPlayerLockedSongRepositoryError("build player recalculation invalidation query", err)
+		}
+		if _, err := exec.ExecContext(ctx, query, args...); err != nil {
+			return wrapPlayerLockedSongRepositoryError("invalidate recalculation by song id", err)
+		}
+	}
+	const query = `DELETE FROM player_locked_songs WHERE song_id = ?`
+	_, err := exec.ExecContext(ctx, query, songID)
 	return wrapPlayerLockedSongRepositoryError("delete by song id", err)
 }
 

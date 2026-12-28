@@ -1,10 +1,12 @@
 package datasource
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
 	"log/slog"
+	"math"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -105,7 +107,7 @@ func (d *MainframeDownloader) Download(ctx context.Context) error {
 
 // parseSheetData はスプレッドシートのデータを解析してMainframeChartDataのスライスに変換します
 func (d *MainframeDownloader) parseSheetData(data *batchGetResponse) []MainframeChartData {
-	resultMap := make(map[string]MainframeChartData)
+	resultMap := make(map[MainframeChartData]struct{})
 	// 定数未入力の空欄はバージョンシートをまたいで定常的に大量発生する。
 	// Discordへ転送するWARNにはせず、空欄以外のパース失敗だけを1件にまとめる。
 	var skippedEmptyConst int
@@ -141,19 +143,17 @@ func (d *MainframeDownloader) parseSheetData(data *batchGetResponse) []Mainframe
 				}
 				// シートには「12.⑨」のような表記が入ることがあるため、互換文字を通常の数字に揃えてから読む。
 				constValue, err := strconv.ParseFloat(norm.NFKC.String(constStr), 64)
-				if err != nil {
+				if err != nil || math.IsNaN(constValue) || math.IsInf(constValue, 0) {
 					invalidConstCharts = append(invalidConstCharts, fmt.Sprintf("%s [%s]: %q", title, cell, constStr))
 					continue
 				}
 
-				// 重複を排除するためにユニークキーを作成
-				key := fmt.Sprintf("%s|%s|%s|%.2f", title, cell, genre, constValue)
-				resultMap[key] = MainframeChartData{
+				resultMap[MainframeChartData{
 					Title: title,
 					Diff:  cell,
 					Genre: genre,
 					Const: constValue,
-				}
+				}] = struct{}{}
 			}
 		}
 	}
@@ -168,9 +168,13 @@ func (d *MainframeDownloader) parseSheetData(data *batchGetResponse) []Mainframe
 	}
 
 	result := make([]MainframeChartData, 0, len(resultMap))
-	for _, chart := range resultMap {
+	for chart := range resultMap {
 		result = append(result, chart)
 	}
+	slices.SortFunc(result, func(a, b MainframeChartData) int {
+		return cmp.Or(cmp.Compare(a.Title, b.Title), cmp.Compare(a.Diff, b.Diff),
+			cmp.Compare(a.Genre, b.Genre), cmp.Compare(a.Const, b.Const))
+	})
 
 	return result
 }

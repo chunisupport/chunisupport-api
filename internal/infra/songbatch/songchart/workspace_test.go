@@ -358,6 +358,16 @@ func TestResolveChartUpdate(t *testing.T) {
 		expectedUnknown bool
 		expectedNotes   sql.NullInt64
 	}{
+		{
+			name:            "競合譜面は他ソースの定数を反映せずノーツ数は補完する",
+			existing:        mysqlChart{Const: 14.5, IsConstUnknown: true},
+			exists:          true,
+			chart:           workspaceChart{Const: 14.8, PreserveConstant: true, Notes: sql.NullInt64{Valid: true, Int64: 500}},
+			expectedAction:  songbatch.ChartUpdate,
+			expectedConst:   14.5,
+			expectedUnknown: true,
+			expectedNotes:   sql.NullInt64{Valid: true, Int64: 500},
+		},
 		// 挿入ケース
 		{
 			name:            "Insert Standard",

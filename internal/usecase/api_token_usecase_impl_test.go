@@ -22,16 +22,16 @@ func (apiTokenPassthroughTransactionManager) Transactional(ctx context.Context, 
 }
 
 type stubAPITokenRepository struct {
-	tokens         map[uint64]*entity.APIToken
-	nextID         uint64
-	saveErr        error
-	listErr        error
-	findErr        error
-	countOverride  *int
-	deleteErr      error
-	saveCalls      int
-	forUpdateCalls int
-	lockedToken    *entity.APIToken
+	tokens        map[uint64]*entity.APIToken
+	nextID        uint64
+	saveErr       error
+	listErr       error
+	findErr       error
+	countOverride *int
+	deleteErr     error
+	saveCalls     int
+	usageCalls    int
+	usageErr      error
 }
 
 func newStubAPITokenRepository() *stubAPITokenRepository {
@@ -77,7 +77,6 @@ func (s *stubAPITokenRepository) FindByDisplayIDAndUserID(_ context.Context, _ r
 }
 
 func (s *stubAPITokenRepository) FindByDisplayIDAndUserIDForUpdate(ctx context.Context, exec repository.Executor, displayID displayid.DisplayID, userID int) (*entity.APIToken, error) {
-	s.forUpdateCalls++
 	return s.FindByDisplayIDAndUserID(ctx, exec, displayID, userID)
 }
 
@@ -101,13 +100,25 @@ func (s *stubAPITokenRepository) FindByHashedToken(_ context.Context, _ reposito
 	}
 	return nil, repository.ErrAPITokenNotFound
 }
-
-func (s *stubAPITokenRepository) FindByHashedTokenForUpdate(ctx context.Context, exec repository.Executor, hashedToken string) (*entity.APIToken, error) {
-	s.forUpdateCalls++
-	if s.lockedToken != nil && s.lockedToken.HashedToken == hashedToken {
-		return cloneAPITokenForTest(s.lockedToken), nil
+func (s *stubAPITokenRepository) FindByHashedTokenWithUser(ctx context.Context, exec repository.Executor, hashedToken string) (*repository.APITokenWithUser, error) {
+	token, err := s.FindByHashedToken(ctx, exec, hashedToken)
+	if err != nil {
+		return nil, err
 	}
-	return s.FindByHashedToken(ctx, exec, hashedToken)
+	return &repository.APITokenWithUser{Token: token, User: &entity.User{ID: token.UserID}}, nil
+}
+
+func (s *stubAPITokenRepository) RecordUsageIfOlder(_ context.Context, _ repository.Executor, tokenID uint64, _ int, usedAt, threshold time.Time) (bool, error) {
+	s.usageCalls++
+	if s.usageErr != nil {
+		return false, s.usageErr
+	}
+	token, ok := s.tokens[tokenID]
+	if !ok || (token.LastUsedAt != nil && token.LastUsedAt.After(threshold)) {
+		return false, nil
+	}
+	token.RecordUsage(usedAt)
+	return true, nil
 }
 
 func (s *stubAPITokenRepository) CountByUserID(_ context.Context, _ repository.Executor, userID int) (int, error) {
@@ -159,6 +170,9 @@ func (s *tokenStubUserRepository) FindByIDForUpdate(ctx context.Context, exec re
 
 func (s *tokenStubUserRepository) FindByUsername(context.Context, repository.Executor, string) (*entity.User, error) {
 	return nil, errors.New("not implemented")
+}
+func (s *tokenStubUserRepository) FindByUsernameForUpdate(ctx context.Context, exec repository.Executor, username string) (*entity.User, error) {
+	return s.FindByUsername(ctx, exec, username)
 }
 func (s *tokenStubUserRepository) FindAllWithPlayerForAdmin(context.Context, repository.Executor, int, int, repository.AdminUserFilter) ([]entity.UserWithPlayer, error) {
 	return nil, errors.New("not implemented")
@@ -399,8 +413,8 @@ func TestAPITokenUsecase_Validate_UpdatesLastUsedAtWithoutDerivingLegacyPrefix(t
 	assert.Nil(t, token.TokenPrefix)
 	require.NotNil(t, token.LastUsedAt)
 	assert.Equal(t, now, *token.LastUsedAt)
-	assert.Equal(t, 1, repo.saveCalls)
-	assert.Equal(t, 1, repo.forUpdateCalls)
+	assert.Equal(t, 0, repo.saveCalls)
+	assert.Equal(t, 1, repo.usageCalls)
 }
 
 func TestAPITokenUsecase_Validate_DoesNotUpdateRecentLastUsedAt(t *testing.T) {
@@ -415,26 +429,7 @@ func TestAPITokenUsecase_Validate_DoesNotUpdateRecentLastUsedAt(t *testing.T) {
 
 	require.NoError(t, err)
 	assert.Zero(t, repo.saveCalls)
-}
-
-func TestAPITokenUsecase_Validate_RechecksLastUsedAtAfterLock(t *testing.T) {
-	// Given: ロック待ち中に別リクエストが最終利用日時を更新した状態
-	now := time.Date(2026, 7, 22, 15, 0, 0, 0, time.UTC)
-	recentlyUsedAt := now.Add(-time.Minute)
-	repo := newStubAPITokenRepository()
-	repo.tokens[1] = newAPITokenForTest(t, 1, 10, "CLI", "plain-token", new("plain"), nil)
-	repo.lockedToken = newAPITokenForTest(t, 1, 10, "CLI", "plain-token", new("plain"), &recentlyUsedAt)
-	uc := newAPITokenUsecaseWithClock(nil, apiTokenPassthroughTransactionManager{}, repo, &tokenStubUserRepository{user: &entity.User{ID: 10}}, func() time.Time { return now })
-
-	// When
-	_, token, err := uc.Validate(context.Background(), "plain-token")
-
-	// Then
-	require.NoError(t, err)
-	require.NotNil(t, token.LastUsedAt)
-	assert.Equal(t, recentlyUsedAt, *token.LastUsedAt)
-	assert.Zero(t, repo.saveCalls)
-	assert.Equal(t, 1, repo.forUpdateCalls)
+	assert.Zero(t, repo.usageCalls)
 }
 
 func TestAPITokenUsecase_Validate_InvalidCases(t *testing.T) {
@@ -448,6 +443,7 @@ func TestAPITokenUsecase_Validate_InvalidCases(t *testing.T) {
 		{name: "トークン不明", raw: "unknown", repo: newStubAPITokenRepository(), users: &tokenStubUserRepository{}},
 		{name: "ユーザー不明", raw: "valid", repo: func() *stubAPITokenRepository {
 			repo := newStubAPITokenRepository()
+			repo.findErr = repository.ErrAPITokenNotFound
 			repo.tokens[1] = newAPITokenForTest(t, 1, 10, "CLI", "valid", new("valid"), nil)
 			return repo
 		}(), users: &tokenStubUserRepository{}},
@@ -563,4 +559,41 @@ func cloneAPITokenForTest(token *entity.APIToken) *entity.APIToken {
 // apiTokenDisplayIDForTest はテスト用に数値IDから決定的な表示用IDを作ります。
 func apiTokenDisplayIDForTest(id uint64) string {
 	return fmt.Sprintf("%016x", id)
+}
+
+func TestAPITokenUsecase_Validate_UsageUpdateFailureDoesNotRejectRequestAndRetries(t *testing.T) {
+	// Given: 利用日時の補助更新だけが失敗する状態
+	now := time.Date(2026, 7, 22, 15, 0, 0, 0, time.UTC)
+	repo := newStubAPITokenRepository()
+	token := newAPITokenForTest(t, 1, 10, "CLI", "plain-token", new("plain"), nil)
+	repo.tokens[token.ID] = token
+	repo.usageErr = errors.New("database unavailable")
+	uc := newAPITokenUsecaseWithClock(nil, apiTokenPassthroughTransactionManager{}, repo, &tokenStubUserRepository{}, func() time.Time { return now })
+
+	// When
+	user, _, err := uc.Validate(context.Background(), "plain-token")
+	secondUser, _, secondErr := uc.Validate(context.Background(), "plain-token")
+
+	// Then: 認証は継続し、失敗した更新の in-flight 状態は次の試行を妨げない。
+	require.NoError(t, err)
+	require.NoError(t, secondErr)
+	assert.Equal(t, 10, user.ID)
+	assert.Equal(t, 10, secondUser.ID)
+	assert.Equal(t, 2, repo.usageCalls)
+}
+
+func TestAPITokenUsecase_UsageUpdateSuppressesSameTokenWithoutWaiting(t *testing.T) {
+	// Given
+	uc := newAPITokenUsecaseWithClock(nil, apiTokenPassthroughTransactionManager{}, newStubAPITokenRepository(), &tokenStubUserRepository{}, time.Now)
+	require.True(t, uc.(*apiTokenUsecase).startUsageUpdate(1))
+
+	// When: 同一トークンの更新中に別リクエストが到着する。
+	started := make(chan bool, 1)
+	go func() { started <- uc.(*apiTokenUsecase).startUsageUpdate(1) }()
+
+	// Then: 待機せず抑制し、in-flight を解放すれば再試行できる。
+	assert.False(t, <-started)
+	uc.(*apiTokenUsecase).finishUsageUpdate(1)
+	assert.True(t, uc.(*apiTokenUsecase).startUsageUpdate(1))
+	uc.(*apiTokenUsecase).finishUsageUpdate(1)
 }

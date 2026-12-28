@@ -45,7 +45,16 @@ type SyncOptions struct {
 
 // SongChartWorkspace は songs/charts を扱う SQLite ワークスペースを表します。
 type SongChartWorkspace struct {
-	db *sqlx.DB
+	db                      *sqlx.DB
+	preservedChartConstants map[[2]int]struct{}
+}
+
+// PreserveChartConstant は競合した定数が他の取り込み元の値で上書きされないよう、同期時に既存値を採用させます。
+func (w *SongChartWorkspace) PreserveChartConstant(songID, difficultyID int) {
+	if w.preservedChartConstants == nil {
+		w.preservedChartConstants = make(map[[2]int]struct{})
+	}
+	w.preservedChartConstants[[2]int{songID, difficultyID}] = struct{}{}
 }
 
 // NewSongChartWorkspace は SQLite ワークスペースを構築します。
@@ -255,6 +264,7 @@ func (w *SongChartWorkspace) SyncToMySQL(ctx context.Context, mysql apirepo.Exec
 
 		key := chartKey(mysqlSongID, chart.DifficultyID)
 		existing, exists := mysqlCharts[key]
+		_, chart.PreserveConstant = w.preservedChartConstants[[2]int{chart.SongID, chart.DifficultyID}]
 
 		finalConst, finalUnknown, finalNotes, finalNotesDesigner, action := resolveChartUpdate(existing, exists, chart, opts)
 
@@ -353,13 +363,14 @@ type workspaceSong struct {
 }
 
 type workspaceChart struct {
-	ID             int            `db:"id"`
-	SongID         int            `db:"song_id"`
-	DifficultyID   int            `db:"difficulty_id"`
-	Const          float64        `db:"const"`
-	IsConstUnknown bool           `db:"is_const_unknown"`
-	Notes          sql.NullInt64  `db:"notes"`
-	NotesDesigner  sql.NullString `db:"notes_designer"`
+	ID               int            `db:"id"`
+	SongID           int            `db:"song_id"`
+	DifficultyID     int            `db:"difficulty_id"`
+	Const            float64        `db:"const"`
+	IsConstUnknown   bool           `db:"is_const_unknown"`
+	Notes            sql.NullInt64  `db:"notes"`
+	NotesDesigner    sql.NullString `db:"notes_designer"`
+	PreserveConstant bool
 }
 
 type workspaceWorldsendChart struct {
@@ -798,6 +809,11 @@ func resolveChartUpdate(existing mysqlChart, exists bool, chart workspaceChart, 
 	}
 	if exists {
 		input.Existing = new(chartUpdateValues(existing.Const, existing.IsConstUnknown, existing.Notes, existing.NotesDesigner))
+		if chart.PreserveConstant {
+			input.Incoming.Const = existing.Const
+			input.Incoming.IsConstUnknown = existing.IsConstUnknown
+			input.MajorUpdate = false
+		}
 	}
 	result := songbatch.ResolveChartUpdate(input)
 	var notes sql.NullInt64

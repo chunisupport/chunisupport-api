@@ -1,21 +1,17 @@
 package valueobject
 
-import (
-	"crypto/rand"
-	"encoding/hex"
-	"fmt"
-)
+import "github.com/chunisupport/chunisupport-api/internal/domain/vo/displayid"
 
 // DisplayID はマスタデータの表示用IDを表す値オブジェクト
 type DisplayID string
 
 // NewDisplayID はランダムな16文字の16進数IDを生成します。
 func NewDisplayID() (DisplayID, error) {
-	b := make([]byte, 8)
-	if _, err := rand.Read(b); err != nil {
-		return "", fmt.Errorf("failed to generate display ID: %w", err)
+	generated, err := displayid.Generate()
+	if err != nil {
+		return "", err
 	}
-	return DisplayID(hex.EncodeToString(b)), nil
+	return DisplayID(generated.String()), nil
 }
 
 // String はDisplayIDを文字列として返します

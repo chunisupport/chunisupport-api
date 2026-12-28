@@ -12,6 +12,7 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	domainmasterdata "github.com/chunisupport/chunisupport-api/internal/domain/masterdata"
 	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
+	"github.com/chunisupport/chunisupport-api/internal/domain/vo/displayid"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/levelstar"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/notes"
 	"github.com/chunisupport/chunisupport-api/internal/info"
@@ -355,7 +356,7 @@ func (s *worldsendUsecase) CreateWorldsendSong(ctx context.Context, input *Creat
 	}
 	genreID := genreItem.ID
 
-	displayID, err := generateDisplayID()
+	displayID, err := displayid.Generate()
 	if err != nil {
 		return nil, err
 	}
@@ -364,7 +365,7 @@ func (s *worldsendUsecase) CreateWorldsendSong(ctx context.Context, input *Creat
 	if err := song.SetOfficialIdx(input.OfficialIdx); err != nil {
 		return nil, fmt.Errorf("%w: %w", ErrInvalidSongInput, err)
 	}
-	song.DisplayID = displayID
+	song.DisplayID = displayID.String()
 	song.Title = input.Title
 	song.WikiPageTitle = input.WikiPageTitle
 	song.Reading = input.Reading

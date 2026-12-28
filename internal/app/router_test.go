@@ -271,7 +271,6 @@ func TestCORSAllowOrigins_認証情報付きのワイルドカード専用ホス
 		})
 	}
 }
-
 func TestCORSAllowMethods_PATCHを許可する(t *testing.T) {
 	// Given
 	cfg := config.Config{AppHMACSecret: testAppHMACSecret, CORS: config.CORS{AllowOrigins: []string{"https://chunisupport.example.com"}}}

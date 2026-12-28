@@ -2,8 +2,6 @@ package usecase
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"slices"
@@ -13,7 +11,9 @@ import (
 	domainmasterdata "github.com/chunisupport/chunisupport-api/internal/domain/masterdata"
 	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/chunisupport/chunisupport-api/internal/domain/service"
+	"github.com/chunisupport/chunisupport-api/internal/domain/songcatalog"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/chartconstant"
+	"github.com/chunisupport/chunisupport-api/internal/domain/vo/displayid"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/notes"
 	"github.com/chunisupport/chunisupport-api/internal/info"
 )
@@ -25,7 +25,7 @@ type songUsecaseImpl struct {
 	tm              TransactionManager
 	defaultExecutor repository.Executor
 	favoriteRepo    repository.PlayerFavoriteSongRepository
-	lockedRepo      repository.PlayerLockedSongRepository
+	lockedRepo      repository.SongLockedRegistrationRepository
 	songCatalog     repository.SongCatalogProvider
 }
 
@@ -52,7 +52,7 @@ func NewSongUsecaseWithCascadeDelete(
 	tm TransactionManager,
 	defaultExecutor repository.Executor,
 	favoriteRepo repository.PlayerFavoriteSongRepository,
-	lockedRepo repository.PlayerLockedSongRepository,
+	lockedRepo repository.SongLockedRegistrationRepository,
 	songCatalog repository.SongCatalogProvider,
 ) SongUsecase {
 	return &songUsecaseImpl{
@@ -84,6 +84,14 @@ func (s *songUsecaseImpl) GetAllSongsExcludingWorldsend(ctx context.Context, inc
 	}
 
 	return s.songRepo.FindAllExcludingWorldsend(ctx, s.defaultExecutor, includeDeleted)
+}
+
+// GetSongCatalog は公開一覧の変換結果を同じ世代の間で再利用するために公開します。
+func (s *songUsecaseImpl) GetSongCatalog(ctx context.Context) (*songcatalog.Catalog, error) {
+	if s.songCatalog == nil {
+		return nil, nil
+	}
+	return s.songCatalog.Snapshot(ctx)
 }
 
 // GetSongByDisplayID は指定されたDisplayIDの楽曲を取得します。
@@ -124,31 +132,47 @@ func (s *songUsecaseImpl) GetSongsUpdatedAt(ctx context.Context) (*SongsUpdatedA
 
 // DeleteSong は指定されたDisplayIDの楽曲を論理削除します。
 func (s *songUsecaseImpl) DeleteSong(ctx context.Context, displayID string) error {
-	if err := s.tm.Transactional(ctx, func(tx repository.Executor) error {
-		song, err := s.songRepo.FindByDisplayIDForChange(ctx, tx, displayID)
-		if err != nil {
-			return err
+	var err error
+	for range info.SongDeletionMaxAttempts {
+		err = s.tm.Transactional(ctx, func(tx repository.Executor) error {
+			return s.deleteSong(ctx, tx, displayID)
+		})
+		if !errors.Is(err, repository.ErrSongDeletionPlayersChanged) {
+			break
 		}
-
-		song.Delete()
-		if err := s.songRepo.Save(ctx, tx, song); err != nil {
-			return err
-		}
-		if s.favoriteRepo != nil {
-			if err := s.favoriteRepo.DeleteBySongID(ctx, tx, song.ID); err != nil {
-				return err
-			}
-		}
-		if s.lockedRepo != nil {
-			if err := s.lockedRepo.DeleteBySongID(ctx, tx, song.ID); err != nil {
-				return err
-			}
-		}
-		return nil
-	}); err != nil {
+	}
+	if err != nil {
 		return err
 	}
 	s.afterSongDataSaved(ctx)
+	return nil
+}
+
+func (s *songUsecaseImpl) deleteSong(ctx context.Context, tx repository.Executor, displayID string) error {
+	var playerIDs []int
+	if s.lockedRepo != nil {
+		var err error
+		playerIDs, err = s.lockedRepo.LockPlayersForSongDeletion(ctx, tx, displayID)
+		if err != nil {
+			return err
+		}
+	}
+	song, err := s.songRepo.FindByDisplayIDForChange(ctx, tx, displayID)
+	if err != nil {
+		return err
+	}
+	song.Delete()
+	if err := s.songRepo.Save(ctx, tx, song); err != nil {
+		return err
+	}
+	if s.favoriteRepo != nil {
+		if err := s.favoriteRepo.DeleteBySongID(ctx, tx, song.ID); err != nil {
+			return err
+		}
+	}
+	if s.lockedRepo != nil {
+		return s.lockedRepo.DeleteBySongID(ctx, tx, song.ID, playerIDs)
+	}
 	return nil
 }
 
@@ -418,16 +442,6 @@ func (s *songUsecaseImpl) convertRequestsToUpdates(requests []*UpdateSongInput, 
 	return result, nil
 }
 
-// generateDisplayID は crypto/rand で 8 バイトの乱数を生成し、16 文字の小文字 16 進文字列を返します。
-func generateDisplayID() (string, error) {
-	b := make([]byte, 8)
-	if _, err := rand.Read(b); err != nil {
-		return "", fmt.Errorf("failed to generate display_id: %w", err)
-	}
-
-	return hex.EncodeToString(b), nil
-}
-
 // CreateSong は新規楽曲を追加します。
 // display_id はサーバー側で生成します。
 func (s *songUsecaseImpl) CreateSong(ctx context.Context, input *CreateSongInput) (*entity.Song, error) {
@@ -490,12 +504,12 @@ func (s *songUsecaseImpl) CreateSong(ctx context.Context, input *CreateSongInput
 		})
 	}
 
-	displayID, err := generateDisplayID()
+	displayID, err := displayid.Generate()
 	if err != nil {
 		return nil, err
 	}
 
-	song.DisplayID = displayID
+	song.DisplayID = displayID.String()
 	song.Title = input.Title
 	song.WikiPageTitle = input.WikiPageTitle
 	song.Reading = input.Reading

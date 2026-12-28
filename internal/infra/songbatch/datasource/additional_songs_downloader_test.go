@@ -223,3 +223,48 @@ func TestParseCoursesSheetRejectsInvalidRows(t *testing.T) {
 		})
 	}
 }
+
+func TestExtractSheetName_UnquotesA1SheetNames(t *testing.T) {
+	tests := []struct {
+		name     string
+		rangeStr string
+		want     string
+	}{
+		{name: "通常のクォート", rangeStr: "'additional_songs'!A1:V10", want: "additional_songs"},
+		{name: "アポストロフィのエスケープ", rangeStr: "'Bob''s songs'!A1", want: "Bob's songs"},
+		{name: "クォートなし", rangeStr: "courses!A1:C10", want: "courses"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			assert.Equal(t, tt.want, extractSheetName(tt.rangeStr))
+		})
+	}
+}
+
+func TestParseSheetData_QuotedRangesAndMissingSheets(t *testing.T) {
+	d := &AdditionalSongsDownloader{}
+	var data batchGetResponse
+	require.NoError(t, json.Unmarshal([]byte(`{"valueRanges":[
+		{"range":"'additional_songs'!A1:V1","values":[["header"]]},
+		{"range":"'additional_charts'!A1:E1","values":[["header"]]},
+		{"range":"'additional_songs_charts_we'!A1:I1","values":[["header"]]},
+		{"range":"'courses'!A1:C1","values":[["header"]]}
+	]}`), &data))
+
+	got, err := d.parseSheetData(&data)
+	require.NoError(t, err)
+	assert.Empty(t, got.Songs)
+	assert.Empty(t, got.Charts)
+	assert.Empty(t, got.WECharts)
+	assert.Empty(t, got.Courses)
+
+	missing := data
+	missing.ValueRanges = missing.ValueRanges[:len(missing.ValueRanges)-1]
+	_, err = d.parseSheetData(&missing)
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), `required sheet "courses" is missing`)
+}
+
+func TestExtractSheetName_UsesLastDelimiter(t *testing.T) {
+	assert.Equal(t, "Sheet!Name", extractSheetName("'Sheet!Name'!A1"))
+}

@@ -34,7 +34,7 @@ func RestoreChartConstantResearchSetting(id int, enabled bool, updatedByUserID *
 	return &ChartConstantResearchSetting{
 		ID:              id,
 		Enabled:         enabled,
-		UpdatedByUserID: cloneIntPointer(updatedByUserID),
+		UpdatedByUserID: clonePointer(updatedByUserID),
 		UpdatedAt:       updatedAt,
 	}, nil
 }

@@ -75,11 +75,11 @@ func (u *appAnnouncementUsecase) ListAll(ctx context.Context) ([]*entity.AppAnno
 
 // Create はIDを乱数で採番し、revision 1 のお知らせを追加します。
 func (u *appAnnouncementUsecase) Create(ctx context.Context, input AppAnnouncementInput) (*entity.AppAnnouncement, error) {
-	id, err := generateDisplayID()
+	displayID, err := displayid.Generate()
 	if err != nil {
 		return nil, err
 	}
-	announcement, err := restoreAppAnnouncementInput(id, input, 1, false)
+	announcement, err := restoreAppAnnouncementInput(displayID.String(), input, 1, false)
 	if err != nil {
 		return nil, err
 	}

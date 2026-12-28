@@ -7,6 +7,8 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"errors"
+	"log/slog"
+	"sync"
 	"time"
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
@@ -30,11 +32,13 @@ var (
 
 // apiTokenUsecase は APITokenUsecase の実装です。
 type apiTokenUsecase struct {
-	db        repository.Executor
-	tm        TransactionManager
-	tokenRepo repository.APITokenRepository
-	userRepo  repository.UserRepository
-	now       func() time.Time
+	db            repository.Executor
+	tm            TransactionManager
+	tokenRepo     repository.APITokenRepository
+	userRepo      repository.UserRepository
+	now           func() time.Time
+	usageMu       sync.Mutex
+	usageInFlight map[uint64]struct{}
 }
 
 // NewAPITokenUsecase はAPITokenUsecaseを生成します。
@@ -44,11 +48,12 @@ func NewAPITokenUsecase(db repository.Executor, tm TransactionManager, tokenRepo
 
 func newAPITokenUsecaseWithClock(db repository.Executor, tm TransactionManager, tokenRepo repository.APITokenRepository, userRepo repository.UserRepository, now func() time.Time) APITokenUsecase {
 	return &apiTokenUsecase{
-		db:        db,
-		tm:        tm,
-		tokenRepo: tokenRepo,
-		userRepo:  userRepo,
-		now:       now,
+		db:            db,
+		tm:            tm,
+		tokenRepo:     tokenRepo,
+		userRepo:      userRepo,
+		now:           now,
+		usageInFlight: make(map[uint64]struct{}),
 	}
 }
 
@@ -67,11 +72,7 @@ func (u *apiTokenUsecase) Generate(ctx context.Context, userID int, name string,
 	if err != nil {
 		return nil, err
 	}
-	rawDisplayID, err := generateDisplayID()
-	if err != nil {
-		return nil, err
-	}
-	displayID, err := displayid.NewDisplayID(rawDisplayID)
+	displayID, err := displayid.Generate()
 	if err != nil {
 		return nil, err
 	}
@@ -171,43 +172,24 @@ func (u *apiTokenUsecase) Validate(ctx context.Context, rawToken string) (*entit
 	}
 
 	hashedToken := hashToken(rawToken)
-	token, err := u.tokenRepo.FindByHashedToken(ctx, u.db, hashedToken)
+	validated, err := u.tokenRepo.FindByHashedTokenWithUser(ctx, u.db, hashedToken)
 	if err != nil {
 		if errors.Is(err, repository.ErrAPITokenNotFound) {
 			return nil, nil, ErrInvalidAPIToken
 		}
 		return nil, nil, err
 	}
-
-	user, err := u.userRepo.FindByID(ctx, u.db, token.UserID)
-	if err != nil {
-		if errors.Is(err, repository.ErrUserNotFound) {
-			return nil, nil, ErrInvalidAPIToken
-		}
-		return nil, nil, err
-	}
+	token, user := validated.Token, validated.User
 
 	now := u.now().UTC()
-	if token.ShouldRecordUsage(now, info.APITokenLastUsedUpdateInterval) {
-		err := u.tm.Transactional(ctx, func(tx repository.Executor) error {
-			lockedToken, err := u.tokenRepo.FindByHashedTokenForUpdate(ctx, tx, hashedToken)
-			if errors.Is(err, repository.ErrAPITokenNotFound) {
-				return ErrInvalidAPIToken
-			}
-			if err != nil {
-				return err
-			}
-			if lockedToken.ShouldRecordUsage(now, info.APITokenLastUsedUpdateInterval) {
-				lockedToken.RecordUsage(now)
-				if err := u.tokenRepo.Save(ctx, tx, lockedToken); err != nil {
-					return err
-				}
-			}
-			token = lockedToken
-			return nil
-		})
+	if token.ShouldRecordUsage(now, info.APITokenLastUsedUpdateInterval) && u.startUsageUpdate(token.ID) {
+		defer u.finishUsageUpdate(token.ID)
+		updated, err := u.tokenRepo.RecordUsageIfOlder(ctx, u.db, token.ID, token.UserID, now, now.Add(-info.APITokenLastUsedUpdateInterval))
 		if err != nil {
-			return nil, nil, err
+			// 利用日時は監査用の補助情報であり、認証成功をDB更新失敗で拒否しない。
+			slog.WarnContext(ctx, "failed to update API token last used at", "token_id", token.ID, "user_id", token.UserID, "error", err)
+		} else if updated {
+			token.RecordUsage(now)
 		}
 	}
 
@@ -259,4 +241,23 @@ func toAPITokenOutput(token *entity.APIToken) *APITokenOutput {
 func hashToken(raw string) string {
 	sum := sha256.Sum256([]byte(raw))
 	return hex.EncodeToString(sum[:])
+}
+
+func (u *apiTokenUsecase) startUsageUpdate(tokenID uint64) bool {
+	u.usageMu.Lock()
+	defer u.usageMu.Unlock()
+	if u.usageInFlight == nil {
+		u.usageInFlight = make(map[uint64]struct{})
+	}
+	if _, ok := u.usageInFlight[tokenID]; ok {
+		return false
+	}
+	u.usageInFlight[tokenID] = struct{}{}
+	return true
+}
+
+func (u *apiTokenUsecase) finishUsageUpdate(tokenID uint64) {
+	u.usageMu.Lock()
+	defer u.usageMu.Unlock()
+	delete(u.usageInFlight, tokenID)
 }

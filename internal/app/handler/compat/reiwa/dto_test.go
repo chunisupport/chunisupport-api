@@ -10,6 +10,7 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/chartconstant"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/notes"
 	"github.com/chunisupport/chunisupport-api/internal/infra/masterdata"
+	"github.com/chunisupport/chunisupport-api/internal/utils"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -54,8 +55,8 @@ func TestDifficultyIDToDiff(t *testing.T) {
 }
 
 func TestBoolToInt(t *testing.T) {
-	assert.Equal(t, 0, boolToInt(false))
-	assert.Equal(t, 1, boolToInt(true))
+	assert.Equal(t, 0, utils.BoolToInt(false))
+	assert.Equal(t, 1, utils.BoolToInt(true))
 }
 
 func TestToChunithmRecordOriginalResponse_Basic(t *testing.T) {
@@ -324,7 +325,7 @@ func TestResolveVersionName_TrimCHUNITHMPrefix(t *testing.T) {
 			releasedAt := tt.releasedAt
 
 			// When
-			result := resolveVersionName(&releasedAt, cache)
+			result := resolveVersionName(&releasedAt, cache.PublicVersionsByID())
 
 			// Then
 			assert.Equal(t, tt.expected, result)
@@ -392,7 +393,7 @@ func TestResolveVersionName_EmptyForOriginal(t *testing.T) {
 
 	// "CHUNITHM" のプリフィックスを取り除くと空文字
 	songTime := time.Date(2015, 8, 1, 0, 0, 0, 0, time.UTC)
-	result := resolveVersionName(&songTime, cache)
+	result := resolveVersionName(&songTime, cache.PublicVersionsByID())
 	assert.Equal(t, "", result)
 }
 

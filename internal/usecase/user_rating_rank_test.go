@@ -16,30 +16,34 @@ type ratingRankPlayerRepoStub struct {
 	playerID int
 }
 
-func (s *ratingRankPlayerRepoStub) FindProfileRanks(_ context.Context, _ repository.Executor, playerID int) (repository.PlayerProfileRanks, error) {
+func (s *ratingRankPlayerRepoStub) FindProfileRanks(_ context.Context, _ repository.Executor, playerID int, _ bool) (repository.PlayerProfileRanks, error) {
 	s.playerID = playerID
 	return repository.PlayerProfileRanks{RatingRank: new(123), OverpowerRank: new(456), TotalUsers: new(8060)}, nil
 }
 
 func TestUserUsecase_GetUserRatingRank(t *testing.T) {
 	for _, tt := range []struct {
-		name      string
-		private   bool
-		playerID  *int
-		requester *entity.User
-		wantRank  *int
-		wantErr   error
+		name       string
+		private    bool
+		suspicious bool
+		playerID   *int
+		requester  *entity.User
+		wantRank   *int
+		wantErr    error
 	}{
 		{name: "公開プロフィールは未認証でも取得できる", playerID: new(42), wantRank: new(123)},
 		{name: "非公開プロフィールは未認証では取得できない", private: true, playerID: new(42), wantErr: ErrUserPrivate},
 		{name: "非公開プロフィールは本人が取得できる", private: true, playerID: new(42), requester: &entity.User{ID: 1}, wantRank: new(123)},
 		{name: "非公開プロフィールは承認済みフレンドが取得できる", private: true, playerID: new(42), requester: &entity.User{ID: 2}, wantRank: new(123)},
 		{name: "非公開プロフィールはフレンド以外が取得できない", private: true, playerID: new(42), requester: &entity.User{ID: 3}, wantErr: ErrUserPrivate},
+		{name: "不審フラグ付きの公開プロフィールは第三者に順位を返さない", suspicious: true, playerID: new(42), requester: &entity.User{ID: 2}},
+		{name: "不審フラグ付きのプロフィールは本人に参考順位を返す", suspicious: true, playerID: new(42), requester: &entity.User{ID: 1}, wantRank: new(123)},
 		{name: "プレイヤー未連携なら順位を取得しない"},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			user := testUser(t, 1, "target")
 			user.IsPrivate = tt.private
+			user.IsSuspicious = tt.suspicious
 			user.PlayerID = tt.playerID
 			players := &ratingRankPlayerRepoStub{}
 			service := &userUsecase{

@@ -4,8 +4,13 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"sync/atomic"
 	"testing"
 
+	"github.com/chunisupport/chunisupport-api/internal/config"
 	"github.com/minio/minio-go/v7"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -98,4 +103,29 @@ func TestWriterPutJSON_PutObject失敗を原因保持して伝播する(t *testi
 			assert.Contains(t, err.Error(), "v1/songs.json")
 		})
 	}
+}
+
+func TestWriterPutJSON_一時的なサーバーエラーのあと同じ内容を再送する(t *testing.T) {
+	const body = `{"songs":[]}`
+	var attempts atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		data, err := io.ReadAll(r.Body)
+		assert.NoError(t, err)
+		assert.Equal(t, http.MethodPut, r.Method)
+		assert.Equal(t, "/song-snapshots/v1/songs.json", r.URL.Path)
+		assert.Equal(t, body, string(data))
+		if attempts.Add(1) == 1 {
+			w.WriteHeader(522)
+			return
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	defer server.Close()
+
+	writer, err := NewWriter(config.ObjectStorageConfig{
+		Endpoint: strings.TrimPrefix(server.URL, "http://"), BucketName: "song-snapshots",
+	})
+	require.NoError(t, err)
+	require.NoError(t, writer.PutJSON(t.Context(), "v1/songs.json", []byte(body)))
+	assert.EqualValues(t, 2, attempts.Load())
 }

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"time"
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
@@ -18,6 +19,27 @@ const apiTokenColumns = "id, display_id, user_id, name, permission, public_only,
 
 type apiTokenRepository struct {
 	db *sqlx.DB
+}
+type apiTokenWithUserRow struct {
+	TokenID          uint64     `db:"token_id"`
+	TokenDisplayID   string     `db:"token_display_id"`
+	TokenUserID      int        `db:"token_user_id"`
+	TokenName        string     `db:"token_name"`
+	TokenPermission  string     `db:"token_permission"`
+	TokenPublicOnly  bool       `db:"token_public_only"`
+	TokenHashedToken string     `db:"token_hashed_token"`
+	TokenPrefix      *string    `db:"token_prefix"`
+	TokenLastUsedAt  *time.Time `db:"token_last_used_at"`
+	TokenCreatedAt   time.Time  `db:"token_created_at"`
+	UserID           int        `db:"user_id"`
+	Username         string     `db:"username"`
+	FirebaseUID      *string    `db:"firebase_uid"`
+	UserCreatedAt    time.Time  `db:"user_created_at"`
+	UserUpdatedAt    time.Time  `db:"user_updated_at"`
+	PlayerID         *int       `db:"player_id"`
+	AccountTypeID    int        `db:"account_type_id"`
+	IsSuspicious     bool       `db:"is_suspicious"`
+	IsPrivate        bool       `db:"is_private"`
 }
 
 // NewAPITokenRepository は新しいAPITokenRepositoryを生成します。
@@ -108,20 +130,8 @@ func (r *apiTokenRepository) findByDisplayIDAndUserID(ctx context.Context, exec 
 
 // FindByHashedToken はハッシュ値からAPIトークンを取得します。
 func (r *apiTokenRepository) FindByHashedToken(ctx context.Context, exec repository.Executor, hashedToken string) (*entity.APIToken, error) {
-	return r.findByHashedToken(ctx, exec, hashedToken, false)
-}
-
-// FindByHashedTokenForUpdate はハッシュ値から、更新用行ロック付きでAPIトークンを取得します。
-func (r *apiTokenRepository) FindByHashedTokenForUpdate(ctx context.Context, exec repository.Executor, hashedToken string) (*entity.APIToken, error) {
-	return r.findByHashedToken(ctx, exec, hashedToken, true)
-}
-
-func (r *apiTokenRepository) findByHashedToken(ctx context.Context, exec repository.Executor, hashedToken string, forUpdate bool) (*entity.APIToken, error) {
 	var row models.APITokenModel
 	query := `SELECT ` + apiTokenColumns + ` FROM api_tokens WHERE hashed_token = ?`
-	if forUpdate {
-		query += ` FOR UPDATE`
-	}
 	if err := exec.GetContext(ctx, &row, query, hashedToken); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, repository.ErrAPITokenNotFound
@@ -129,6 +139,65 @@ func (r *apiTokenRepository) findByHashedToken(ctx context.Context, exec reposit
 		return nil, err
 	}
 	return row.ToEntity()
+}
+
+// FindByHashedTokenWithUser はトークンと所有ユーザーを一度の読み取りで取得します。
+func (r *apiTokenRepository) FindByHashedTokenWithUser(ctx context.Context, exec repository.Executor, hashedToken string) (*repository.APITokenWithUser, error) {
+	var row apiTokenWithUserRow
+	err := exec.GetContext(ctx, &row, `
+SELECT
+	 t.id AS token_id, t.display_id AS token_display_id, t.user_id AS token_user_id,
+	 t.name AS token_name, t.permission AS token_permission, t.public_only AS token_public_only,
+	 t.hashed_token AS token_hashed_token, t.token_prefix AS token_prefix,
+	 t.last_used_at AS token_last_used_at, t.created_at AS token_created_at,
+	 u.id AS user_id, u.username, u.firebase_uid, u.created_at AS user_created_at,
+	 u.updated_at AS user_updated_at, u.player_id, u.account_type_id,
+	 u.is_suspicious, u.is_private
+FROM api_tokens t
+INNER JOIN users u ON u.id = t.user_id
+WHERE t.hashed_token = ?`, hashedToken)
+	if err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, repository.ErrAPITokenNotFound
+		}
+		return nil, err
+	}
+
+	token, err := (&models.APITokenModel{
+		ID: row.TokenID, DisplayID: row.TokenDisplayID, UserID: row.TokenUserID,
+		Name: row.TokenName, Permission: row.TokenPermission, PublicOnly: row.TokenPublicOnly,
+		HashedToken: row.TokenHashedToken, TokenPrefix: row.TokenPrefix,
+		LastUsedAt: row.TokenLastUsedAt, CreatedAt: row.TokenCreatedAt,
+	}).ToEntity()
+	if err != nil {
+		return nil, err
+	}
+	user, err := (&models.UserModel{
+		ID: row.UserID, Username: row.Username, FirebaseUID: row.FirebaseUID,
+		CreatedAt: row.UserCreatedAt, UpdatedAt: row.UserUpdatedAt, PlayerID: row.PlayerID,
+		AccountTypeID: row.AccountTypeID, IsSuspicious: row.IsSuspicious, IsPrivate: row.IsPrivate,
+	}).ToEntity()
+	if err != nil {
+		return nil, err
+	}
+	return &repository.APITokenWithUser{Token: token, User: user}, nil
+}
+
+// RecordUsageIfOlder は最終利用日時が閾値以前の場合だけ更新します。
+func (r *apiTokenRepository) RecordUsageIfOlder(ctx context.Context, exec repository.Executor, tokenID uint64, userID int, usedAt, threshold time.Time) (bool, error) {
+	result, err := exec.ExecContext(ctx, `
+UPDATE api_tokens
+SET last_used_at = ?
+WHERE id = ? AND user_id = ? AND (last_used_at IS NULL OR last_used_at <= ?)
+`, usedAt, tokenID, userID, threshold)
+	if err != nil {
+		return false, err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return false, err
+	}
+	return affected > 0, nil
 }
 
 // CountByUserID はユーザーが所有するAPIトークン数を返します。

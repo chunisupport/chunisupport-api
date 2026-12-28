@@ -5,6 +5,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/chunisupport/chunisupport-api/internal/info"
@@ -138,3 +139,43 @@ func TestGoogleSheetsClient_別オリジンへのリダイレクトでAPIキー�
 		})
 	}
 }
+
+func TestGoogleSheetsClient_エラー本文の読み捨てを制限する(t *testing.T) {
+	body := &googleSheetsCountingBody{reader: strings.NewReader(strings.Repeat("x", info.SongBatchDatasourceResponseMaxBytes*2))}
+	client := googleSheetsClient{
+		httpClient: &http.Client{Transport: googleSheetsRoundTripFunc(func(r *http.Request) (*http.Response, error) {
+			return &http.Response{
+				StatusCode: http.StatusInternalServerError,
+				Status:     "500 Internal Server Error",
+				Header:     make(http.Header),
+				Body:       body,
+				Request:    r,
+			}, nil
+		})},
+		baseURL: "https://sheets.googleapis.com",
+		sheetID: "sheet-id",
+		apiKey:  testGoogleSheetsAPIKey,
+	}
+
+	_, err := client.sheetNames(context.Background())
+
+	require.Error(t, err)
+	assert.LessOrEqual(t, body.read, int64(info.SongBatchDatasourceResponseMaxBytes))
+}
+
+type googleSheetsRoundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f googleSheetsRoundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+type googleSheetsCountingBody struct {
+	reader *strings.Reader
+	read   int64
+}
+
+func (b *googleSheetsCountingBody) Read(p []byte) (int, error) {
+	n, err := b.reader.Read(p)
+	b.read += int64(n)
+	return n, err
+}
+
+func (b *googleSheetsCountingBody) Close() error { return nil }

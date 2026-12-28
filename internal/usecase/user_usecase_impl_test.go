@@ -60,6 +60,9 @@ func (s *stubUserRepository) FindByUsername(ctx context.Context, exec repository
 	}
 	return s.user, nil
 }
+func (s *stubUserRepository) FindByUsernameForUpdate(ctx context.Context, exec repository.Executor, username string) (*entity.User, error) {
+	return s.FindByUsername(ctx, exec, username)
+}
 
 func (s *stubUserRepository) FindAllWithPlayerForAdmin(ctx context.Context, exec repository.Executor, limit int, offset int, filter repository.AdminUserFilter) ([]entity.UserWithPlayer, error) {
 	s.adminListCalls++
@@ -257,10 +260,6 @@ func (s *stubPlayerLockedSongRepository) BulkCreate(ctx context.Context, exec re
 }
 
 func (s *stubPlayerLockedSongRepository) BulkDelete(ctx context.Context, exec repository.Executor, playerID int, songIDs []int, isUltimaFlags []bool) error {
-	return errors.New("not implemented")
-}
-
-func (s *stubPlayerLockedSongRepository) DeleteBySongID(ctx context.Context, exec repository.Executor, songID int) error {
 	return errors.New("not implemented")
 }
 

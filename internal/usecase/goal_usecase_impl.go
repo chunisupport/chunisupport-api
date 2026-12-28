@@ -79,7 +79,7 @@ func (u *goalUsecase) Create(ctx context.Context, userID int, input *GoalInput) 
 		}
 		goal := &entity.Goal{
 			UserID:                      userID,
-			GroupID:                     cloneUint32Pointer(input.GroupID),
+			GroupID:                     clonePointer(input.GroupID),
 			Title:                       validated.Title,
 			AchievementTypeID:           validated.AchievementTypeID,
 			AchievementParams:           validated.AchievementParams,
@@ -144,7 +144,7 @@ func (u *goalUsecase) Update(ctx context.Context, userID int, id uint32, input *
 			if err := u.goalRepo.SaveGoalArrangement(ctx, tx, arrangement); err != nil {
 				return err
 			}
-			g.GroupID = cloneUint32Pointer(input.GroupID)
+			g.GroupID = clonePointer(input.GroupID)
 			for _, arrangedGoal := range arrangement.Goals() {
 				if arrangedGoal.ID == g.ID {
 					g.SortOrder = arrangedGoal.SortOrder
@@ -248,7 +248,7 @@ func equalUint32Pointers(a, b *uint32) bool {
 	return a == nil && b == nil || a != nil && b != nil && *a == *b
 }
 
-func cloneUint32Pointer(value *uint32) *uint32 {
+func clonePointer[T any](value *T) *T {
 	if value == nil {
 		return nil
 	}
@@ -485,7 +485,7 @@ func (u *goalUsecase) toOutputs(ctx context.Context, goals []*entity.Goal) ([]*G
 		}
 		outs = append(outs, &GoalOutput{
 			ID:                          g.ID,
-			GroupID:                     cloneUint32Pointer(g.GroupID),
+			GroupID:                     clonePointer(g.GroupID),
 			Title:                       g.Title,
 			AchievementType:             typeCode,
 			AchievementParams:           g.AchievementParams,

@@ -105,8 +105,8 @@ func RestoreAPIToken(id uint64, displayID string, userID int, name string, hashe
 		Permission:  validatedPermission,
 		PublicOnly:  publicOnly,
 		HashedToken: hashedToken,
-		TokenPrefix: cloneStringPointer(tokenPrefix),
-		LastUsedAt:  cloneTimePointer(lastUsedAt),
+		TokenPrefix: clonePointer(tokenPrefix),
+		LastUsedAt:  clonePointer(lastUsedAt),
 		CreatedAt:   createdAt,
 	}, nil
 }
@@ -147,18 +147,4 @@ func isValidAPITokenHash(value string) bool {
 	}
 	_, err := hex.DecodeString(value)
 	return err == nil
-}
-
-func cloneStringPointer(value *string) *string {
-	if value == nil {
-		return nil
-	}
-	return new(*value)
-}
-
-func cloneTimePointer(value *time.Time) *time.Time {
-	if value == nil {
-		return nil
-	}
-	return new(*value)
 }

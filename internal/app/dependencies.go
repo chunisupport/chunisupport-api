@@ -245,7 +245,7 @@ func buildRouterDependencies(startupCtx, ctx context.Context, db *sqlx.DB, cfg c
 	loginUsecase := usecase.NewLoginUsecase(firebaseAuthUsecaseStrict, turnstileVerifier, masterCache, systemMaintenanceUsecase)
 	signupUsecase := usecase.NewSignupUsecase(tm, userRepo, firebaseTokenVerifier, turnstileVerifier, masterCache, usernamePolicy)
 	adminUserStatisticsUsecase := usecase.NewAdminUserStatisticsUsecase(adminUserStatisticsQuery)
-	userSuspiciousUsecase := usecase.NewUserSuspiciousUsecase(db, tm, userRepo)
+	userSuspiciousUsecase := usecase.NewUserSuspiciousUsecase(tm, userRepo)
 	xAccountUsecase := usecase.NewXAccountUsecase(db, infra.NewXAccountRepository(), firebaseProviderFinder, xapi.NewUserClient(cfg.XAPI.ConsumerKey, cfg.XAPI.ConsumerSecret))
 	// 無効な環境では Moderation クライアントを作らない。キー未設定でも起動でき、APIも呼ばれない。
 	var userProfileCommentHandler *api_internal.UserProfileCommentHandler

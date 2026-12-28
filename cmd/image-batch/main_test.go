@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/pem"
 	"errors"
+	"flag"
 	"fmt"
 	"image"
 	"image/jpeg"
@@ -22,6 +23,7 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/config"
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	"github.com/chunisupport/chunisupport-api/internal/info"
+	"github.com/joho/godotenv"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -284,6 +286,26 @@ func TestFetchJacketStopsRetryOnCanceledContext(t *testing.T) {
 	assert.Equal(t, int32(1), calls.Load())
 }
 
+// runWithImageConfig はテストがDB設定なしでR2処理へ依存性を注入するための経路です。
+func runWithImageConfig(ctx context.Context, args []string, loadSongs songLoader, acquireLock batchLocker) int {
+	opts, err := parseRunOptions(args)
+	if err != nil {
+		if errors.Is(err, flag.ErrHelp) {
+			return 0
+		}
+		fmt.Println("Error parsing flags:", err)
+		return 1
+	}
+
+	_ = godotenv.Load()
+	cfg, err := config.LoadImageBatchConfigFromEnv(!opts.backfillCacheControl)
+	if err != nil {
+		fmt.Println("Error loading config:", err)
+		return 1
+	}
+	return runWithOptions(ctx, opts, cfg, loadSongs, acquireLock)
+}
+
 func TestRunWithContextSkipsWhenBatchLockNotAcquired(t *testing.T) {
 	// Given
 	t.Setenv(info.ImageBatchEnvImageBaseURL, "https://example.test/images/")
@@ -296,7 +318,7 @@ func TestRunWithContextSkipsWhenBatchLockNotAcquired(t *testing.T) {
 	lockCalled := false
 
 	// When
-	code := run(context.Background(), nil, func(context.Context) ([]SongImage, error) {
+	code := runWithImageConfig(context.Background(), nil, func(context.Context) ([]SongImage, error) {
 		songLoadCalled = true
 		return nil, nil
 	}, func(context.Context) (func(), bool, error) {
@@ -321,7 +343,7 @@ func TestRunWithContextFailsWhenBatchLockErrors(t *testing.T) {
 	songLoadCalled := false
 
 	// When
-	code := run(context.Background(), nil, func(context.Context) ([]SongImage, error) {
+	code := runWithImageConfig(context.Background(), nil, func(context.Context) ([]SongImage, error) {
 		songLoadCalled = true
 		return nil, nil
 	}, func(context.Context) (func(), bool, error) {
@@ -357,7 +379,7 @@ func TestProcessSongReturnsFetchError(t *testing.T) {
 func TestBatchExitCode(t *testing.T) {
 	if os.Getenv("IMAGE_BATCH_EXIT_TEST") == "1" {
 		// DB の代わりにモードごとの固定楽曲を返す。読み込んだ回数は親プロセスが出力から数える。
-		os.Exit(run(context.Background(), strings.Fields(os.Getenv("IMAGE_BATCH_ARGS")), func(context.Context) ([]SongImage, error) {
+		os.Exit(runWithImageConfig(context.Background(), strings.Fields(os.Getenv("IMAGE_BATCH_ARGS")), func(context.Context) ([]SongImage, error) {
 			fmt.Println(fixtureSongsLoaded)
 			mode := os.Getenv("IMAGE_BATCH_FIXTURE_MODE")
 			if mode == "load-fail" {

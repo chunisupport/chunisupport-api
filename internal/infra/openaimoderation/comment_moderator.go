@@ -73,7 +73,7 @@ func (m *commentModerator) IsFlagged(ctx context.Context, comment string) (bool,
 		return false, fmt.Errorf("moderation request: %w", err)
 	}
 	defer func() {
-		_, _ = io.Copy(io.Discard, resp.Body)
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxResponseBytes))
 		if err := resp.Body.Close(); err != nil {
 			slog.WarnContext(ctx, "failed to close response body", "error", err)
 		}
