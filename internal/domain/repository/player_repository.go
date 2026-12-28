@@ -52,7 +52,7 @@ type PlayerRepository interface {
 	// FindByUserIDForUpdate はユーザーIDでプレイヤーを検索し、更新用に行ロックします。
 	FindByUserIDForUpdate(ctx context.Context, exec Executor, userID int) (*entity.Player, error)
 	// FindProfileRanks は保存済みの指標ごとの順位を返します。対象が未登録または指標が未計算なら該当順位は nil です。
-	FindProfileRanks(ctx context.Context, exec Executor, playerID int) (PlayerProfileRanks, error)
+	FindProfileRanks(ctx context.Context, exec Executor, playerID int, includeSuspiciousTarget bool) (PlayerProfileRanks, error)
 	// FindRatingNeighbors は本人を中心に、レート順で前後それぞれ指定人数まで返します。
 	FindRatingNeighbors(ctx context.Context, exec Executor, userID, limit int) ([]RatingNeighbor, error)
 	// FindOverpowerNeighbors は本人を中心に、計算OP順で前後それぞれ指定人数まで返します。

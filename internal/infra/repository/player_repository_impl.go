@@ -19,27 +19,30 @@ func NewPlayerRepository() repository.PlayerRepository {
 }
 
 // FindProfileRanks は各指標で対象より高い値だけを数え、同値を同順位にします。
-func (r *playerRepository) FindProfileRanks(ctx context.Context, exec repository.Executor, playerID int) (repository.PlayerProfileRanks, error) {
+func (r *playerRepository) FindProfileRanks(ctx context.Context, exec repository.Executor, playerID int, includeSuspiciousTarget bool) (repository.PlayerProfileRanks, error) {
 	const query = `
 		SELECT
 			CASE WHEN target.calculated_player_rating IS NOT NULL THEN (
-				SELECT COUNT(*) + 1 FROM players
-				WHERE calculated_player_rating > target.calculated_player_rating
+				SELECT COUNT(*) + 1 FROM players p
+				JOIN users u ON u.id = p.user_id
+				WHERE p.calculated_player_rating > target.calculated_player_rating AND u.is_suspicious = 0
 			) END AS rating_rank,
 			CASE WHEN target.overpower_value IS NOT NULL THEN (
-				SELECT COUNT(*) + 1 FROM players
-				WHERE overpower_value > target.overpower_value
+				SELECT COUNT(*) + 1 FROM players p
+				JOIN users u ON u.id = p.user_id
+				WHERE p.overpower_value > target.overpower_value AND u.is_suspicious = 0
 			) END AS overpower_rank,
 			(SELECT COUNT(*) FROM users) AS total_users
 		FROM players AS target
-		WHERE target.id = ?
+		JOIN users target_user ON target_user.id = target.user_id
+		WHERE target.id = ? AND (target_user.is_suspicious = 0 OR ?)
 	`
 	var row struct {
 		RatingRank    *int `db:"rating_rank"`
 		OverpowerRank *int `db:"overpower_rank"`
 		TotalUsers    *int `db:"total_users"`
 	}
-	if err := exec.GetContext(ctx, &row, query, playerID); err != nil {
+	if err := exec.GetContext(ctx, &row, query, playerID, includeSuspiciousTarget); err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
 			return repository.PlayerProfileRanks{}, nil
 		}

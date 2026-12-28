@@ -65,3 +65,49 @@ func TestPlayerRepository_FindRatingNeighbors(t *testing.T) {
 		assert.Empty(t, rows)
 	}
 }
+
+func TestPlayerRepository_FindNeighbors_不審フラグ付きの本人は参考順位だけに含める(t *testing.T) {
+	db := mysqltest.NewDatabase(t, "")
+	seedPlayers(t, db, 1, 2, 3, 4, 5)
+	_, err := db.Exec(`UPDATE users SET is_suspicious = 1 WHERE id IN (2, 5)`)
+	require.NoError(t, err)
+	_, err = db.Exec(`UPDATE players
+		SET calculated_player_rating = CASE id WHEN 1 THEN 17 WHEN 5 THEN 18 WHEN 4 THEN 15 ELSE 16 END,
+		    overpower_value = calculated_player_rating * 100`)
+	require.NoError(t, err)
+
+	repo := NewPlayerRepository()
+	public, err := repo.FindRatingNeighbors(t.Context(), db, 3, 5)
+	require.NoError(t, err)
+	require.Len(t, public, 3)
+	assert.Equal(t, new("user3"), public[1].Username)
+	assert.Equal(t, 2, public[1].Rank)
+	assert.Equal(t, new("user4"), public[2].Username)
+	assert.Equal(t, 3, public[2].Rank)
+
+	reference, err := repo.FindRatingNeighbors(t.Context(), db, 2, 5)
+	require.NoError(t, err)
+	require.Len(t, reference, 4)
+	assert.Equal(t, new("user3"), reference[1].Username)
+	assert.True(t, reference[2].IsSelf)
+	assert.Equal(t, 2, reference[2].Rank)
+	assert.Equal(t, 3, reference[2].Position)
+	assert.Equal(t, 3, reference[3].Rank)
+	assert.Equal(t, 3, reference[3].Position)
+
+	op, err := repo.FindOverpowerNeighbors(t.Context(), db, 2, 5)
+	require.NoError(t, err)
+	require.Len(t, op, 4)
+	assert.True(t, op[2].IsSelf)
+	assert.Equal(t, 2, op[2].Rank)
+	assert.Equal(t, 3, op[3].Rank)
+
+	ranks, err := repo.FindProfileRanks(t.Context(), db, 2, false)
+	require.NoError(t, err)
+	assert.Nil(t, ranks.RatingRank)
+	assert.Nil(t, ranks.OverpowerRank)
+	ranks, err = repo.FindProfileRanks(t.Context(), db, 2, true)
+	require.NoError(t, err)
+	assert.Equal(t, new(2), ranks.RatingRank)
+	assert.Equal(t, new(2), ranks.OverpowerRank)
+}
