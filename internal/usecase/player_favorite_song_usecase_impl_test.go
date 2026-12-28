@@ -22,6 +22,9 @@ type stubUserRepoForFav struct {
 func (s *stubUserRepoForFav) FindByUsername(ctx context.Context, exec repository.Executor, username string) (*entity.User, error) {
 	return s.user, s.err
 }
+func (s *stubUserRepoForFav) FindByUsernameForUpdate(ctx context.Context, exec repository.Executor, username string) (*entity.User, error) {
+	return s.FindByUsername(ctx, exec, username)
+}
 
 func (s *stubUserRepoForFav) FindByID(ctx context.Context, exec repository.Executor, id int) (*entity.User, error) {
 	return nil, errors.New("not implemented")

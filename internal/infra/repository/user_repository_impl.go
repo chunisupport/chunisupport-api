@@ -56,8 +56,20 @@ func (r *userRepository) FindByIDForUpdate(ctx context.Context, exec repository.
 
 // FindByUsername はユーザー名でユーザーを検索します。
 func (r *userRepository) FindByUsername(ctx context.Context, exec repository.Executor, username string) (*entity.User, error) {
+	return r.findByUsername(ctx, exec, username, false)
+}
+
+// FindByUsernameForUpdate はユーザー名でユーザーを検索し、更新用に行ロックします。
+func (r *userRepository) FindByUsernameForUpdate(ctx context.Context, exec repository.Executor, username string) (*entity.User, error) {
+	return r.findByUsername(ctx, exec, username, true)
+}
+
+func (r *userRepository) findByUsername(ctx context.Context, exec repository.Executor, username string, forUpdate bool) (*entity.User, error) {
 	var userModel models.UserModel
 	query := `SELECT id, username, firebase_uid, created_at, updated_at, player_id, account_type_id, is_suspicious, is_private FROM users WHERE username = ?`
+	if forUpdate {
+		query += ` FOR UPDATE`
+	}
 	err := exec.GetContext(ctx, &userModel, query, username)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {

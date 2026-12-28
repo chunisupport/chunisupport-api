@@ -103,6 +103,9 @@ func (s *courseUserRepositoryStub) FindByIDForUpdate(context.Context, repository
 func (s *courseUserRepositoryStub) FindByUsername(context.Context, repository.Executor, string) (*entity.User, error) {
 	return s.user, nil
 }
+func (s *courseUserRepositoryStub) FindByUsernameForUpdate(ctx context.Context, exec repository.Executor, username string) (*entity.User, error) {
+	return s.FindByUsername(ctx, exec, username)
+}
 func (s *courseUserRepositoryStub) FindAllWithPlayerForAdmin(context.Context, repository.Executor, int, int, repository.AdminUserFilter) ([]entity.UserWithPlayer, error) {
 	return nil, nil
 }

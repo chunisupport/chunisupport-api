@@ -16,14 +16,13 @@ type UserSuspiciousUsecase interface {
 }
 
 type userSuspiciousUsecase struct {
-	db       repository.Executor
 	tm       TransactionManager
 	userRepo repository.UserRepository
 }
 
 // NewUserSuspiciousUsecase は不審アカウントフラグ変更ユースケースを生成します。
-func NewUserSuspiciousUsecase(db repository.Executor, tm TransactionManager, userRepo repository.UserRepository) UserSuspiciousUsecase {
-	return &userSuspiciousUsecase{db: db, tm: tm, userRepo: userRepo}
+func NewUserSuspiciousUsecase(tm TransactionManager, userRepo repository.UserRepository) UserSuspiciousUsecase {
+	return &userSuspiciousUsecase{tm: tm, userRepo: userRepo}
 }
 
 // ChangeSuspicious はADMINが指定ユーザーの不審アカウントフラグを変更します。
@@ -33,16 +32,8 @@ func (u *userSuspiciousUsecase) ChangeSuspicious(ctx context.Context, requester 
 		return ErrAdminRequired
 	}
 
-	target, err := u.userRepo.FindByUsername(ctx, u.db, username)
-	if err != nil {
-		if errors.Is(err, repository.ErrUserNotFound) {
-			return ErrUserNotFound
-		}
-		return err
-	}
-
 	return u.tm.Transactional(ctx, func(tx repository.Executor) error {
-		lockedTarget, err := u.userRepo.FindByIDForUpdate(ctx, tx, target.ID)
+		lockedTarget, err := u.userRepo.FindByUsernameForUpdate(ctx, tx, username)
 		if err != nil {
 			if errors.Is(err, repository.ErrUserNotFound) {
 				return ErrUserNotFound

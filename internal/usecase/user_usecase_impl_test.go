@@ -60,6 +60,9 @@ func (s *stubUserRepository) FindByUsername(ctx context.Context, exec repository
 	}
 	return s.user, nil
 }
+func (s *stubUserRepository) FindByUsernameForUpdate(ctx context.Context, exec repository.Executor, username string) (*entity.User, error) {
+	return s.FindByUsername(ctx, exec, username)
+}
 
 func (s *stubUserRepository) FindAllWithPlayerForAdmin(ctx context.Context, exec repository.Executor, limit int, offset int, filter repository.AdminUserFilter) ([]entity.UserWithPlayer, error) {
 	s.adminListCalls++
