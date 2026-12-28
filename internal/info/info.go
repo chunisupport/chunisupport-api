@@ -283,6 +283,9 @@ const (
 const SongDeletionMaxAttempts = 3
 
 const (
+	StaticDataPutMaxAttempts    = 3
+	StaticDataPutRetryBaseDelay = 200 * time.Millisecond
+
 	// StaticDataJSONBrowserMaxAge は、公開JSONをブラウザがネットワークなしで再利用する時間です。
 	// オブジェクトキーは内容ハッシュを含まず同じURLを上書きします。パージはブラウザのコピーを消さないため、長くすると更新後も古いJSONが残ります。
 	// develop、staging、productionで同じ値です。公開ホストとバケットは環境変数で決まり、この時間には含めません。
