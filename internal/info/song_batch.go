@@ -19,6 +19,9 @@ const (
 	// SongBatchMainframeConflictReportLimit は、mainframe定数が公式表示レベルと矛盾したときに
 	// エラーへ列挙する譜面の最大件数です。超過分は残件数だけを示します。
 	SongBatchMainframeConflictReportLimit = 20
+	// SongBatchMainframeInvalidConstReportLimit は、数値として読めないmainframe定数を
+	// 警告ログへ列挙する譜面の最大件数です。列ずれで大量に発生しても、ログが長くなりすぎないようにします。
+	SongBatchMainframeInvalidConstReportLimit = 20
 	// SongBatchJobFinalizeTimeout は実行結果の記録とロック解放に使う猶予です。
 	// 停止シグナルで実行がキャンセルされた後も、中断を記録できるよう独立したタイムアウトを使います。
 	SongBatchJobFinalizeTimeout = 10 * time.Second

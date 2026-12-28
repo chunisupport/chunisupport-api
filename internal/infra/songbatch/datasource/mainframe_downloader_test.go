@@ -1,12 +1,16 @@
 package datasource
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"testing"
 
+	"github.com/chunisupport/chunisupport-api/internal/info"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -105,6 +109,58 @@ func TestMainframeDownloader_parseSheetData_skipsUnfilledConstants(t *testing.T)
 		{Title: "空白付き数値", Diff: "BAS", Genre: "niconico", Const: 12.0},
 	}
 	assert.ElementsMatch(t, expected, charts)
+}
+
+func TestMainframeDownloader_parseSheetData_互換文字の定数を数値として読む(t *testing.T) {
+	// Given: 2026-12-28 に実際のシートへ入っていた表記と、全角の表記
+	var data batchGetResponse
+	require.NoError(t, json.Unmarshal([]byte(`{"valueRanges":[{"range":"12+","values":[
+		["チルノのパーフェクトさんすう教室","MAS","東方Project","12.9","12.⑨"],
+		["全角","EXP","ORIGINAL","12.5","１２．５"]
+	]}]}`), &data))
+	d := NewMainframeDownloader("test_output", "dummy_key", "dummy_id", "https://sheets.googleapis.com/v4/spreadsheets")
+
+	// When
+	charts := d.parseSheetData(&data)
+
+	// Then
+	assert.ElementsMatch(t, []MainframeChartData{
+		{Title: "チルノのパーフェクトさんすう教室", Diff: "MAS", Genre: "東方Project", Const: 12.9},
+		{Title: "全角", Diff: "EXP", Genre: "ORIGINAL", Const: 12.5},
+	}, charts)
+}
+
+func TestMainframeDownloader_parseSheetData_読めない定数の譜面を上限付きで警告する(t *testing.T) {
+	// Given: 上限を1件超える不正値と、警告の対象外である空欄
+	limit := info.SongBatchMainframeInvalidConstReportLimit
+	rows := [][]string{{"未入力", "MAS", "ORIGINAL", "", ""}}
+	for i := range limit + 1 {
+		rows = append(rows, []string{fmt.Sprintf("曲%02d", i), "MAS", "ORIGINAL", "", "未定"})
+	}
+	encoded, err := json.Marshal(map[string]any{"valueRanges": []any{map[string]any{"range": "Sheet1", "values": rows}}})
+	require.NoError(t, err)
+	var data batchGetResponse
+	require.NoError(t, json.Unmarshal(encoded, &data))
+
+	var logs bytes.Buffer
+	original := slog.Default()
+	slog.SetDefault(slog.New(slog.NewJSONHandler(&logs, &slog.HandlerOptions{Level: slog.LevelWarn})))
+	t.Cleanup(func() { slog.SetDefault(original) })
+	d := NewMainframeDownloader("test_output", "dummy_key", "dummy_id", "https://sheets.googleapis.com/v4/spreadsheets")
+
+	// When
+	charts := d.parseSheetData(&data)
+
+	// Then: 警告は1件にまとまり、総件数と先頭の譜面だけを含む
+	assert.Empty(t, charts)
+	var warning struct {
+		Count  int      `json:"count"`
+		Charts []string `json:"charts"`
+	}
+	require.NoError(t, json.Unmarshal(logs.Bytes(), &warning))
+	assert.Equal(t, limit+1, warning.Count)
+	require.Len(t, warning.Charts, limit)
+	assert.Equal(t, `曲00 [MAS]: "未定"`, warning.Charts[0])
 }
 
 func TestMainframeDownloader_isDifficultyShort(t *testing.T) {
