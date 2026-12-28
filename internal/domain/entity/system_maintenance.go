@@ -73,8 +73,8 @@ func RestoreSystemMaintenance(
 		ID:               id,
 		Enabled:          enabled,
 		Comment:          validatedComment,
-		ScheduledStartAt: cloneTimePointer(scheduledStartAt),
-		UpdatedByUserID:  cloneIntPointer(updatedByUserID),
+		ScheduledStartAt: clonePointer(scheduledStartAt),
+		UpdatedByUserID:  clonePointer(updatedByUserID),
 		UpdatedAt:        updatedAt,
 	}, nil
 }
@@ -165,11 +165,4 @@ func validateSystemMaintenanceUpdate(updatedByUserID *int, updatedAt time.Time) 
 		return ErrSystemMaintenanceUpdatedAtRequired
 	}
 	return nil
-}
-
-func cloneIntPointer(value *int) *int {
-	if value == nil {
-		return nil
-	}
-	return new(*value)
 }

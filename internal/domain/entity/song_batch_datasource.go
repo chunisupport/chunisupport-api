@@ -59,7 +59,7 @@ func RestoreSongBatchDatasource(sourceType songbatch.DataSourceType, enabled boo
 		Type:            sourceType,
 		Enabled:         enabled,
 		Location:        location,
-		UpdatedByUserID: cloneIntPointer(updatedByUserID),
+		UpdatedByUserID: clonePointer(updatedByUserID),
 		UpdatedAt:       updatedAt,
 	}, nil
 }

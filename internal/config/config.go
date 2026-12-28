@@ -423,7 +423,7 @@ func normalizeAndValidateCORSConfig(cors *CORS) error {
 			errors = append(errors, fmt.Sprintf("cors.allow_origins[%d] must not include a path, query, or fragment", index))
 			continue
 		}
-		if cors.AllowCredentials && isWildcardOnlyCORSHost(parsed.Hostname()) {
+		if cors.AllowCredentials && IsWildcardOnlyCORSHost(parsed.Hostname()) {
 			errors = append(errors, fmt.Sprintf("cors.allow_origins[%d] cannot use a wildcard-only host when cors.allow_credentials is true", index))
 		}
 	}
@@ -434,7 +434,9 @@ func normalizeAndValidateCORSConfig(cors *CORS) error {
 	return nil
 }
 
-func isWildcardOnlyCORSHost(hostname string) bool {
+// IsWildcardOnlyCORSHost はホスト名がワイルドカードだけで構成されているかを返します。
+// 起動時設定とHTTP CORSミドルウェアの両方で同じ安全性検証を行うために公開します。
+func IsWildcardOnlyCORSHost(hostname string) bool {
 	return strings.Contains(hostname, "*") && strings.Trim(hostname, "*.") == ""
 }
 

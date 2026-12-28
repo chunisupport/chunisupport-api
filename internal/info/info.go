@@ -21,15 +21,11 @@ const (
 	AppEnvProduction                            = "production"
 	ConfigDir                                   = ".config/"
 	UsernameForbiddenWordsFile                  = "username_forbidden_words.json"
-	ResourceDir                                 = ".resources/"
-	MigrationDir                                = "migration/mysql/"
 	BulkInsertChunkSize                         = 3000 // 2GB RAM以上を想定。1GB以下なら1000に下げる
-	BulkSelectChunkSize                         = 1000 // IN句のプレースホルダ上限を避けるための分割数
 	DefaultUserListLimit                        = 100
 	AdminUserStatisticsActivePeriod             = 30 * 24 * time.Hour
 	AdminUserStatisticsRegistrationDays         = 30 // 日別新規登録者数を返す日数（今日を含む）
 	AdminRankingLimit                           = 100
-	DefaultSongListLimit                        = 100
 	DefaultBestSlotRankingLimit                 = 50
 	MaxBestSlotRankingLimit                     = 100
 	GoalMaxPerUser                              = constants.GoalMaxPerUser

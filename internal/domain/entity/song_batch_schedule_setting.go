@@ -37,7 +37,7 @@ func RestoreSongBatchScheduleSetting(id int, paused bool, updatedByUserID *int, 
 	return &SongBatchScheduleSetting{
 		ID:              id,
 		Paused:          paused,
-		UpdatedByUserID: cloneIntPointer(updatedByUserID),
+		UpdatedByUserID: clonePointer(updatedByUserID),
 		UpdatedAt:       updatedAt,
 	}, nil
 }

@@ -13,6 +13,7 @@ import (
 	domainmasterdata "github.com/chunisupport/chunisupport-api/internal/domain/masterdata"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/notes"
 	"github.com/chunisupport/chunisupport-api/internal/infra/masterdata"
+	"github.com/chunisupport/chunisupport-api/internal/utils"
 )
 
 // ChunithmRecordDTO は楽曲×譜面の1レコードを表します
@@ -80,7 +81,7 @@ func ToChunithmRecordOriginalResponse(songs []*entity.Song, masterCache *masterd
 				Level:      calculateLevel(c.Const.Float64()),
 				Diff:       difficultyIDToDiff(c.DifficultyID),
 				Notes:      resolveNotes(c.Notes),
-				Unknown:    boolToInt(c.IsConstUnknown),
+				Unknown:    utils.BoolToInt(c.IsConstUnknown),
 				ChunirecID: s.DisplayID,
 				Idx:        s.OfficialIdx,
 				BPM:        bpm,
@@ -203,14 +204,6 @@ func difficultyIDToDiff(difficultyID int) string {
 	default:
 		return ""
 	}
-}
-
-// boolToInt はbool値を0/1に変換します
-func boolToInt(b bool) int {
-	if b {
-		return 1
-	}
-	return 0
 }
 
 // sortChunithmRecords はレコードをidx（数値昇順）→難易度順にソートします

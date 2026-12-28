@@ -119,7 +119,6 @@ JSONボディを受け取るエンドポイントは、原則として `BindStri
 | `unauthorized` | 認証が必要 |
 | `invalid_token` | トークンが不正 |
 | `invalid_turnstile_token` | Turnstile トークンが不正、または hostname / action が一致しない |
-| `token_expired` | トークン期限切れ |
 | `missing_token` | トークン未指定 |
 | `forbidden` | 権限不足 |
 | `invalid_credentials` | 認証情報不正 |

@@ -116,9 +116,10 @@ func newCORSAllowOriginFunc(allowOrigins []string, allowCredentials bool) func(c
 			if err != nil {
 				panic(fmt.Sprintf("invalid CORS allow origin pattern %q: %v", allowedOrigin, err))
 			}
-			if allowCredentials && isWildcardOnlyCORSHost(parsedOrigin.Hostname()) {
+			if allowCredentials && config.IsWildcardOnlyCORSHost(parsedOrigin.Hostname()) {
 				panic("wildcard-only host with AllowCredentials=true is insecure and not allowed")
 			}
+
 			patterns = append(patterns, originPattern{
 				matcher: mustCompileCORSOriginPattern(allowedOrigin),
 			})
@@ -150,10 +151,6 @@ func newCORSAllowOriginFunc(allowOrigins []string, allowCredentials bool) func(c
 
 		return "", false, nil
 	}
-}
-
-func isWildcardOnlyCORSHost(hostname string) bool {
-	return strings.Contains(hostname, "*") && strings.Trim(hostname, "*.") == ""
 }
 
 // mustCompileCORSOriginPattern は CORS オリジンの `*` を正規表現へ変換します。

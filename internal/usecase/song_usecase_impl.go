@@ -2,8 +2,6 @@ package usecase
 
 import (
 	"context"
-	"crypto/rand"
-	"encoding/hex"
 	"errors"
 	"fmt"
 	"slices"
@@ -14,6 +12,7 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/chunisupport/chunisupport-api/internal/domain/service"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/chartconstant"
+	"github.com/chunisupport/chunisupport-api/internal/domain/vo/displayid"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/notes"
 	"github.com/chunisupport/chunisupport-api/internal/info"
 )
@@ -418,16 +417,6 @@ func (s *songUsecaseImpl) convertRequestsToUpdates(requests []*UpdateSongInput, 
 	return result, nil
 }
 
-// generateDisplayID は crypto/rand で 8 バイトの乱数を生成し、16 文字の小文字 16 進文字列を返します。
-func generateDisplayID() (string, error) {
-	b := make([]byte, 8)
-	if _, err := rand.Read(b); err != nil {
-		return "", fmt.Errorf("failed to generate display_id: %w", err)
-	}
-
-	return hex.EncodeToString(b), nil
-}
-
 // CreateSong は新規楽曲を追加します。
 // display_id はサーバー側で生成します。
 func (s *songUsecaseImpl) CreateSong(ctx context.Context, input *CreateSongInput) (*entity.Song, error) {
@@ -490,12 +479,12 @@ func (s *songUsecaseImpl) CreateSong(ctx context.Context, input *CreateSongInput
 		})
 	}
 
-	displayID, err := generateDisplayID()
+	displayID, err := displayid.Generate()
 	if err != nil {
 		return nil, err
 	}
 
-	song.DisplayID = displayID
+	song.DisplayID = displayID.String()
 	song.Title = input.Title
 	song.WikiPageTitle = input.WikiPageTitle
 	song.Reading = input.Reading

@@ -67,11 +67,7 @@ func (u *apiTokenUsecase) Generate(ctx context.Context, userID int, name string,
 	if err != nil {
 		return nil, err
 	}
-	rawDisplayID, err := generateDisplayID()
-	if err != nil {
-		return nil, err
-	}
-	displayID, err := displayid.NewDisplayID(rawDisplayID)
+	displayID, err := displayid.Generate()
 	if err != nil {
 		return nil, err
 	}

@@ -20,18 +20,7 @@ const (
 	minScoreValue = 0
 )
 
-// applyScores はプレイヤーのスコア情報を更新します。
-// 通常譜面とWORLD'S END譜面の新規・変更行のみを保存します。
-func (us *playerDataUsecase) applyScores(ctx context.Context, tx repository.Executor, playerID int, scores PlayerDataScorePayload, masters *playerDataMaster, updatedAt time.Time, beforeStatistics service.PlayerRecordStatisticsSnapshot) (api_internal.PlayerDataCounts, []api_internal.SkippedRecord, []api_internal.PlayerDataRecordChange, api_internal.PlayerDataStatistics, calculatedOverpowerSummary, error) {
-	beforeRecords, err := us.playerRecRepo.FindByPlayerID(ctx, tx, playerID)
-	if err != nil {
-		return api_internal.PlayerDataCounts{}, nil, nil, api_internal.PlayerDataStatistics{}, calculatedOverpowerSummary{}, fmt.Errorf("failed to fetch player records before registration: %w", err)
-	}
-	counts, skipped, changes, statistics, overpower, _, err := us.applyScoresWithNewRecordTimes(ctx, tx, playerID, scores, masters, updatedAt, beforeRecords, beforeStatistics, nil)
-	return counts, skipped, changes, statistics, overpower, err
-}
-
-// applyScoresWithNewRecordTimes は applyScores に加えて、保存後の通常譜面レコードを返します。
+// applyScoresWithNewRecordTimes は保存後の通常譜面レコードも返しながらスコアを更新します。
 // 保存前の通常譜面レコードと書き込み計画からメモリ上で保存後レコードを構築し、全件再取得を避けます。
 func (us *playerDataUsecase) applyScoresWithNewRecordTimes(ctx context.Context, tx repository.Executor, playerID int, scores PlayerDataScorePayload, masters *playerDataMaster, updatedAt time.Time, beforeRecords []*entity.PlayerRecord, beforeStatistics service.PlayerRecordStatisticsSnapshot, newRecordTimes *playLogNewRecordTimes) (api_internal.PlayerDataCounts, []api_internal.SkippedRecord, []api_internal.PlayerDataRecordChange, api_internal.PlayerDataStatistics, calculatedOverpowerSummary, []*entity.PlayerRecord, error) {
 	counts, skipped, fullRecordsToUpsert := applyFullScores(playerID, scores.Standard, masters, updatedAt)

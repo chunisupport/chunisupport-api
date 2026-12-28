@@ -1,7 +1,10 @@
 package displayid
 
 import (
+	"crypto/rand"
+	"encoding/hex"
 	"errors"
+	"fmt"
 	"regexp"
 )
 
@@ -16,8 +19,16 @@ var (
 	ErrInvalidDisplayIDFormat = errors.New("display ID must be exactly 16 hexadecimal characters (lowercase)")
 )
 
-// NewDisplayID は文字列からDisplayIDを生成し、バリデーションを行います
-// ID生成ロジックは外部バッチ側で実装されるため、ここではバリデーションのみを行います
+// Generate は暗号学的乱数から表示用IDを生成します。
+func Generate() (DisplayID, error) {
+	bytes := make([]byte, 8)
+	if _, err := rand.Read(bytes); err != nil {
+		return "", fmt.Errorf("failed to generate display ID: %w", err)
+	}
+	return DisplayID(hex.EncodeToString(bytes)), nil
+}
+
+// NewDisplayID は文字列からDisplayIDを生成し、バリデーションを行います。
 func NewDisplayID(id string) (DisplayID, error) {
 	if !displayIDPattern.MatchString(id) {
 		return "", ErrInvalidDisplayIDFormat

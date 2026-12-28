@@ -105,11 +105,11 @@ func (u *songReportUsecase) ReportWorldsendSong(ctx context.Context, reporterUse
 // create はIDを乱数で採番して報告を生成・保存します。
 // 存在しない難易度の譜面は 404 で返すため、ErrChartNotFound だけは入力エラーで包みません。
 func (u *songReportUsecase) create(ctx context.Context, newReport func(id string) (*entity.SongReport, error)) (*entity.SongReport, error) {
-	id, err := generateDisplayID()
+	displayID, err := displayid.Generate()
 	if err != nil {
 		return nil, err
 	}
-	report, err := newReport(id)
+	report, err := newReport(displayID.String())
 	if err != nil {
 		if errors.Is(err, entity.ErrChartNotFound) {
 			return nil, err

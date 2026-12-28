@@ -12,7 +12,6 @@ const (
 	CodeInvalidCredentials       = "invalid_credentials" // #nosec G101
 	CodeInvalidToken             = "invalid_token"       // #nosec G101
 	CodeInvalidTurnstileToken    = "invalid_turnstile_token"
-	CodeTokenExpired             = "token_expired" // #nosec G101
 	CodeMissingToken             = "missing_token" // #nosec G101
 	CodeForbidden                = "forbidden"
 	CodeFirebaseUIDAlreadyLinked = "firebase_uid_already_linked"
@@ -35,8 +34,6 @@ const (
 	CodeSongNotFound                      = "song_not_found"
 	CodeChartNotFound                     = "chart_not_found"
 	CodeChartConstantOutOfLevel           = "chart_constant_out_of_level"
-	CodeInvalidGenreID                    = "invalid_genre_id"
-	CodeInvalidDifficultyID               = "invalid_difficulty_id"
 	CodeInvalidDifficulty                 = "invalid_difficulty"
 	CodeUltimaAlreadyExists               = "ultima_already_exists"
 	CodeUltimaInUse                       = "ultima_in_use"

@@ -9,6 +9,7 @@ import (
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	"github.com/chunisupport/chunisupport-api/internal/infra/masterdata"
+	"github.com/chunisupport/chunisupport-api/internal/utils"
 )
 
 type ChunirecAllMetaDTO struct {
@@ -72,7 +73,7 @@ func ToChunirecAllResponse(songs []*entity.Song, worldsendSongs []*entity.Worlds
 			if diff == "" {
 				continue
 			}
-			item.Data[diff] = &ChunirecAllChartDTO{Level: calculateLevel(chart.Const.Float64()), Const: chart.Const.Float64(), MaxCombo: resolveNotes(chart.Notes), IsConstUnknown: boolToInt(chart.IsConstUnknown)}
+			item.Data[diff] = &ChunirecAllChartDTO{Level: calculateLevel(chart.Const.Float64()), Const: chart.Const.Float64(), MaxCombo: resolveNotes(chart.Notes), IsConstUnknown: utils.BoolToInt(chart.IsConstUnknown)}
 		}
 		response = append(response, item)
 	}

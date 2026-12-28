@@ -50,15 +50,6 @@ func New(code string, httpStatus int) *APIError {
 	}
 }
 
-// NewWithInternal は内部エラー付きのAPIErrorを生成する
-func NewWithInternal(code string, httpStatus int, internal error) *APIError {
-	return &APIError{
-		Code:       code,
-		HTTPStatus: httpStatus,
-		Internal:   internal,
-	}
-}
-
 // 事前定義済みAPIエラー（よく使うものを定義）
 var (
 	// 汎用エラー
@@ -70,7 +61,6 @@ var (
 	ErrInvalidCredentials       = New(CodeInvalidCredentials, http.StatusUnauthorized)
 	ErrInvalidToken             = New(CodeInvalidToken, http.StatusUnauthorized)
 	ErrInvalidTurnstileToken    = New(CodeInvalidTurnstileToken, http.StatusUnauthorized)
-	ErrTokenExpired             = New(CodeTokenExpired, http.StatusUnauthorized)
 	ErrMissingToken             = New(CodeMissingToken, http.StatusUnauthorized)
 	ErrForbidden                = New(CodeForbidden, http.StatusForbidden)
 	ErrFirebaseUIDAlreadyLinked = New(CodeFirebaseUIDAlreadyLinked, http.StatusConflict)
@@ -113,7 +103,6 @@ var (
 	ErrInvalidAPITokenID          = New(CodeInvalidAPITokenID, http.StatusBadRequest)
 	ErrInvalidAPITokenPermission  = New(CodeInvalidAPITokenPermission, http.StatusBadRequest)
 	ErrPayloadTooLarge            = New(CodePayloadTooLarge, http.StatusRequestEntityTooLarge)
-	ErrUnsupportedMedia           = New(CodeUnsupportedMedia, http.StatusUnsupportedMediaType)
 	ErrMethodNotAllowed           = New(CodeMethodNotAllowed, http.StatusMethodNotAllowed)
 	ErrNotFound                   = New(CodeNotFound, http.StatusNotFound)
 	ErrTooManyRequests            = New(CodeTooManyRequests, http.StatusTooManyRequests)
