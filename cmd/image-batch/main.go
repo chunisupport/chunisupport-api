@@ -11,6 +11,7 @@ import (
 	"image"
 	"image/jpeg"
 	"io"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
@@ -26,11 +27,13 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
 	"github.com/chunisupport/chunisupport-api/internal/info"
 	"github.com/chunisupport/chunisupport-api/internal/infra/db"
+	"github.com/chunisupport/chunisupport-api/internal/infra/logger"
 	"github.com/chunisupport/chunisupport-api/internal/infra/masterdata"
 	infrarepo "github.com/chunisupport/chunisupport-api/internal/infra/repository"
 	"github.com/chunisupport/chunisupport-api/internal/infra/transaction"
 	"github.com/chunisupport/chunisupport-api/internal/usecase"
 	"github.com/deepteams/webp"
+	"github.com/jmoiron/sqlx"
 	"github.com/joho/godotenv"
 	"github.com/minio/minio-go/v7"
 	"github.com/minio/minio-go/v7/pkg/credentials"
@@ -90,7 +93,7 @@ func songImages(songs []*entity.Song, worldsendSongs []*entity.WorldsendSongWith
 	images := make([]SongImage, 0, len(songs)+len(worldsendSongs))
 	add := func(song *entity.Song) {
 		if song.Jacket == nil || strings.TrimSpace(*song.Jacket) == "" {
-			fmt.Println("Skipping song without jacket: " + song.Title)
+			slog.Info("Skipping song without jacket: " + song.Title)
 			return
 		}
 		images = append(images, SongImage{Title: song.Title, Jacket: *song.Jacket})
@@ -102,37 +105,6 @@ func songImages(songs []*entity.Song, worldsendSongs []*entity.WorldsendSongWith
 		add(worldsendSong.Song)
 	}
 	return images
-}
-
-// loadSongsFromDB は API の楽曲一覧と同じ取得処理で、削除済みを除いた通常曲と WORLD'S END の楽曲を読み込みます。
-// DB 設定は画像を取得するモードでだけ必要なため、Cache-Control の付け直しでは呼びません。
-func loadSongsFromDB(ctx context.Context) ([]SongImage, error) {
-	cfg, err := config.LoadBatchConfig()
-	if err != nil {
-		return nil, fmt.Errorf("load config: %w", err)
-	}
-	database, err := db.ConnectWithRetry(ctx, cfg.Database.DbConfig)
-	if err != nil {
-		return nil, fmt.Errorf("connect db: %w", err)
-	}
-	defer database.Close()
-
-	masterCache, err := masterdata.Preload(ctx, database)
-	if err != nil {
-		return nil, fmt.Errorf("preload master data: %w", err)
-	}
-	transactionManager := transaction.NewTransactionManager(database)
-	songs, err := usecase.NewSongUsecase(infrarepo.NewSongRepository(database), masterCache, transactionManager, database).
-		GetAllSongsExcludingWorldsend(ctx, false, nil)
-	if err != nil {
-		return nil, fmt.Errorf("load songs: %w", err)
-	}
-	worldsendSongs, err := usecase.NewWorldsendUsecase(infrarepo.NewWorldsendChartRepository(database), transactionManager, database, nil).
-		GetAllWorldsendSongs(ctx, false, nil)
-	if err != nil {
-		return nil, fmt.Errorf("load WORLD'S END songs: %w", err)
-	}
-	return songImages(songs, worldsendSongs), nil
 }
 
 func getBytes(ctx context.Context, client *http.Client, endpoint string) ([]byte, error) {
@@ -308,70 +280,113 @@ func main() {
 	os.Exit(run(ctx, os.Args[1:], loadSongsFromDB, acquireImageBatchLock))
 }
 
-// acquireImageBatchLock は DB の接続単位アドバイザリロックを取得し、定期実行と手動実行の重複を防ぎます。
-func acquireImageBatchLock(ctx context.Context) (func(), bool, error) {
-	cfg, err := config.LoadBatchConfig()
+// loadSongsFromDB は、呼び出し元が保持する接続プールを使って楽曲一覧を読み込みます。
+// ロック取得と同じプールを共有し、画像バッチが余分なプールを開かないようにします。
+func loadSongsFromDB(ctx context.Context, database *sqlx.DB) ([]SongImage, error) {
+	masterCache, err := masterdata.Preload(ctx, database)
 	if err != nil {
-		return nil, false, fmt.Errorf("load batch config: %w", err)
+		return nil, fmt.Errorf("preload master data: %w", err)
 	}
-	database, err := db.ConnectWithRetry(ctx, cfg.Database.DbConfig)
+	transactionManager := transaction.NewTransactionManager(database)
+	songs, err := usecase.NewSongUsecase(infrarepo.NewSongRepository(database), masterCache, transactionManager, database).
+		GetAllSongsExcludingWorldsend(ctx, false, nil)
 	if err != nil {
-		return nil, false, fmt.Errorf("connect db: %w", err)
+		return nil, fmt.Errorf("load songs: %w", err)
 	}
+	worldsendSongs, err := usecase.NewWorldsendUsecase(infrarepo.NewWorldsendChartRepository(database), transactionManager, database, nil).
+		GetAllWorldsendSongs(ctx, false, nil)
+	if err != nil {
+		return nil, fmt.Errorf("load WORLD'S END songs: %w", err)
+	}
+	return songImages(songs, worldsendSongs), nil
+}
+
+// acquireImageBatchLock は、画像一覧の読込にも使う接続プールで排他ロックを取得します。
+func acquireImageBatchLock(ctx context.Context, database *sqlx.DB) (func(), bool, error) {
 	lock, acquired, err := db.NewAdvisoryLockProvider(database).TryAcquire(ctx, info.ImageBatchLockName)
 	if err != nil {
-		_ = database.Close()
 		return nil, false, fmt.Errorf("acquire lock: %w", err)
 	}
 	if !acquired {
-		_ = database.Close()
 		return nil, false, nil
 	}
 	release := func() {
 		releaseCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 		defer cancel()
 		if err := lock.Release(releaseCtx); err != nil {
-			fmt.Println("Error releasing batch lock:", err)
+			slog.Error("Error releasing batch lock:", "error", err)
 		}
-		_ = database.Close()
 	}
 	return release, true, nil
 }
 
-// run はバッチを1回実行し、終了コードを返す。
-// 実行モードに必要な設定を R2 へ接続する前にすべて確認し、不足していれば何も書き込まずに終了する。
-// acquireLock が nil のときは排他ロックを取らない（テスト用）。
-func run(ctx context.Context, args []string, loadSongs songLoader, acquireLock batchLocker) int {
+// run は本番CLIを一度実行します。通常モードでは設定・ロガー・DB接続をそれぞれ一度だけ初期化し、
+// 同じDB接続プールをアドバイザリロックと楽曲一覧の読込へ渡します。
+func run(ctx context.Context, args []string, loadSongs func(context.Context, *sqlx.DB) ([]SongImage, error), acquireLock func(context.Context, *sqlx.DB) (func(), bool, error)) int {
 	opts, err := parseRunOptions(args)
 	if err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
-		fmt.Println("Error parsing flags:", err)
+		slog.Error("Error parsing flags:", "error", err)
 		return 1
 	}
 
-	// ローカル開発用。既に設定されている環境変数は上書きしない。
 	_ = godotenv.Load()
-	cfg, err := config.LoadImageBatchConfigFromEnv(!opts.backfillCacheControl)
+	imageCfg, err := config.LoadImageBatchConfigFromEnv(!opts.backfillCacheControl)
 	if err != nil {
-		fmt.Println("Error loading config:", err)
+		slog.Error(fmt.Sprintf("Error loading config: %v", err), "error", err)
 		return 1
 	}
+	if opts.backfillCacheControl {
+		// backfill はDBを使わないため、DB設定がない環境でも実行できます。
+		return runWithOptions(ctx, opts, imageCfg, nil, nil)
+	}
 
+	batchCfg, err := config.LoadBatchConfig()
+	if err != nil {
+		slog.Error("Error loading batch config:", "error", err)
+		return 1
+	}
+	logHandler, err := logger.NewHandler(batchCfg.Logging)
+	if err != nil {
+		slog.Error("Error creating logger:", "error", err)
+		return 1
+	}
+	slog.SetDefault(slog.New(logHandler))
+	defer logHandler.Close()
+
+	database, err := db.ConnectWithRetry(ctx, batchCfg.Database.DbConfig)
+	if err != nil {
+		slog.Error(fmt.Sprintf("Error connecting to DB: %v", err), "error", err)
+		return 1
+	}
+	defer database.Close()
+
+	loadSongsWithDatabase := func(loadCtx context.Context) ([]SongImage, error) {
+		return loadSongs(loadCtx, database)
+	}
+	acquireLockWithDatabase := func(lockCtx context.Context) (func(), bool, error) {
+		return acquireLock(lockCtx, database)
+	}
+	return runWithOptions(ctx, opts, imageCfg, loadSongsWithDatabase, acquireLockWithDatabase)
+}
+
+// runWithOptions はR2接続、排他制御、画像処理を共通化します。
+func runWithOptions(ctx context.Context, opts runOptions, cfg config.ImageBatchConfig, loadSongs songLoader, acquireLock batchLocker) int {
 	minioClient, err := minio.New(cfg.R2Endpoint, &minio.Options{
 		Creds:  credentials.NewStaticV4(cfg.R2AccessKey, cfg.R2SecretKey, ""),
 		Secure: true,
 	})
 	if err != nil {
-		fmt.Println("Error creating MinIO client:", err)
+		slog.Error(fmt.Sprintf("Error creating MinIO client: %v", err), "error", err)
 		return 1
 	}
 
-	// backfill は DB に接続しない設計のため、DB のアドバイザリロックは取らない。
+	// backfill はDBに接続しない設計のため、DBのアドバイザリロックは取りません。
 	if opts.backfillCacheControl {
 		if err := backfillCacheControl(ctx, minioClient, cfg, opts.dryRun); err != nil {
-			fmt.Println("Error backfilling cache-control:", err)
+			slog.Error(fmt.Sprintf("Error backfilling cache-control: %v", err), "error", err)
 			return 1
 		}
 		return 0
@@ -380,11 +395,11 @@ func run(ctx context.Context, args []string, loadSongs songLoader, acquireLock b
 	if !opts.dryRun && acquireLock != nil {
 		release, acquired, err := acquireLock(ctx)
 		if err != nil {
-			fmt.Println("Error acquiring batch lock:", err)
+			slog.Error(fmt.Sprintf("Error acquiring batch lock: %v", err), "error", err)
 			return 1
 		}
 		if !acquired {
-			fmt.Println("Skipping image-batch: another instance is already running")
+			slog.Info("Skipping image-batch: another instance is already running")
 			return 0
 		}
 		defer release()
@@ -422,12 +437,12 @@ func backfillCacheControl(ctx context.Context, client *minio.Client, cfg config.
 	if err != nil {
 		return err
 	}
-	fmt.Printf("backfill cache-control: %d object(s), bucket=%s, prefix=%q, cache-control=%q\n", len(keys), cfg.R2Bucket, cfg.R2Prefix, cfg.R2CacheControl)
+	slog.Info(fmt.Sprintf("backfill cache-control: %d object(s), bucket=%s, prefix=%q, cache-control=%q", len(keys), cfg.R2Bucket, cfg.R2Prefix, cfg.R2CacheControl))
 	for _, key := range keys {
-		fmt.Println(key)
+		slog.Info(key)
 	}
 	if dryRun {
-		fmt.Println("dry-run: metadata was not updated")
+		slog.Info("dry-run: metadata was not updated")
 		return nil
 	}
 
@@ -447,7 +462,7 @@ func backfillCacheControl(ctx context.Context, client *minio.Client, cfg config.
 			Object: key,
 		})
 		if err != nil {
-			fmt.Printf("Error updating metadata for %s: %v\n", key, err)
+			slog.Error(fmt.Sprintf("Error updating metadata for %s: %v", key, err))
 			failures++
 			continue
 		}
@@ -474,13 +489,13 @@ func planJackets(songs []SongImage, existing map[string]bool, prefix string, ref
 func runBatch(ctx context.Context, cfg config.ImageBatchConfig, minioClient *minio.Client, opts runOptions, loadSongs songLoader) error {
 	songs, err := loadSongs(ctx)
 	if err != nil {
-		fmt.Println("Error loading songs:", err)
+		slog.Error(fmt.Sprintf("Error loading songs: %v", err), "error", err)
 		return err
 	}
 
 	keys, err := listWebPKeys(ctx, minioClient, cfg.R2Bucket, cfg.R2Prefix)
 	if err != nil {
-		fmt.Println("Error listing objects:", err)
+		slog.Error("Error listing objects:", "error", err)
 		return err
 	}
 	existing := make(map[string]bool, len(keys))
@@ -498,14 +513,14 @@ func runBatch(ctx context.Context, cfg config.ImageBatchConfig, minioClient *min
 		if opts.refetchExisting || !existing[jacketObjectKey(cfg.R2Prefix, song.Jacket)] {
 			continue
 		}
-		fmt.Println("Skipping existing file: " + song.Title + " (" + song.Jacket + ".webp)")
+		slog.Info("Skipping existing file: " + song.Title + " (" + song.Jacket + ".webp)")
 	}
 
 	failures := runImageJobs(ctx, upload, func(jobCtx context.Context, song SongImage) error {
 		return processSong(jobCtx, cfg, minioClient, song)
 	})
 	if failures > 0 {
-		fmt.Printf("Error: %d image processing failure(s)\n", failures)
+		slog.Error(fmt.Sprintf("Error: %d image processing failure(s)", failures))
 		return fmt.Errorf("%d image processing failure(s)", failures)
 	}
 	return nil
@@ -522,15 +537,14 @@ func printJacketDryRun(cfg config.ImageBatchConfig, upload []SongImage, existing
 			overwrite++
 		}
 	}
-	fmt.Printf("dry-run: %s: %d song(s) would be uploaded (%d overwrite existing, %d new), %d skipped, cache-control=%q\n",
-		mode, len(upload), overwrite, len(upload)-overwrite, skipped, cfg.R2CacheControl)
+	slog.Info(fmt.Sprintf("dry-run: %s: %d song(s) would be uploaded (%d overwrite existing, %d new), %d skipped, cache-control=%q", mode, len(upload), overwrite, len(upload)-overwrite, skipped, cfg.R2CacheControl))
 	for _, song := range upload {
 		key := jacketObjectKey(cfg.R2Prefix, song.Jacket)
 		if existing[key] {
-			fmt.Printf("overwrite %s\n", key)
+			slog.Info(fmt.Sprintf("overwrite %s", key))
 			continue
 		}
-		fmt.Printf("new %s\n", key)
+		slog.Info(fmt.Sprintf("new %s", key))
 	}
 }
 
@@ -544,11 +558,11 @@ func webpPutOptions(cfg config.ImageBatchConfig) minio.PutObjectOptions {
 // processSong は1曲のジャケットを取得して WebP に変換し、R2 へアップロードする。
 // 取得または変換に失敗したときは PutObject を呼ばない。既存オブジェクトは上書きされない。
 func processSong(ctx context.Context, cfg config.ImageBatchConfig, minioClient *minio.Client, song SongImage) error {
-	fmt.Println("Fetching: " + song.Title + " (" + song.Jacket + ".jpg)")
+	slog.Info("Fetching: " + song.Title + " (" + song.Jacket + ".jpg)")
 
 	img, err := fetchJacket(ctx, cfg.ImageBaseURL+song.Jacket+".jpg")
 	if err != nil {
-		fmt.Println("Error fetching image:", song.Title, err)
+		slog.Error(fmt.Sprintf("Error fetching image: %s: %v", song.Title, err), "song", song.Title, "error", err)
 		return err
 	}
 
@@ -558,7 +572,7 @@ func processSong(ctx context.Context, cfg config.ImageBatchConfig, minioClient *
 		Quality: webpQuality,
 		Method:  webpMethod,
 	}); err != nil {
-		fmt.Println("Error encoding WebP:", err)
+		slog.Error(fmt.Sprintf("Error encoding WebP: %v", err), "error", err)
 		return err
 	}
 
@@ -571,7 +585,7 @@ func processSong(ctx context.Context, cfg config.ImageBatchConfig, minioClient *
 		webpPutOptions(cfg),
 	)
 	if err != nil {
-		fmt.Println("Error uploading to R2:", err)
+		slog.Error(fmt.Sprintf("Error uploading to R2: %v", err), "error", err)
 		return err
 	}
 	return nil
