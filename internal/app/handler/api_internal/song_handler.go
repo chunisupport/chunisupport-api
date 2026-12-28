@@ -7,6 +7,7 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/app/apierror"
 	"github.com/chunisupport/chunisupport-api/internal/app/handler"
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
+	"github.com/chunisupport/chunisupport-api/internal/domain/songcatalog"
 	"github.com/chunisupport/chunisupport-api/internal/dto"
 	"github.com/chunisupport/chunisupport-api/internal/dto/api_internal"
 	"github.com/chunisupport/chunisupport-api/internal/infra/masterdata"
@@ -16,6 +17,7 @@ import (
 
 // SongHandler は曲関連のHTTPリクエストを処理します。
 type SongHandler struct {
+	publicSongs       handler.SongListCache
 	songUsecase       usecase.SongUsecase
 	statsUsecase      usecase.ChartStatsUsecase
 	masterCache       *masterdata.Cache
@@ -35,6 +37,16 @@ func NewSongHandler(songUsecase usecase.SongUsecase, statsUsecase usecase.ChartS
 // GetSongs はWORLD'S END以外の現行楽曲を取得します。
 // 応答に削除状態を持たないため、編集者にも削除済み楽曲は返しません。削除済み楽曲は GetEditorSongs で取得します。
 func (h *SongHandler) GetSongs(c *echo.Context) error {
+	cached, err := h.publicSongs.Get(c.Request().Context(), h.songUsecase, "", func(catalog *songcatalog.Catalog) any {
+		return &api_internal.SongsResponse{Songs: h.convertToSongDTOs(catalog.Songs(false))}
+	})
+	if err != nil {
+		return apierror.ErrInternalError.WithInternal(err)
+	}
+	if cached != nil {
+		return c.JSON(http.StatusOK, cached)
+	}
+
 	songsWithCharts, err := h.songUsecase.GetAllSongsExcludingWorldsend(c.Request().Context(), false, nil)
 	if err != nil {
 		return apierror.ErrInternalError.WithInternal(err)

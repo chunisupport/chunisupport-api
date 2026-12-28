@@ -11,6 +11,7 @@ import (
 	domainmasterdata "github.com/chunisupport/chunisupport-api/internal/domain/masterdata"
 	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
 	"github.com/chunisupport/chunisupport-api/internal/domain/service"
+	"github.com/chunisupport/chunisupport-api/internal/domain/songcatalog"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/chartconstant"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/displayid"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/notes"
@@ -83,6 +84,14 @@ func (s *songUsecaseImpl) GetAllSongsExcludingWorldsend(ctx context.Context, inc
 	}
 
 	return s.songRepo.FindAllExcludingWorldsend(ctx, s.defaultExecutor, includeDeleted)
+}
+
+// GetSongCatalog は公開一覧の変換結果を同じ世代の間で再利用するために公開します。
+func (s *songUsecaseImpl) GetSongCatalog(ctx context.Context) (*songcatalog.Catalog, error) {
+	if s.songCatalog == nil {
+		return nil, nil
+	}
+	return s.songCatalog.Snapshot(ctx)
 }
 
 // GetSongByDisplayID は指定されたDisplayIDの楽曲を取得します。

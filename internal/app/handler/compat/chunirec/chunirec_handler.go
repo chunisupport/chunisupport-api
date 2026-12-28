@@ -10,6 +10,7 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/app/apierror"
 	"github.com/chunisupport/chunisupport-api/internal/app/handler"
 	"github.com/chunisupport/chunisupport-api/internal/domain/repository"
+	"github.com/chunisupport/chunisupport-api/internal/domain/songcatalog"
 	"github.com/chunisupport/chunisupport-api/internal/infra/masterdata"
 	"github.com/chunisupport/chunisupport-api/internal/usecase"
 	"github.com/labstack/echo/v5"
@@ -17,6 +18,7 @@ import (
 
 // ChunirecHandler はchunirec互換APIのハンドラです
 type ChunirecHandler struct {
+	publicSongs     handler.SongListCache
 	songUsecase     usecase.SongUsecase
 	userUsecase     usecase.UserUsecase
 	chunirecUsecase usecase.ChunirecUsecase
@@ -41,6 +43,16 @@ func NewChunirecHandler(songUsecase usecase.SongUsecase, userUsecase usecase.Use
 // GetMusicShowAll は全楽曲情報をchunirec互換形式で返します
 // GET /compat/chunirec/2.0/music/showall
 func (h *ChunirecHandler) GetMusicShowAll(c *echo.Context) error {
+	cached, err := h.publicSongs.Get(c.Request().Context(), h.songUsecase, "", func(catalog *songcatalog.Catalog) any {
+		return ToMusicShowAllResponse(catalog.Songs(false), h.masterCache.SongMasters())
+	})
+	if err != nil {
+		return err
+	}
+	if cached != nil {
+		return c.JSON(http.StatusOK, cached)
+	}
+
 	ctx := c.Request().Context()
 
 	songs, err := h.songUsecase.GetAllSongsExcludingWorldsend(ctx, false, nil)

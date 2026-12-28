@@ -58,6 +58,10 @@ func ToChunithmVersionsResponse(items []domainmasterdata.Version) ChunithmVersio
 
 // ToChunithmRecordOriginalResponse はWORLD'S END以外の全楽曲をフラットな譜面単位のDTO配列に変換します
 func ToChunithmRecordOriginalResponse(songs []*entity.Song, masterCache *masterdata.Cache) ChunithmRecordList {
+	return toChunithmRecordOriginalResponse(songs, masterCache, masterCache.PublicVersionsByID())
+}
+
+func toChunithmRecordOriginalResponse(songs []*entity.Song, masterCache *masterdata.Cache, versions map[int]masterdata.Version) ChunithmRecordList {
 	records := make(ChunithmRecordList, 0)
 
 	for _, s := range songs {
@@ -66,7 +70,7 @@ func ToChunithmRecordOriginalResponse(songs []*entity.Song, masterCache *masterd
 		}
 
 		genreName := resolveGenreName(s.GenreID, masterCache)
-		versionName := resolveVersionName(s.ReleasedAt, masterCache)
+		versionName := resolveVersionName(s.ReleasedAt, versions)
 		bpm := resolveBPM(s.BPM)
 		release := resolveRelease(s.ReleasedAt)
 		jacket := resolveJacket(s.Jacket)
@@ -112,13 +116,13 @@ func resolveGenreName(genreID *int, cache *masterdata.Cache) string {
 }
 
 // resolveVersionName はリリース日時点でアクティブなバージョン名から"CHUNITHM "を除去した名前を返します
-func resolveVersionName(releasedAt *time.Time, cache *masterdata.Cache) string {
-	if releasedAt == nil || cache == nil {
+func resolveVersionName(releasedAt *time.Time, versions map[int]masterdata.Version) string {
+	if releasedAt == nil {
 		return ""
 	}
 
 	var targetVersion *masterdata.Version
-	for _, v := range cache.PublicVersionsByID() {
+	for _, v := range versions {
 		if !v.ReleasedAt.After(*releasedAt) {
 			if targetVersion == nil || v.ReleasedAt.After(targetVersion.ReleasedAt) {
 				vCopy := v
