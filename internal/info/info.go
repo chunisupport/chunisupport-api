@@ -279,6 +279,9 @@ const (
 	HTTPIdleTimeout       = 120 * time.Second
 )
 
+// SongDeletionMaxAttempts は未解禁登録が増えた際の楽曲削除トランザクションの試行上限です。
+const SongDeletionMaxAttempts = 3
+
 const (
 	// StaticDataJSONBrowserMaxAge は、公開JSONをブラウザがネットワークなしで再利用する時間です。
 	// オブジェクトキーは内容ハッシュを含まず同じURLを上書きします。パージはブラウザのコピーを消さないため、長くすると更新後も古いJSONが残ります。

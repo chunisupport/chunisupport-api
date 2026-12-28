@@ -24,7 +24,7 @@ type songUsecaseImpl struct {
 	tm              TransactionManager
 	defaultExecutor repository.Executor
 	favoriteRepo    repository.PlayerFavoriteSongRepository
-	lockedRepo      repository.PlayerLockedSongRepository
+	lockedRepo      repository.SongLockedRegistrationRepository
 	songCatalog     repository.SongCatalogProvider
 }
 
@@ -51,7 +51,7 @@ func NewSongUsecaseWithCascadeDelete(
 	tm TransactionManager,
 	defaultExecutor repository.Executor,
 	favoriteRepo repository.PlayerFavoriteSongRepository,
-	lockedRepo repository.PlayerLockedSongRepository,
+	lockedRepo repository.SongLockedRegistrationRepository,
 	songCatalog repository.SongCatalogProvider,
 ) SongUsecase {
 	return &songUsecaseImpl{
@@ -123,31 +123,47 @@ func (s *songUsecaseImpl) GetSongsUpdatedAt(ctx context.Context) (*SongsUpdatedA
 
 // DeleteSong は指定されたDisplayIDの楽曲を論理削除します。
 func (s *songUsecaseImpl) DeleteSong(ctx context.Context, displayID string) error {
-	if err := s.tm.Transactional(ctx, func(tx repository.Executor) error {
-		song, err := s.songRepo.FindByDisplayIDForChange(ctx, tx, displayID)
-		if err != nil {
-			return err
+	var err error
+	for range info.SongDeletionMaxAttempts {
+		err = s.tm.Transactional(ctx, func(tx repository.Executor) error {
+			return s.deleteSong(ctx, tx, displayID)
+		})
+		if !errors.Is(err, repository.ErrSongDeletionPlayersChanged) {
+			break
 		}
-
-		song.Delete()
-		if err := s.songRepo.Save(ctx, tx, song); err != nil {
-			return err
-		}
-		if s.favoriteRepo != nil {
-			if err := s.favoriteRepo.DeleteBySongID(ctx, tx, song.ID); err != nil {
-				return err
-			}
-		}
-		if s.lockedRepo != nil {
-			if err := s.lockedRepo.DeleteBySongID(ctx, tx, song.ID); err != nil {
-				return err
-			}
-		}
-		return nil
-	}); err != nil {
+	}
+	if err != nil {
 		return err
 	}
 	s.afterSongDataSaved(ctx)
+	return nil
+}
+
+func (s *songUsecaseImpl) deleteSong(ctx context.Context, tx repository.Executor, displayID string) error {
+	var playerIDs []int
+	if s.lockedRepo != nil {
+		var err error
+		playerIDs, err = s.lockedRepo.LockPlayersForSongDeletion(ctx, tx, displayID)
+		if err != nil {
+			return err
+		}
+	}
+	song, err := s.songRepo.FindByDisplayIDForChange(ctx, tx, displayID)
+	if err != nil {
+		return err
+	}
+	song.Delete()
+	if err := s.songRepo.Save(ctx, tx, song); err != nil {
+		return err
+	}
+	if s.favoriteRepo != nil {
+		if err := s.favoriteRepo.DeleteBySongID(ctx, tx, song.ID); err != nil {
+			return err
+		}
+	}
+	if s.lockedRepo != nil {
+		return s.lockedRepo.DeleteBySongID(ctx, tx, song.ID, playerIDs)
+	}
 	return nil
 }
 

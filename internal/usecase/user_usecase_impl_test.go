@@ -263,10 +263,6 @@ func (s *stubPlayerLockedSongRepository) BulkDelete(ctx context.Context, exec re
 	return errors.New("not implemented")
 }
 
-func (s *stubPlayerLockedSongRepository) DeleteBySongID(ctx context.Context, exec repository.Executor, songID int) error {
-	return errors.New("not implemented")
-}
-
 // newOverpowerTestSong は難易度IDごとの譜面定数から、OVER POWER分母の計算に使う楽曲を作ります。
 func newOverpowerTestSong(t *testing.T, id int, constByDifficultyID map[int]float64) *entity.Song {
 	t.Helper()

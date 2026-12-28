@@ -312,8 +312,13 @@ func (m *MockPlayerLockedSongRepository) Delete(ctx context.Context, exec reposi
 	return args.Error(0)
 }
 
-func (m *MockPlayerLockedSongRepository) DeleteBySongID(ctx context.Context, exec repository.Executor, songID int) error {
-	args := m.Called(ctx, exec, songID)
+func (m *MockPlayerLockedSongRepository) LockPlayersForSongDeletion(ctx context.Context, exec repository.Executor, displayID string) ([]int, error) {
+	args := m.Called(ctx, exec, displayID)
+	return args.Get(0).([]int), args.Error(1)
+}
+
+func (m *MockPlayerLockedSongRepository) DeleteBySongID(ctx context.Context, exec repository.Executor, songID int, playerIDs []int) error {
+	args := m.Called(ctx, exec, songID, playerIDs)
 	return args.Error(0)
 }
 
@@ -588,11 +593,12 @@ func TestDeleteSong_DeletesLockedSongsWhenLockedRepoIsSet(t *testing.T) {
 		IsDeleted: false,
 		Charts:    []*entity.Chart{},
 	}
+	mockLockedRepo.On("LockPlayersForSongDeletion", ctx, mockExec, "S020").Return([]int{1}, nil).Once()
 	mockRepo.On("FindByDisplayIDForChange", ctx, mockExec, "S020").Return(song, nil).Once()
 	mockRepo.On("Save", ctx, mockExec, mock.MatchedBy(func(saved *entity.Song) bool {
 		return saved == song && saved.IsDeleted
 	})).Return(nil).Once()
-	mockLockedRepo.On("DeleteBySongID", ctx, mockExec, 20).Return(nil).Once()
+	mockLockedRepo.On("DeleteBySongID", ctx, mockExec, 20, []int{1}).Return(nil).Once()
 
 	err := uc.DeleteSong(ctx, "S020")
 
@@ -618,12 +624,13 @@ func TestDeleteSong_DeletesBothFavoritesAndLockedSongs(t *testing.T) {
 		IsDeleted: false,
 		Charts:    []*entity.Chart{},
 	}
+	mockLockedRepo.On("LockPlayersForSongDeletion", ctx, mockExec, "S030").Return([]int{1}, nil).Once()
 	mockRepo.On("FindByDisplayIDForChange", ctx, mockExec, "S030").Return(song, nil).Once()
 	mockRepo.On("Save", ctx, mockExec, mock.MatchedBy(func(saved *entity.Song) bool {
 		return saved == song && saved.IsDeleted
 	})).Return(nil).Once()
 	mockFavoriteRepo.On("DeleteBySongID", ctx, mockExec, 30).Return(nil).Once()
-	mockLockedRepo.On("DeleteBySongID", ctx, mockExec, 30).Return(nil).Once()
+	mockLockedRepo.On("DeleteBySongID", ctx, mockExec, 30, []int{1}).Return(nil).Once()
 
 	err := uc.DeleteSong(ctx, "S030")
 
@@ -681,13 +688,14 @@ func TestDeleteSong_カスケード削除失敗時は原因エラーを返し後
 				IsDeleted: false,
 				Charts:    []*entity.Chart{},
 			}
+			mockLockedRepo.On("LockPlayersForSongDeletion", ctx, mockExec, "S030").Return([]int{1}, nil).Once()
 			mockRepo.On("FindByDisplayIDForChange", ctx, mockExec, "S030").Return(song, nil).Once()
 			mockRepo.On("Save", ctx, mockExec, mock.MatchedBy(func(saved *entity.Song) bool {
 				return saved == song && saved.IsDeleted
 			})).Return(nil).Once()
 			mockFavoriteRepo.On("DeleteBySongID", ctx, mockExec, 30).Return(tt.favoriteErr).Once()
 			if tt.expectLockedCalled {
-				mockLockedRepo.On("DeleteBySongID", ctx, mockExec, 30).Return(tt.lockedErr).Once()
+				mockLockedRepo.On("DeleteBySongID", ctx, mockExec, 30, []int{1}).Return(tt.lockedErr).Once()
 			}
 
 			// When
@@ -698,7 +706,7 @@ func TestDeleteSong_カスケード削除失敗時は原因エラーを返し後
 			if tt.expectLockedCalled {
 				mockLockedRepo.AssertExpectations(t)
 			} else {
-				mockLockedRepo.AssertNotCalled(t, "DeleteBySongID", ctx, mockExec, 30)
+				mockLockedRepo.AssertNotCalled(t, "DeleteBySongID", ctx, mockExec, 30, mock.Anything)
 			}
 			mockRepo.AssertExpectations(t)
 			mockFavoriteRepo.AssertExpectations(t)
@@ -928,4 +936,29 @@ func TestCreateSong_境界値の譜面定数とノーツ数は登録できる(t 
 			assert.Equal(t, tt.notes, int(*created.Charts[0].Notes))
 		})
 	}
+}
+
+func TestDeleteSong_未解禁登録が増えたらプレイヤーのロックからやり直す(t *testing.T) {
+	ctx := t.Context()
+	songs := new(MockSongRepository)
+	locked := new(MockPlayerLockedSongRepository)
+	exec := new(MockExecutor)
+	tm := &passthroughTransactionManager{tx: exec}
+	uc := NewSongUsecaseWithCascadeDelete(songs, nil, tm, exec, nil, locked, nil)
+	const displayID = "song000000000001"
+
+	mock.InOrder(
+		locked.On("LockPlayersForSongDeletion", ctx, exec, displayID).Return([]int{1}, nil).Once(),
+		songs.On("FindByDisplayIDForChange", ctx, exec, displayID).Return(&entity.Song{ID: 1}, nil).Once(),
+		songs.On("Save", ctx, exec, mock.Anything).Return(nil).Once(),
+		locked.On("DeleteBySongID", ctx, exec, 1, []int{1}).Return(repository.ErrSongDeletionPlayersChanged).Once(),
+		locked.On("LockPlayersForSongDeletion", ctx, exec, displayID).Return([]int{1, 2}, nil).Once(),
+		songs.On("FindByDisplayIDForChange", ctx, exec, displayID).Return(&entity.Song{ID: 1}, nil).Once(),
+		songs.On("Save", ctx, exec, mock.Anything).Return(nil).Once(),
+		locked.On("DeleteBySongID", ctx, exec, 1, []int{1, 2}).Return(nil).Once(),
+	)
+
+	require.NoError(t, uc.DeleteSong(ctx, displayID))
+	songs.AssertExpectations(t)
+	locked.AssertExpectations(t)
 }

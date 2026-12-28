@@ -140,7 +140,7 @@ func TestPlayerLockedSongRepositoryDeleteBySongID_影響するプレイヤーの
 	require.NoError(t, err)
 
 	// When
-	err = (&PlayerLockedSongRepository{}).DeleteBySongID(context.Background(), db, 10)
+	err = deleteSongLockedRegistrations(context.Background(), db, 10, []int{1})
 
 	// Then
 	require.NoError(t, err)
