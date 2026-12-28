@@ -11,6 +11,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+
+	"golang.org/x/text/unicode/norm"
+
+	"github.com/chunisupport/chunisupport-api/internal/info"
 )
 
 // MainframeDownloader はGoogleスプレッドシートからmainframeデータをダウンロードします
@@ -103,9 +107,9 @@ func (d *MainframeDownloader) Download(ctx context.Context) error {
 func (d *MainframeDownloader) parseSheetData(data *batchGetResponse) []MainframeChartData {
 	resultMap := make(map[string]MainframeChartData)
 	// 定数未入力の空欄はバージョンシートをまたいで定常的に大量発生する。
-	// Discordへ転送するWARNにはせず、空欄以外のパース失敗だけを件数で1回にまとめる。
+	// Discordへ転送するWARNにはせず、空欄以外のパース失敗だけを1件にまとめる。
 	var skippedEmptyConst int
-	var skippedInvalidConst int
+	var invalidConstCharts []string
 
 	for _, valueRange := range data.ValueRanges {
 		for _, row := range valueRange.Values {
@@ -135,9 +139,10 @@ func (d *MainframeDownloader) parseSheetData(data *batchGetResponse) []Mainframe
 					skippedEmptyConst++
 					continue
 				}
-				constValue, err := strconv.ParseFloat(constStr, 64)
+				// シートには「12.⑨」のような表記が入ることがあるため、互換文字を通常の数字に揃えてから読む。
+				constValue, err := strconv.ParseFloat(norm.NFKC.String(constStr), 64)
 				if err != nil {
-					skippedInvalidConst++
+					invalidConstCharts = append(invalidConstCharts, fmt.Sprintf("%s [%s]: %q", title, cell, constStr))
 					continue
 				}
 
@@ -156,8 +161,10 @@ func (d *MainframeDownloader) parseSheetData(data *batchGetResponse) []Mainframe
 	if skippedEmptyConst > 0 {
 		slog.Info("Skipped mainframe chart entries with empty constants", "count", skippedEmptyConst)
 	}
-	if skippedInvalidConst > 0 {
-		slog.Warn("Failed to parse some mainframe constant values; skipped those chart entries", "count", skippedInvalidConst)
+	if len(invalidConstCharts) > 0 {
+		limit := min(len(invalidConstCharts), info.SongBatchMainframeInvalidConstReportLimit)
+		slog.Warn("Failed to parse some mainframe constant values; skipped those chart entries",
+			"count", len(invalidConstCharts), "charts", invalidConstCharts[:limit])
 	}
 
 	result := make([]MainframeChartData, 0, len(resultMap))
