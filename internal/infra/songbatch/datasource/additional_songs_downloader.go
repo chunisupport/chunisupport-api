@@ -143,29 +143,34 @@ func (d *AdditionalSongsDownloader) parseSheetData(data *batchGetResponse) (*add
 		Courses:  []additionalCourseRow{},
 	}
 
+	seenSheets := make(map[string]struct{}, len(requiredAdditionalSongsSheets))
 	for _, valueRange := range data.ValueRanges {
 		sheetName := extractSheetName(valueRange.Range)
 
 		switch sheetName {
 		case "additional_songs":
+			seenSheets[sheetName] = struct{}{}
 			songs, err := d.parseSongsSheet(valueRange.Values)
 			if err != nil {
 				return nil, fmt.Errorf("failed to parse additional_songs: %w", err)
 			}
 			result.Songs = songs
 		case "additional_charts":
+			seenSheets[sheetName] = struct{}{}
 			charts, err := d.parseChartsSheet(valueRange.Values)
 			if err != nil {
 				return nil, fmt.Errorf("failed to parse additional_charts: %w", err)
 			}
 			result.Charts = charts
 		case "additional_songs_charts_we":
+			seenSheets[sheetName] = struct{}{}
 			weCharts, err := d.parseWEChartsSheet(valueRange.Values)
 			if err != nil {
 				return nil, fmt.Errorf("failed to parse additional_songs_charts_we: %w", err)
 			}
 			result.WECharts = weCharts
 		case "courses":
+			seenSheets[sheetName] = struct{}{}
 			courses, err := d.parseCoursesSheet(valueRange.Values)
 			if err != nil {
 				return nil, fmt.Errorf("failed to parse courses: %w", err)
@@ -174,7 +179,20 @@ func (d *AdditionalSongsDownloader) parseSheetData(data *batchGetResponse) (*add
 		}
 	}
 
+	for _, sheetName := range requiredAdditionalSongsSheets {
+		if _, ok := seenSheets[sheetName]; !ok {
+			return nil, fmt.Errorf("required sheet %q is missing from Google Sheets response", sheetName)
+		}
+	}
+
 	return result, nil
+}
+
+var requiredAdditionalSongsSheets = [...]string{
+	"additional_songs",
+	"additional_charts",
+	"additional_songs_charts_we",
+	"courses",
 }
 
 // parseCoursesSheet は courses シートのデータを解析します。
@@ -345,7 +363,14 @@ func (d *AdditionalSongsDownloader) parseWEChartsSheet(values [][]string) ([]add
 
 // extractSheetName はrange文字列からシート名を抽出します
 func extractSheetName(rangeStr string) string {
-	before, _, _ := strings.Cut(rangeStr, "!")
+	before := rangeStr
+	if delimiter := strings.LastIndex(rangeStr, "!"); delimiter >= 0 {
+		before = rangeStr[:delimiter]
+	}
+	if len(before) >= 2 && strings.HasPrefix(before, "'") && strings.HasSuffix(before, "'") {
+		before = before[1 : len(before)-1]
+		before = strings.ReplaceAll(before, "''", "'")
+	}
 	return before
 }
 

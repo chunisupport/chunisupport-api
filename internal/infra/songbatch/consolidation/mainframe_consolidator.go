@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"strconv"
 	"strings"
 	"unicode"
@@ -35,10 +36,15 @@ type mainframeConstConflict struct {
 	mainframeConst float64
 }
 
-type mainframeConstUpdate struct {
-	songID     int
-	diffID     int
-	constValue float64
+type mainframeChartKey struct {
+	songID int
+	diffID int
+}
+
+type mainframeCandidate struct {
+	key   mainframeChartKey
+	match mainframeChartMatch
+	value float64
 }
 
 // MainframeConsolidator は mainframe 由来の定数を補完します。
@@ -56,7 +62,7 @@ func NewMainframeConsolidator(workspace *songchart.SongChartWorkspace, data *imp
 }
 
 // Consolidate は mainframe の譜面定数をワークスペースへ反映します。
-// 公式表示レベルに収まらない定数が1件でもあれば、一部の譜面だけ更新せずエラーを返します。
+// 一意に決まった定数が公式表示レベルに収まらなければ、同期前にエラーを返します。
 func (c *MainframeConsolidator) Consolidate(ctx context.Context) error {
 	if c.data == nil || len(*c.data) == 0 {
 		slog.Warn("Mainframe data is empty; skipping consolidation")
@@ -68,12 +74,13 @@ func (c *MainframeConsolidator) Consolidate(ctx context.Context) error {
 		return err
 	}
 
-	updates := make([]mainframeConstUpdate, 0, len(*c.data))
-	var conflicts []mainframeConstConflict
+	constants := make(map[mainframeChartKey]float64, len(*c.data))
+	conflicting := make(map[mainframeChartKey]float64)
+	candidates := make([]mainframeCandidate, 0, len(*c.data))
 	for _, chart := range *c.data {
 		title := strings.TrimSpace(chart.Title)
 		genre := strings.TrimSpace(chart.Genre)
-		if title == "" || chart.Const <= 0 {
+		if title == "" || chart.Const <= 0 || math.IsNaN(chart.Const) || math.IsInf(chart.Const, 0) {
 			continue
 		}
 
@@ -88,21 +95,39 @@ func (c *MainframeConsolidator) Consolidate(ctx context.Context) error {
 			continue
 		}
 
-		if !songbatch.DisplayLevelBandContains(matched.OfficialConst, chart.Const) {
-			conflicts = append(conflicts, mainframeConstConflict{
-				songTitle:      matched.Title,
-				difficulty:     difficultyLabel(diffID),
-				officialLevel:  songbatch.FormatOfficialDisplayLevel(matched.OfficialConst),
-				mainframeConst: chart.Const,
-			})
+		key := mainframeChartKey{songID: matched.SongID, diffID: diffID}
+		if previous, exists := constants[key]; exists {
+			if previous != chart.Const {
+				conflicting[key] = chart.Const
+			}
 			continue
 		}
+		constants[key] = chart.Const
+		candidates = append(candidates, mainframeCandidate{key: key, match: matched, value: chart.Const})
+	}
 
-		updates = append(updates, mainframeConstUpdate{
-			songID:     matched.SongID,
-			diffID:     diffID,
-			constValue: chart.Const,
-		})
+	var conflictingCharts []string
+	var conflicts []mainframeConstConflict
+	for _, candidate := range candidates {
+		key, matched, value := candidate.key, candidate.match, candidate.value
+		if other, conflict := conflicting[key]; conflict {
+			conflictingCharts = append(conflictingCharts, fmt.Sprintf("%s [%s]: %g / %g", matched.Title, difficultyLabel(key.diffID), value, other))
+			continue
+		}
+		if !songbatch.DisplayLevelBandContains(matched.OfficialConst, value) {
+			conflicts = append(conflicts, mainframeConstConflict{
+				songTitle:      matched.Title,
+				difficulty:     difficultyLabel(key.diffID),
+				officialLevel:  songbatch.FormatOfficialDisplayLevel(matched.OfficialConst),
+				mainframeConst: value,
+			})
+		}
+	}
+
+	if len(conflictingCharts) != 0 {
+		limit := min(len(conflictingCharts), info.SongBatchMainframeConflictReportLimit)
+		slog.WarnContext(ctx, "Skipped conflicting Mainframe constants",
+			"count", len(conflictingCharts), "charts", conflictingCharts[:limit])
 	}
 
 	// 1件でも公式レベルと矛盾する定数があれば、mainframe全体を信用できない。
@@ -112,14 +137,19 @@ func (c *MainframeConsolidator) Consolidate(ctx context.Context) error {
 	}
 
 	var updated int
-	for _, update := range updates {
+	for _, candidate := range candidates {
+		key := candidate.key
+		if _, conflict := conflicting[key]; conflict {
+			c.workspace.PreserveChartConstant(key.songID, key.diffID)
+			continue
+		}
 		result, err := c.workspace.DB().ExecContext(ctx, `
 UPDATE charts
 SET const = ?, is_const_unknown = 0
 WHERE song_id = ? AND difficulty_id = ?
-`, update.constValue, update.songID, update.diffID)
+`, candidate.value, key.songID, key.diffID)
 		if err != nil {
-			return fmt.Errorf("failed to update mainframe chart song_id=%d diff=%d: %w", update.songID, update.diffID, err)
+			return fmt.Errorf("failed to update mainframe chart song_id=%d diff=%d: %w", key.songID, key.diffID, err)
 		}
 
 		affected, _ := result.RowsAffected()
