@@ -3,6 +3,7 @@ package xapi
 import (
 	"context"
 	"errors"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -100,3 +101,37 @@ func TestUserClient_GetAuthenticatedUser_通信失敗時は原因を保持して
 	assert.Equal(t, usecase.XAuthenticatedUser{}, got)
 	assert.True(t, called)
 }
+
+func TestUserClient_GetAuthenticatedUser_エラー本文の読み捨てを制限する(t *testing.T) {
+	body := &countingBody{reader: strings.NewReader(strings.Repeat("x", maxResponseBytes*2))}
+	base := &http.Client{Transport: roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusInternalServerError,
+			Status:     "500 Internal Server Error",
+			Header:     make(http.Header),
+			Body:       body,
+			Request:    r,
+		}, nil
+	})}
+	client := newUserClient("consumer-key", "consumer-secret", "https://api.x.com", base)
+
+	_, err := client.GetAuthenticatedUser(context.Background(), "access-token", "access-secret")
+
+	require.Error(t, err)
+	assert.LessOrEqual(t, body.read, int64(maxResponseBytes))
+}
+
+type countingBody struct {
+	reader *strings.Reader
+	read   int64
+}
+
+func (b *countingBody) Read(p []byte) (int, error) {
+	n, err := b.reader.Read(p)
+	b.read += int64(n)
+	return n, err
+}
+
+func (b *countingBody) Close() error { return nil }
+
+var _ io.ReadCloser = (*countingBody)(nil)

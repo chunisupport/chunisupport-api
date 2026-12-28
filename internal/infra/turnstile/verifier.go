@@ -20,6 +20,7 @@ import (
 const (
 	siteverifyEndpoint = "https://challenges.cloudflare.com/turnstile/v0/siteverify"
 	requestTimeout     = 5 * time.Second
+	maxResponseBytes   = 10 * 1024
 )
 
 type verifier struct {
@@ -86,7 +87,7 @@ func (v *verifier) VerifyTurnstile(ctx context.Context, token string, remoteIP s
 		return errors.Join(usecase.ErrInternalError, err)
 	}
 	defer func() {
-		_, _ = io.Copy(io.Discard, resp.Body)
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, maxResponseBytes))
 		if err := resp.Body.Close(); err != nil {
 			slog.WarnContext(ctx, "failed to close response body", "error", err)
 		}

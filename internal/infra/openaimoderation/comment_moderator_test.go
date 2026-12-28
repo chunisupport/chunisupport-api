@@ -5,6 +5,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -102,3 +103,39 @@ func TestCommentModerator_IsFlagged_キャンセルの原因を保持する(t *t
 	// Then
 	require.ErrorIs(t, err, context.Canceled)
 }
+
+func TestCommentModerator_IsFlagged_エラー本文の読み捨てを制限する(t *testing.T) {
+	body := &countingResponseBody{reader: strings.NewReader(strings.Repeat("x", maxResponseBytes*2))}
+	client := &http.Client{Transport: moderationRoundTripFunc(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusInternalServerError,
+			Status:     "500 Internal Server Error",
+			Header:     make(http.Header),
+			Body:       body,
+			Request:    r,
+		}, nil
+	})}
+	moderator := newCommentModerator("api-key", "https://api.openai.com", client)
+
+	_, err := moderator.IsFlagged(context.Background(), "よろしく")
+
+	require.Error(t, err)
+	assert.LessOrEqual(t, body.read, int64(maxResponseBytes))
+}
+
+type moderationRoundTripFunc func(*http.Request) (*http.Response, error)
+
+func (f moderationRoundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+type countingResponseBody struct {
+	reader *strings.Reader
+	read   int64
+}
+
+func (b *countingResponseBody) Read(p []byte) (int, error) {
+	n, err := b.reader.Read(p)
+	b.read += int64(n)
+	return n, err
+}
+
+func (b *countingResponseBody) Close() error { return nil }

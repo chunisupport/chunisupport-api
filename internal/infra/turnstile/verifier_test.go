@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/chunisupport/chunisupport-api/internal/usecase"
@@ -447,3 +448,35 @@ func TestVerifier_VerifyTurnstile_不正な形のオリジンは除外する(t *
 		})
 	}
 }
+
+func TestVerifier_VerifyTurnstile_エラー本文の読み捨てを制限する(t *testing.T) {
+	body := &turnstileCountingBody{reader: strings.NewReader(strings.Repeat("x", maxResponseBytes*2))}
+	client := &http.Client{Transport: requestContractTransport(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusInternalServerError,
+			Status:     "500 Internal Server Error",
+			Header:     make(http.Header),
+			Body:       body,
+			Request:    r,
+		}, nil
+	})}
+	verifier := newTestVerifier(t, []string{"https://app.example.com"}, "https://challenges.cloudflare.com/turnstile/v0/siteverify", client)
+
+	err := verifier.VerifyTurnstile(context.Background(), "turnstile-token", "", "login")
+
+	require.Error(t, err)
+	assert.LessOrEqual(t, body.read, int64(maxResponseBytes))
+}
+
+type turnstileCountingBody struct {
+	reader *strings.Reader
+	read   int64
+}
+
+func (b *turnstileCountingBody) Read(p []byte) (int, error) {
+	n, err := b.reader.Read(p)
+	b.read += int64(n)
+	return n, err
+}
+
+func (b *turnstileCountingBody) Close() error { return nil }
