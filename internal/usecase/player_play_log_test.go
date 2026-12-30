@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"testing/synctest"
 	"time"
 
 	"github.com/chunisupport/chunisupport-api/internal/domain/entity"
@@ -401,22 +402,26 @@ func TestRegister_PlayLogIsNewUpdatedAt(t *testing.T) {
 	})
 
 	t.Run("TIMESTAMP上限超過のplayed_atは使わない", func(t *testing.T) {
-		futureCollectedAt := time.Date(2038, 1, 20, 0, 0, 0, 0, time.UTC)
-		fx, _ := newFixtureWithCandidates(t)
-		fx.payload.UpdatedAt = futureCollectedAt.Format(time.RFC3339)
-		fx.payload.Scores.Standard = []PlayerDataScoreEntry{
-			{Idx: "full-song", Diff: "MASTER", Score: 1005000, Slot: new("best"), Order: new(1)},
-		}
-		log := validPlayLogEntry()
-		log.Score = new(1005000)
-		log.IsNew = new(true)
-		log.PlayedAt = "2038/01/19 12:15"
-		fx.payload.ScoreHistory = []PlayerDataPlayLogEntry{log}
+		synctest.Test(t, func(t *testing.T) {
+			futureCollectedAt := time.Date(2038, 1, 20, 0, 0, 0, 0, time.UTC)
+			// 未来の更新日時は受け付けないため、時計を更新日時まで進めて登録します。
+			time.Sleep(time.Until(futureCollectedAt))
+			fx, _ := newFixtureWithCandidates(t)
+			fx.payload.UpdatedAt = futureCollectedAt.Format(time.RFC3339)
+			fx.payload.Scores.Standard = []PlayerDataScoreEntry{
+				{Idx: "full-song", Diff: "MASTER", Score: 1005000, Slot: new("best"), Order: new(1)},
+			}
+			log := validPlayLogEntry()
+			log.Score = new(1005000)
+			log.IsNew = new(true)
+			log.PlayedAt = "2038/01/19 12:15"
+			fx.payload.ScoreHistory = []PlayerDataPlayLogEntry{log}
 
-		_, err := fx.uc.Register(context.Background(), fx.user, fx.payload, "play-log-timestamp-upper-bound")
-		require.NoError(t, err)
-		require.Len(t, fx.data.savedInput.FullRecordsToInsert, 1)
-		assert.Equal(t, futureCollectedAt, fx.data.savedInput.FullRecordsToInsert[0].State.UpdatedAt)
+			_, err := fx.uc.Register(context.Background(), fx.user, fx.payload, "play-log-timestamp-upper-bound")
+			require.NoError(t, err)
+			require.Len(t, fx.data.savedInput.FullRecordsToInsert, 1)
+			assert.Equal(t, futureCollectedAt, fx.data.savedInput.FullRecordsToInsert[0].State.UpdatedAt)
+		})
 	})
 }
 

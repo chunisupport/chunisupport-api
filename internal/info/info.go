@@ -194,6 +194,9 @@ const (
 	// PlayerDataMaxBytes は一時保存の受付時と確定時で共通の、プレイヤーデータJSON（展開後）の上限です。
 	// 受付時と確定時で受け付ける大きさが食い違わないよう、1か所で定めます。
 	PlayerDataMaxBytes = 5 * 1024 * 1024
+	// PlayerDataMaxClockSkew は、プレイヤーデータの更新日時がサーバーの現在時刻より進んでいてよい幅です。
+	// 送信元の端末の時計のわずかなずれは許容します。
+	PlayerDataMaxClockSkew = 5 * time.Minute
 
 	// セキュリティヘッダー
 	// APIはJSONだけを返し、HTMLとして描画・埋め込みされることがないため、最も制限の強い値を使います。
