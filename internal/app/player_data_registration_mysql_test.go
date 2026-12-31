@@ -256,4 +256,14 @@ func TestPlayerDataRegistrationMySQL_全件取得1回でDB再取得の結果と�
 	assert.Equal(t, 6, savedPlayer.PossessionID)
 	assert.Equal(t, 1, countingRecordRepo.findByPlayerIDCalls, "2回目登録で通常譜面の全件取得は1回であること")
 	verifyMatchesDB(t, secondResult.PlayerID, afterFirstStats, secondResult)
+
+	// When 3: 秒未満の端数が付いた更新日時で登録し、同じデータを再送する
+	thirdPayload := *secondPayload
+	thirdPayload.UpdatedAt = secondUpdatedAt.Add(time.Hour + 700*time.Millisecond).Format(time.RFC3339Nano)
+	_, err = uc.Register(ctx, user, &thirdPayload, "hash-third")
+	require.NoError(t, err)
+	_, err = uc.Register(ctx, user, &thirdPayload, "hash-third")
+
+	// Then 3: 保存時の丸めで古いデータと誤判定されず、再送も成功する
+	require.NoError(t, err)
 }

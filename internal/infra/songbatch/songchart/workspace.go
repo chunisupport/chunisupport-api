@@ -431,8 +431,20 @@ func (w *SongChartWorkspace) loadWorkspaceWorldsendCharts(ctx context.Context) (
 	return charts, nil
 }
 
+// withMySQLRowLock はMySQLの場合だけ行ロックを付けます。テストで同期先に使うSQLiteは FOR UPDATE を解釈できません。
+func withMySQLRowLock(mysql apirepo.Executor, query string) string {
+	if driver, ok := mysql.(interface{ DriverName() string }); ok && driver.DriverName() == "mysql" {
+		return query + " FOR UPDATE"
+	}
+	return query
+}
+
+// loadMySQLSongs は公式IDごとの楽曲を、同期が終わるまで行をロックして読みます。
+// 同期中に編集者が保存した譜面定数などを、先に読んだ古い値で上書きしないためです。
+// 編集画面の保存は譜面より先に楽曲行をロックするので、楽曲行のロックだけで譜面の同時更新も防げます。
 func loadMySQLSongs(ctx context.Context, mysql apirepo.Executor) (map[string]mysqlSong, error) {
-	rows, err := mysql.QueryContext(ctx, `SELECT id, official_idx FROM songs WHERE official_idx IS NOT NULL`)
+	query := withMySQLRowLock(mysql, "SELECT id, official_idx FROM songs WHERE official_idx IS NOT NULL ORDER BY id")
+	rows, err := mysql.QueryContext(ctx, query)
 	if err != nil {
 		return nil, fmt.Errorf("failed to load mysql songs: %w", err)
 	}
@@ -501,11 +513,8 @@ type songNameFolderUpdate struct {
 }
 
 func syncMySQLSongNameFolderIDs(ctx context.Context, mysql apirepo.Executor, idsByCode map[string]int, chunkSize int) error {
-	query := "SELECT id, title, reading, name_folder_id FROM songs ORDER BY id"
-	// 読みの同時更新を古いスナップショットの所属で上書きしないよう、MySQLでは最新行をロックして読みます。
-	if driver, ok := mysql.(interface{ DriverName() string }); ok && driver.DriverName() == "mysql" {
-		query += " FOR UPDATE"
-	}
+	// 読みの同時更新を古いスナップショットの所属で上書きしないよう、最新行をロックして読みます。
+	query := withMySQLRowLock(mysql, "SELECT id, title, reading, name_folder_id FROM songs ORDER BY id")
 	rows, err := mysql.QueryContext(ctx, query)
 	if err != nil {
 		return fmt.Errorf("failed to load mysql song name folder data: %w", err)

@@ -2622,7 +2622,7 @@ schema version 1の保存済み結果も取得できますが、`metric_diffs` �
 | `scores.worldsend` | array | ✓ | WORLD'S END スコア配列 |
 | `scores.course` | array | | コーススコア配列。省略時は空配列として扱う |
 | `score_history` | array | ✓ | 直近のプレイ履歴。新しい順で1〜50件 |
-| `updated_at` | string | ✓ | 更新日時 (ISO8601) |
+| `updated_at` | string | ✓ | 更新日時 (ISO8601)。秒未満は切り捨てます。サーバーの現在時刻より5分を超えて先の日時は`422 validation_failed`となります |
 | `research_player_id` | string | | 譜面定数調査用ID。ブックマークレットがブラウザ内でフレンドコードから作るSHA-256の16進表記（小文字64文字）。値そのものはプレイヤーデータとして保存せず、[譜面定数調査サイトへの送信](#譜面定数調査サイトへの送信)と[CHUNITHMアカウントの切り替え検知](#chunithmアカウントの切り替え検知)にだけ使います（`POST /internal/player-data/temp` では本文ごと一時データに含まれ、commit または有効期限切れで消えます）。切り替え検知のため、サーバーの秘密鍵でHMAC-SHA256した不可逆なハッシュだけを保存します。省略時や形式が違う場合は、送信と切り替え検知を行わないだけでエラーにしません |
 
 `rating`、`overpower.value`、`overpower.percentage`は常にセットかつ小数第2位までの値として必要です。いずれかの省略・`null`・小数第3位以下を含む値は`422 validation_failed`となり、既存の公式値を更新しません。`overpower.percentage`は0以上100以下です。既存の`data_collected_at`より古い`updated_at`、同一`updated_at`で異なる公式指標を送信した場合、または同一`updated_at`で保存済み本文と異なる本文を送信した場合は`409 conflict`となり、現在値と履歴の時系列を維持します。同一`updated_at`の再送は、本文のSHA-256ハッシュも一致する場合のみ冪等な入力として受け付けます。

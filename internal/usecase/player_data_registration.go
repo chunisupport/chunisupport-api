@@ -13,6 +13,7 @@ import (
 	"github.com/chunisupport/chunisupport-api/internal/domain/service"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/friendcodehash"
 	"github.com/chunisupport/chunisupport-api/internal/domain/vo/playername"
+	"github.com/chunisupport/chunisupport-api/internal/info"
 	api_internal "github.com/chunisupport/chunisupport-api/internal/usecase/playerdataresult"
 )
 
@@ -96,6 +97,9 @@ func (us *playerDataUsecase) Register(ctx context.Context, user *entity.User, pa
 
 	lastPlayedAt, updatedAt, err := parsePlayerDataTimes(payload.LastPlayed, payload.UpdatedAt)
 	if err != nil {
+		return nil, err
+	}
+	if err := validatePlayerDataUpdatedAt(updatedAt, time.Now()); err != nil {
 		return nil, err
 	}
 
@@ -329,6 +333,8 @@ func (us *playerDataUsecase) validatePlayerDataIdentity(ctx context.Context, tx 
 
 // parsePlayerDataTimes はゲーム由来の時刻をUTCへ正規化します。
 // lastPlayed はCHUNITHM-NETが日本時間の時刻として出力する仕様であり、API出力用timezoneとは独立しています。
+// updatedAtRaw の秒未満は切り捨てます。players.data_collected_at は秒精度で、端数を残すと保存時の四捨五入で
+// 保存値が送信値より進み、同じデータの再送を古いデータと誤って判定するためです。
 func parsePlayerDataTimes(lastPlayed, updatedAtRaw string) (*time.Time, time.Time, error) {
 	var lastPlayedAt *time.Time
 	if strings.TrimSpace(lastPlayed) != "" {
@@ -352,7 +358,19 @@ func parsePlayerDataTimes(lastPlayed, updatedAtRaw string) (*time.Time, time.Tim
 		}
 	}
 
-	return lastPlayedAt, updatedAt.UTC(), nil
+	return lastPlayedAt, updatedAt.UTC().Truncate(time.Second), nil
+}
+
+// validatePlayerDataUpdatedAt は更新日時がサーバーの現在時刻より進みすぎていないことを確認します。
+// 未来の日時を保存すると、以後の正しい日時の登録がその日時まで古いデータとして拒否され続けるためです。
+func validatePlayerDataUpdatedAt(updatedAt, now time.Time) error {
+	if updatedAt.After(now.Add(info.PlayerDataMaxClockSkew)) {
+		return &PlayerDataValidationError{
+			Field:   "updated_at",
+			Message: fmt.Sprintf("must not be more than %s ahead of the server time", info.PlayerDataMaxClockSkew),
+		}
+	}
+	return nil
 }
 
 var playerDataJST = func() *time.Location {

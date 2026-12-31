@@ -32,6 +32,44 @@ func TestParsePlayerDataTimes_UTCへ正規化する(t *testing.T) {
 	assert.Equal(t, time.Date(2023, 12, 31, 15, 0, 0, 0, time.UTC), updatedAt)
 }
 
+func TestParsePlayerDataTimes_更新日時の秒未満を切り捨てる(t *testing.T) {
+	// When
+	_, updatedAt, err := parsePlayerDataTimes("", "2024-01-01T10:00:00.700Z")
+
+	// Then
+	require.NoError(t, err)
+	assert.Equal(t, time.Date(2024, 1, 1, 10, 0, 0, 0, time.UTC), updatedAt)
+}
+
+func TestValidatePlayerDataUpdatedAt_許容幅を超える未来の日時だけを拒否する(t *testing.T) {
+	now := time.Date(2026, 12, 31, 12, 0, 0, 0, time.UTC)
+	tests := []struct {
+		name      string
+		updatedAt time.Time
+		wantErr   bool
+	}{
+		{name: "過去の日時は受け付ける", updatedAt: now.AddDate(-1, 0, 0)},
+		{name: "許容幅ちょうどの未来は受け付ける", updatedAt: now.Add(info.PlayerDataMaxClockSkew)},
+		{name: "許容幅を1秒超える未来は拒否する", updatedAt: now.Add(info.PlayerDataMaxClockSkew + time.Second), wantErr: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			// When
+			err := validatePlayerDataUpdatedAt(tt.updatedAt, now)
+
+			// Then
+			if !tt.wantErr {
+				assert.NoError(t, err)
+				return
+			}
+			var validationErr *PlayerDataValidationError
+			require.ErrorAs(t, err, &validationErr)
+			assert.Equal(t, "updated_at", validationErr.Field)
+		})
+	}
+}
+
 func TestParsePlayerDataTimes_不正な日時はフィールド付き検証エラーになる(t *testing.T) {
 	tests := []struct {
 		name       string
