@@ -56,7 +56,7 @@
 - `/internal/player-data/temp`: **1分あたり30回/IP**
 - `/internal/player-data/commit`: **30秒あたり1回/ユーザー**（本人確認を求める `409 confirmation_required` は数えません）。確認要求も含めた試行回数は **30秒あたり10回/ユーザー** までです
 - `/internal/users/*`、`/internal/songs/*`、`/internal/worldsend-songs/*`、`/internal/courses` の公開参照系、および `/internal/best-slot-rankings`（Firebase Bearer任意）: **未認証時のみ1分あたり60回/IP**
-- 内部APIの認証済み参照系（`GET /internal/me/*`、`GET /internal/app-announcements`、`GET /internal/friends/*`、`/internal/friend-rankings/*`、`/internal/friend-comparisons/*`、および上記の公開参照系を認証済みで呼んだ場合）: **全エンドポイント合計で1分あたり300回/ユーザー**
+- 内部APIの認証済み参照系（`GET /internal/me/*`、`GET /internal/app-announcements`、`GET /internal/friends/*`、`/internal/friend-rankings/*`、`/internal/friend-comparisons/*`、`GET /internal/users/:username/record/play-history`、および上記の公開参照系を認証済みで呼んだ場合）: **全エンドポイント合計で1分あたり300回/ユーザー**
 - `/v1/*`: **15分あたり150回（PLAYER） / 3,000回（EDITOR/EXTDEV） / 150,000回（ADMIN）**
 - `/compat/chunirec/2.0/*`: **`/v1` と同一**
 - `/compat/reiwa/1/*`: **`/v1` と同一**
@@ -3949,6 +3949,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
 ### GET `/internal/users/:username/record/play-history`
 
 - **認証**: Firebase Bearer 必須
+- **レートリミット**: 内部APIの認証済み参照系と共有（全エンドポイント合計で1分間300回/ユーザー）
 - **概要**: 対象ユーザーの直近プレイ履歴を、登録時の新しい順で最大50件返します。通常楽曲またはWORLD'S END譜面に現行マスタで紐付く場合だけ `title` を返します。`difficulty` は保存時の難易度（WORLD'S END は `WORLDSEND`）を返し、解決できない古いデータでは `null` になります。非公開設定のユーザーは本人または承認済みフレンド以外 404 を返します。
 - **レスポンスヘッダー**: `Cache-Control: private, no-store`
 
@@ -3995,6 +3996,7 @@ BASIC・ADVANCED・EXPERT・MASTERがすべて存在する通常楽曲を対象�
   - 401 Unauthorized (`missing_token` / `invalid_token`): Firebase認証が必要
   - 403 Forbidden (`forbidden`): EDITOR または ADMIN 権限が必要
   - 404 Not Found (`user_not_found`): ユーザーが存在しない、または非公開設定で閲覧できない
+  - 429 Too Many Requests (`too_many_requests`): レート制限超過
   - 500 Internal Server Error (`internal_error`): 取得失敗
 
 ### GET `/internal/users/:username/record/songs/:id`
