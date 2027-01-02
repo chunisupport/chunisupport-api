@@ -42,3 +42,32 @@ func TestRegisterRoutes_認証済みユーザーの内部API参照はエンド�
 		}
 	}
 }
+
+func TestRegisterRoutes_プレイ履歴は認証済み参照系と回数制限の枠を共有する(t *testing.T) {
+	// Given: 通常アカウントがプレイ履歴以外の参照系で上限の1回手前まで呼び出している
+	e, _ := newRouteAuthorizationSpy(t)
+	get := func(path string) int {
+		req := httptest.NewRequestWithContext(context.Background(), http.MethodGet, path, nil)
+		req.Header.Set(echo.HeaderAuthorization, "Bearer firebase:player-token")
+		rec := httptest.NewRecorder()
+		e.ServeHTTP(rec, req)
+		return rec.Code
+	}
+	const (
+		profilePath     = "/internal/users/targetuser/profile"
+		playHistoryPath = "/internal/users/targetuser/record/play-history"
+	)
+	for range info.InternalAuthenticatedReadRateLimitRequests - 1 {
+		assert.Equal(t, http.StatusNoContent, get(profilePath))
+	}
+
+	// When
+	lastAllowed := get(playHistoryPath)
+	exceeded := get(playHistoryPath)
+	otherRead := get(profilePath)
+
+	// Then: プレイ履歴も同じ枠を消費し、上限を超えるとどちらも429になる
+	assert.Equal(t, http.StatusNoContent, lastAllowed)
+	assert.Equal(t, http.StatusTooManyRequests, exceeded)
+	assert.Equal(t, http.StatusTooManyRequests, otherRead)
+}
