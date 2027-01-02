@@ -256,7 +256,11 @@ func (c *Cache) ReloadVersions(ctx context.Context) error {
 	}
 	c.versionsReloadMu.Lock()
 	defer c.versionsReloadMu.Unlock()
+	return c.reloadVersionsLocked(ctx)
+}
 
+// reloadVersionsLocked は再読込の本体です。versionsReloadMu を保持した状態で呼び出します。
+func (c *Cache) reloadVersionsLocked(ctx context.Context) error {
 	const query = `SELECT id, name, short_name, released_at FROM versions`
 	allVersions, err := loadVersionMasters(ctx, c.db, query)
 	if err != nil {
@@ -311,16 +315,28 @@ func (c *Cache) PublicVersionsByID() map[int]Version {
 	return versionsByID
 }
 
+// reloadVersionsIfStale は前回の再読込に失敗している場合だけDBから読み直します。
+// 先に待っていた参照が復旧を終えていることがあるため、ロックの取得後に状態を再確認します。
+// 期限はロック待ちも含めて数えます。DB障害が続く間、待機した参照が順に期限いっぱい待つのを防ぐためです。
 func (c *Cache) reloadVersionsIfStale() {
-	c.versionsMu.RLock()
-	stale := c.versionsStale
-	c.versionsMu.RUnlock()
-	if !stale {
+	if !c.isVersionsStale() {
 		return
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), info.VersionCacheReloadTimeout)
 	defer cancel()
-	_ = c.ReloadVersions(ctx)
+	c.versionsReloadMu.Lock()
+	defer c.versionsReloadMu.Unlock()
+	if !c.isVersionsStale() {
+		return
+	}
+	_ = c.reloadVersionsLocked(ctx)
+}
+
+// isVersionsStale は前回の再読込に失敗し、読み直しが必要な状態かを返します。
+func (c *Cache) isVersionsStale() bool {
+	c.versionsMu.RLock()
+	defer c.versionsMu.RUnlock()
+	return c.versionsStale
 }
 
 func (c *Cache) currentTime() time.Time {

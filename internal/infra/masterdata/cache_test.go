@@ -2,6 +2,8 @@ package masterdata
 
 import (
 	"context"
+	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -11,6 +13,7 @@ import (
 	"github.com/jmoiron/sqlx"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	_ "modernc.org/sqlite"
 )
 
 func TestCache_GetAccountTypeNameByID(t *testing.T) {
@@ -377,6 +380,66 @@ func TestCache_PublicVersionsByID_stale再読込失敗時は旧値を保持し�
 	assert.Equal(t, "VRS", recovered[1].ShortName)
 	assert.Equal(t, "CHUNITHM NEW", recovered[2].Name)
 	assert.Equal(t, "NEW", recovered[2].ShortName)
+}
+
+// TestCache_PublicVersionsByID_並行参照が重なっても復旧時のDB読取は1回で済む は、
+// 再読込の完了待ちだった参照が、復旧後に同じ内容を読み直さないことを保証します。
+func TestCache_PublicVersionsByID_並行参照が重なっても復旧時のDB読取は1回で済む(t *testing.T) {
+	// Given: 接続を使い回さないDBを用意し、閉じられた接続の数をDB読取の回数として数える。
+	const readers = 10
+	db, err := sqlx.Open("sqlite", filepath.Join(t.TempDir(), "versions.db"))
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	db.SetMaxIdleConns(0)
+	_, err = db.Exec(`CREATE TABLE versions (id INTEGER PRIMARY KEY, name TEXT NOT NULL, short_name TEXT NOT NULL, released_at DATETIME NOT NULL)`)
+	require.NoError(t, err)
+	_, err = db.Exec(`INSERT INTO versions (id, name, short_name, released_at) VALUES (1, 'CHUNITHM VERSE', 'VRS', '2025-01-01 00:00:00')`)
+	require.NoError(t, err)
+	cache := &Cache{
+		db:              db,
+		now:             func() time.Time { return time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC) },
+		allVersions:     map[string]Version{},
+		allVersionsByID: map[int]Version{},
+		versionsStale:   true,
+	}
+	closedBefore := db.Stats().MaxIdleClosed
+
+	// When: 再読込用ロックを保持したまま参照を始め、全員を待機させてから解放する。
+	results := make([]map[int]Version, readers)
+	var wg sync.WaitGroup
+	cache.versionsReloadMu.Lock()
+	for i := range readers {
+		wg.Go(func() { results[i] = cache.PublicVersionsByID() })
+	}
+	time.Sleep(50 * time.Millisecond)
+	cache.versionsReloadMu.Unlock()
+	wg.Wait()
+
+	// Then
+	assert.Equal(t, int64(1), db.Stats().MaxIdleClosed-closedBefore)
+	for _, versions := range results {
+		assert.Contains(t, versions, 1)
+	}
+}
+
+// TestCache_ReloadVersions_古い状態でなくてもDBから読み直す は、管理APIによる変更の反映が省略されないことを保証します。
+func TestCache_ReloadVersions_古い状態でなくてもDBから読み直す(t *testing.T) {
+	// Given
+	db, err := sqlx.Open("sqlite", filepath.Join(t.TempDir(), "versions.db"))
+	require.NoError(t, err)
+	t.Cleanup(func() { require.NoError(t, db.Close()) })
+	_, err = db.Exec(`CREATE TABLE versions (id INTEGER PRIMARY KEY, name TEXT NOT NULL, short_name TEXT NOT NULL, released_at DATETIME NOT NULL)`)
+	require.NoError(t, err)
+	_, err = db.Exec(`INSERT INTO versions (id, name, short_name, released_at) VALUES (1, 'CHUNITHM VERSE', 'VRS', '2025-01-01 00:00:00')`)
+	require.NoError(t, err)
+	cache := &Cache{db: db, now: time.Now, allVersions: map[string]Version{}, allVersionsByID: map[int]Version{}}
+
+	// When
+	err = cache.ReloadVersions(context.Background())
+
+	// Then
+	require.NoError(t, err)
+	assert.Contains(t, cache.PublicVersionsByID(), 1)
 }
 
 func insertVersionRows(t *testing.T, db *sqlx.DB, pastDate, today, futureDate time.Time) {
