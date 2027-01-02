@@ -282,3 +282,19 @@ func TestHonorUsecase_GetHonor_IDが1のときリポジトリへそのIDで問�
 	assert.True(t, repo.findByIDCalled)
 	assert.Equal(t, 1, repo.findByIDID)
 }
+
+func TestHonorUsecase_CreateHonor_バージョンの再読込を起動しない(t *testing.T) {
+	// Given
+	repo := &honorRepositoryMock{createResult: &entity.Honor{ID: 10}}
+	exec := &honorNoopExecutor{}
+	uc := usecase.NewHonorUsecase(repo, &versionReloadForbiddenProvider{t: t, masters: &masterdata.MasterDataMasters{
+		HonorTypes: map[string]master.HonorType{"gold": {ID: 2, Name: "gold"}},
+	}}, &honorPassthroughTransactionManager{tx: exec}, exec)
+
+	// When
+	_, err := uc.CreateHonor(context.Background(), usecase.HonorInput{Name: "称号A", TypeName: "gold"})
+
+	// Then
+	require.NoError(t, err)
+	assert.True(t, repo.createCalled)
+}

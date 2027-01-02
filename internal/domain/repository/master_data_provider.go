@@ -44,5 +44,9 @@ type GoalMasterProvider interface {
 
 // MasterDataMasterProvider はマスタデータAPIで必要なマスタデータを提供します。
 type MasterDataMasterProvider interface {
+	// MasterDataMasters はバージョンを含む全マスタを返します。バージョンが古い場合はDBからの再読込を待ちます。
 	MasterDataMasters() *masterdata.MasterDataMasters
+	// MasterDataMastersWithoutVersions は Versions を空にした全マスタを返します。
+	// バージョンを使わない処理がDBの復旧を待たずに済むよう、再読込は行いません。
+	MasterDataMastersWithoutVersions() *masterdata.MasterDataMasters
 }

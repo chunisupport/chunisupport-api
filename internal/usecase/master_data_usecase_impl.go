@@ -94,7 +94,7 @@ func (u *masterDataUsecase) GetVersions(_ context.Context) []masterdata.Version 
 
 // GetGenres はゲームの正規表示順（SortOrder昇順）のジャンル一覧を返します。
 func (u *masterDataUsecase) GetGenres(_ context.Context) []masterdata.Genre {
-	masters := u.masterProvider.MasterDataMasters()
+	masters := u.masterProvider.MasterDataMastersWithoutVersions()
 	if masters == nil {
 		return []masterdata.Genre{}
 	}
@@ -104,7 +104,7 @@ func (u *masterDataUsecase) GetGenres(_ context.Context) []masterdata.Genre {
 
 // GetHonorTypes はID昇順の称号タイプ一覧を返します。
 func (u *masterDataUsecase) GetHonorTypes(_ context.Context) []masterdata.Item {
-	masters := u.masterProvider.MasterDataMasters()
+	masters := u.masterProvider.MasterDataMastersWithoutVersions()
 	if masters == nil {
 		return []masterdata.Item{}
 	}
@@ -184,7 +184,7 @@ func sortedVersionsByReleasedAt(versions map[int]masterdata.Version) []masterdat
 
 // GetPermissions は権限変更の入力候補として、内部IDを公開せずマスタ順の権限名を返します。
 func (u *masterDataUsecase) GetPermissions(_ context.Context) []string {
-	masters := u.masterProvider.MasterDataMasters()
+	masters := u.masterProvider.MasterDataMastersWithoutVersions()
 	if masters == nil {
 		return []string{}
 	}
@@ -200,7 +200,7 @@ func (u *masterDataUsecase) GetPermissions(_ context.Context) []string {
 
 // GetNameFolders は名前順フォルダを表示順で返します。
 func (u *masterDataUsecase) GetNameFolders(_ context.Context) []masterdata.NameFolder {
-	masters := u.masterProvider.MasterDataMasters()
+	masters := u.masterProvider.MasterDataMastersWithoutVersions()
 	if masters == nil {
 		return []masterdata.NameFolder{}
 	}
