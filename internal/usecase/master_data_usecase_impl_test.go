@@ -22,6 +22,26 @@ func (m *masterDataMasterProviderMock) MasterDataMasters() *masterdata.MasterDat
 	return m.masters
 }
 
+func (m *masterDataMasterProviderMock) MasterDataMastersWithoutVersions() *masterdata.MasterDataMasters {
+	return m.masters
+}
+
+// versionReloadForbiddenProvider はバージョンの再読込を伴う取得を検出するプロバイダです。
+type versionReloadForbiddenProvider struct {
+	t       *testing.T
+	masters *masterdata.MasterDataMasters
+}
+
+func (p *versionReloadForbiddenProvider) MasterDataMasters() *masterdata.MasterDataMasters {
+	p.t.Helper()
+	assert.Fail(p.t, "バージョンを使わない処理がバージョンの再読込を起動しました")
+	return p.masters
+}
+
+func (p *versionReloadForbiddenProvider) MasterDataMastersWithoutVersions() *masterdata.MasterDataMasters {
+	return p.masters
+}
+
 // chartStatsMasterProviderMock は ChartStatsMasterProvider のモックです。
 type chartStatsMasterProviderMock struct {
 	bands []*ratingband.RatingBand
@@ -439,4 +459,22 @@ func TestMasterDataUsecase_GetPermissions(t *testing.T) {
 			assert.Equal(t, tt.want, uc.GetPermissions(context.Background()))
 		})
 	}
+}
+
+// バージョンDBの障害中も、メモリ上のマスタだけで応答できる処理が復旧を待たないことを検証します。
+func TestMasterDataUsecase_バージョンを使わない取得は再読込を起動しない(t *testing.T) {
+	// Given
+	uc := usecase.NewMasterDataUsecase(&versionReloadForbiddenProvider{t: t, masters: &masterdata.MasterDataMasters{
+		Genres:       map[string]master.Genre{"ORIGINAL": {ID: 1, Name: "ORIGINAL", ShortName: "ORI"}},
+		HonorTypes:   map[string]master.HonorType{"gold": {ID: 2, Name: "gold"}},
+		NameFolders:  map[string]masterdata.NameFolder{"KA": {ID: 3, Code: "KA", Name: "か行"}},
+		AccountTypes: map[string]master.AccountType{"PLAYER": {ID: 4, Name: "PLAYER"}},
+	}}, &chartStatsMasterProviderMock{})
+	ctx := context.Background()
+
+	// When & Then
+	assert.Equal(t, []masterdata.Genre{{ID: 1, Name: "ORIGINAL", ShortName: "ORI"}}, uc.GetGenres(ctx))
+	assert.Equal(t, []masterdata.Item{{ID: 2, Name: "gold"}}, uc.GetHonorTypes(ctx))
+	assert.Equal(t, []masterdata.NameFolder{{ID: 3, Code: "KA", Name: "か行"}}, uc.GetNameFolders(ctx))
+	assert.Equal(t, []string{"PLAYER"}, uc.GetPermissions(ctx))
 }

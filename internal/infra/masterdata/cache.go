@@ -533,21 +533,31 @@ func (c *Cache) GoalMasters() *domainmasterdata.GoalMasters {
 	}
 }
 
-// MasterDataMasters はマスタデータAPIで必要なマスタ集合を返します。
+// MasterDataMasters はマスタデータAPIで必要なマスタ集合を、公開済みのバージョンを含めて返します。
 func (c *Cache) MasterDataMasters() *domainmasterdata.MasterDataMasters {
-	if c == nil {
+	masters := c.MasterDataMastersWithoutVersions()
+	if masters == nil {
 		return nil
 	}
 
 	publicVersions := c.PublicVersionsByID()
-	versionsByID := make(map[int]domainmasterdata.Version, len(publicVersions))
+	masters.Versions = make(map[int]domainmasterdata.Version, len(publicVersions))
 	for k, v := range publicVersions {
-		versionsByID[k] = domainmasterdata.Version{
+		masters.Versions[k] = domainmasterdata.Version{
 			ID:         v.ID,
 			Name:       v.Name,
 			ShortName:  v.ShortName,
 			ReleasedAt: v.ReleasedAt,
 		}
+	}
+	return masters
+}
+
+// MasterDataMastersWithoutVersions は Versions を除くマスタ集合をメモリ上の値だけで返します。
+// バージョンの参照はDBからの再読込を待つことがあるため、バージョンを使わない取得ではこちらを使います。
+func (c *Cache) MasterDataMastersWithoutVersions() *domainmasterdata.MasterDataMasters {
+	if c == nil {
+		return nil
 	}
 
 	return &domainmasterdata.MasterDataMasters{
@@ -555,7 +565,6 @@ func (c *Cache) MasterDataMasters() *domainmasterdata.MasterDataMasters {
 		Genres:           maps.Clone(c.Genres),
 		Difficulties:     maps.Clone(c.Difficulties),
 		AccountTypes:     maps.Clone(c.AccountTypes),
-		Versions:         versionsByID,
 		AchievementTypes: maps.Clone(c.AchievementTypes),
 		ClassEmblems:     maps.Clone(c.ClassEmblems),
 		ClassEmblemBases: maps.Clone(c.ClassEmblemBases),

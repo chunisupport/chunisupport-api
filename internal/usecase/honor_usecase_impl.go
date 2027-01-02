@@ -113,7 +113,7 @@ func (u *honorUsecaseImpl) buildHonor(input HonorInput) (*entity.Honor, error) {
 		return nil, fmt.Errorf("%w: type_name is required", ErrInvalidHonorInput)
 	}
 
-	masters := u.masterProvider.MasterDataMasters()
+	masters := u.masterProvider.MasterDataMastersWithoutVersions()
 	if masters == nil {
 		return nil, fmt.Errorf("%w: master cache is not initialized", ErrInvalidHonorInput)
 	}
